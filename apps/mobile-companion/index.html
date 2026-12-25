@@ -1,0 +1,3433 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <title>NoSignalMaps</title>
+  <style>
+    :root {
+      --bg: #0c100e;
+      --surface: rgba(17, 23, 20, 0.88);
+      --surface-solid: #141b17;
+      --surface-elev: #1b241f;
+      --border: rgba(201, 197, 188, 0.22);
+      --text: #f3f1eb;
+      --muted: rgba(243, 241, 235, 0.72);
+      --accent: #38c985;
+      --accent-bg: #15442e;
+      --accent-text: #e9fff4;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --tap-size: 44px;
+      --dock-h: calc(var(--tap-size) + 18px);
+      --blur: blur(16px);
+      --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Persona Palettes */
+    body.profile-hiking { --accent: #5ec296; --accent-bg: #153f2d; }
+    body.profile-offroad { --accent: #e06d3b; --accent-bg: #4d2210; }
+    body.profile-drive { --accent: #10b981; --accent-bg: #0c3d2e; }
+    body.profile-ham { --accent: #eab354; --accent-bg: #4b340e; }
+    body.profile-marine { --accent: #38bdf8; --accent-bg: #0c354c; }
+    body.profile-tactical { --accent: #94a3b8; --accent-bg: #26313d; }
+
+    /* Gloved / Wet-Hand 56px Touch Targets */
+    body.mode-gloved { --tap-size: 56px; }
+
+    /* True #000000 OLED Red-Light Mode (ZERO backdrop-filter blur) */
+    body.theme-oled {
+      --bg: #000000;
+      --surface: #0a0000;
+      --surface-solid: #000000;
+      --surface-elev: #160404;
+      --border: rgba(255, 69, 58, 0.45);
+      --text: #ff6961;
+      --muted: #cc443d;
+      --accent: #ff453a;
+      --accent-bg: #2d0504;
+      --accent-text: #ff8e87;
+      --blur: none;
+      --shadow: none;
+    }
+    body.theme-oled * {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    body.theme-oled #aoi-map {
+      background: #000000;
+    }
+    body.theme-oled .maplibregl-canvas {
+      filter: brightness(0.42) sepia(1) hue-rotate(-50deg) saturate(4.5) contrast(1.18);
+    }
+    body.theme-oled.basemap-online .maplibregl-canvas {
+      filter: invert(1) grayscale(1) brightness(0.40) sepia(1) hue-rotate(-50deg) saturate(5.5) contrast(1.22);
+    }
+    body.theme-oled.basemap-online.has-terrain .maplibregl-canvas {
+      filter: invert(1) grayscale(1) brightness(0.28) sepia(1) hue-rotate(-50deg) saturate(5.5) contrast(1.22);
+    }
+    body.theme-oled input[type="checkbox"]:not(.ns-switch-input) {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      min-width: 18px;
+      border-radius: 4px;
+      border: 1.5px solid #9e1111;
+      background: #140202;
+      position: relative;
+      vertical-align: middle;
+      cursor: pointer;
+    }
+    body.theme-oled input[type="checkbox"]:not(.ns-switch-input):checked {
+      background: #7f1d1d;
+      border-color: #ff453a;
+    }
+    body.theme-oled input[type="checkbox"]:not(.ns-switch-input):checked::after {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 2px;
+      width: 5px;
+      height: 9px;
+      border: solid #ff8e87;
+      border-width: 0 2px 2px 0;
+      transform: rotate(42deg);
+    }
+    body.theme-oled .rec-dot {
+      background: #7f1d1d;
+      border-color: #ff6961;
+    }
+    body.theme-oled .maplibregl-ctrl-attrib {
+      background: rgba(10, 0, 0, 0.72) !important;
+      color: rgba(255, 105, 97, 0.58) !important;
+    }
+    body.theme-oled .maplibregl-ctrl-attrib a {
+      color: rgba(255, 105, 97, 0.72) !important;
+    }
+    body.theme-oled .poly-corner-handle,
+    body.theme-oled .poly-mid-handle.dragging {
+      background: #7f1d1d;
+      color: #ff8e87;
+      border-color: #ff453a;
+      box-shadow: none;
+    }
+    body.theme-oled .poly-mid-handle {
+      background: #140202;
+      color: #ff6961;
+      border-color: #ff453a;
+      box-shadow: none;
+    }
+    body.theme-oled .pace-center-ring {
+      border-color: #ff453a;
+      background: rgba(255, 69, 58, 0.14);
+      box-shadow: none;
+    }
+    body.theme-oled .pace-center-core {
+      background: #ff6961;
+      border-color: #140202;
+      box-shadow: none;
+    }
+    body.theme-oled .cot-pin-marker {
+      background: #140202;
+      color: #ff8e87;
+      border-color: #ff453a;
+      box-shadow: none;
+    }
+    body.theme-oled .cot-pin-dot {
+      background: #ff453a;
+    }
+    body.theme-oled .self-beacon-marker {
+      background: #2b0606;
+      color: #ff8e87;
+      border-color: #ff453a;
+      box-shadow: none;
+    }
+    body.theme-oled .self-beacon-dot {
+      background: #ff453a;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    }
+    [hidden] { display: none !important; }
+
+    /* Subtle top & bottom scrims so chrome stays crisp over light online maps */
+    .status-scrim {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: calc(var(--safe-top) + 28px);
+      background: linear-gradient(to bottom, rgba(12, 16, 14, 0.72) 0%, rgba(12, 16, 14, 0.35) 55%, rgba(12, 16, 14, 0) 100%);
+      pointer-events: none;
+      z-index: 20;
+    }
+    body.theme-oled .status-scrim { display: none; }
+    .dock-scrim {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: calc(var(--safe-bottom) + 46px);
+      background: linear-gradient(to top, rgba(12, 16, 14, 0.96) 0%, rgba(12, 16, 14, 0.82) 55%, rgba(12, 16, 14, 0) 100%);
+      pointer-events: none;
+      z-index: 38;
+    }
+    body.theme-oled .dock-scrim {
+      background: linear-gradient(to top, #000000 0%, #000000 68%, rgba(0, 0, 0, 0) 100%);
+    }
+
+    /* Edge-to-edge Base Map */
+    #aoi-map {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+      z-index: 0;
+    }
+    .maplibregl-ctrl-attrib {
+      font-size: 9px !important;
+      background: rgba(0, 0, 0, 0.5) !important;
+      color: rgba(255, 255, 255, 0.7) !important;
+      margin-bottom: calc(var(--safe-bottom) + 74px) !important;
+      transition: opacity 0.15s ease;
+    }
+    body.layers-open .maplibregl-ctrl-attrib,
+    body.tuner-open .maplibregl-ctrl-attrib {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+    body.offroad-hud-visible .maplibregl-ctrl-attrib {
+      display: none !important;
+    }
+    .maplibregl-ctrl-attrib a { color: rgba(255, 255, 255, 0.85) !important; }
+    .maplibregl-ctrl-logo { margin-bottom: calc(var(--safe-bottom) + 74px) !important; }
+
+    /* Top Floating Overlay */
+    .top-bar {
+      position: fixed;
+      top: calc(var(--safe-top) + 10px);
+      left: calc(var(--safe-left) + 12px);
+      right: calc(var(--safe-right) + 12px);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .top-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      pointer-events: auto;
+    }
+    .search-pill {
+      flex: 1;
+      min-width: 0;
+      height: var(--tap-size);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 14px;
+      border-radius: 999px;
+      background: var(--surface);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .search-pill .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+    .search-pill input {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: 15px;
+    }
+    .search-pill input::placeholder { color: var(--muted); }
+    #gazetteer-query::-webkit-search-cancel-button {
+      -webkit-appearance: none;
+      appearance: none;
+      display: none;
+    }
+    .search-clear-btn {
+      width: 28px;
+      height: 28px;
+      min-width: 28px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--surface-elev);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .search-clear-btn:hover,
+    .search-clear-btn:active {
+      border-color: var(--accent);
+      color: var(--accent-text);
+      background: var(--accent-bg);
+    }
+    body.mode-gloved .search-clear-btn {
+      width: 36px;
+      height: 36px;
+      min-width: 36px;
+      font-size: 15px;
+    }
+    body.theme-oled .search-clear-btn,
+    body.theme-red-light .search-clear-btn {
+      background: #2d0504;
+      border-color: rgba(255, 69, 58, 0.55);
+      color: #ff8e87;
+    }
+    .profile-pill {
+      height: var(--tap-size);
+      max-width: min(190px, 46vw);
+      padding: 0 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    #profile-pill-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .profile-pill[aria-expanded="true"] {
+      border-color: var(--accent);
+    }
+    .profile-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+    .profile-caret {
+      font-size: 11px;
+      opacity: 0.8;
+      transition: transform 0.15s ease;
+    }
+    .profile-pill[aria-expanded="true"] .profile-caret {
+      transform: rotate(180deg);
+    }
+    .profile-dropdown {
+      pointer-events: auto;
+      align-self: flex-end;
+      width: min(296px, calc(100vw - 24px));
+      max-height: 58dvh;
+      overflow-y: auto;
+      border-radius: 16px;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      z-index: 60;
+    }
+    body.theme-oled .profile-dropdown {
+      background: #000000;
+      border-color: rgba(255, 69, 58, 0.55);
+      box-shadow: none;
+    }
+    .profile-dd-section-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      padding: 6px 10px 2px;
+    }
+    .profile-dd-item {
+      width: 100%;
+      min-height: var(--tap-size);
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .profile-dd-item:hover,
+    .profile-dd-item:active {
+      background: var(--surface-elev);
+    }
+    .profile-dd-item.active {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+    .profile-dd-item-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .profile-dd-item-body {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .profile-dd-item-name {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .profile-dd-item-sub {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .profile-dd-item.active .profile-dd-item-sub {
+      color: inherit;
+      opacity: 0.85;
+    }
+    .profile-dd-check {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent);
+      opacity: 0;
+      flex-shrink: 0;
+    }
+    .profile-dd-item.active .profile-dd-check {
+      opacity: 1;
+      color: var(--accent-text);
+    }
+    .profile-dd-footer {
+      width: 100%;
+      min-height: var(--tap-size);
+      margin-top: 2px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px dashed var(--border);
+      background: var(--surface-elev);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+    }
+    .custom-ui-qr-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--surface-elev);
+      border: 1px solid var(--border);
+    }
+    .custom-ui-qr-box .qr-svg-wrap {
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 6px;
+      line-height: 0;
+    }
+    .custom-ui-tag {
+      display: inline-block;
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.16);
+      color: var(--muted);
+    }
+    .custom-ui-item-card {
+      flex-direction: column;
+      align-items: stretch !important;
+      gap: 6px;
+    }
+
+    /* Search Results Dropdown */
+    .search-results {
+      pointer-events: auto;
+      list-style: none;
+      margin: 0;
+      padding: 6px;
+      max-height: 40dvh;
+      overflow-y: auto;
+      border-radius: 16px;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .search-results li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      min-height: var(--tap-size);
+      border-radius: 10px;
+      background: var(--surface-elev);
+      font-size: 14px;
+    }
+    .search-results li button {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      padding: 0 12px;
+      min-height: 36px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Toast Status Pill */
+    .toast {
+      position: fixed;
+      top: calc(var(--safe-top) + var(--tap-size) + 20px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 45;
+      max-width: calc(100vw - 32px);
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--surface-solid);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .toast.visible { opacity: 1; }
+
+    /* First-Launch Offline World Base Map Setup Banner */
+    .setup-banner {
+      pointer-events: auto;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: var(--surface);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      border: 1px solid var(--accent);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 13px;
+    }
+    .setup-banner-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .setup-dismiss {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1;
+      padding: 2px 6px;
+      cursor: pointer;
+    }
+    .progress-track {
+      height: 6px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      background: var(--accent);
+      transition: width 0.2s ease;
+    }
+
+    /* Drawing / Placement Mode Banner */
+    .map-mode-chip {
+      align-self: center;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--accent-bg);
+      border: 1px solid var(--accent);
+      color: var(--accent-text);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .map-mode-chip button {
+      background: rgba(0, 0, 0, 0.35);
+      color: inherit;
+      border: 1px solid currentColor;
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Right-Edge Floating Map Rail */
+    body.tuner-open .map-rail { opacity: 0; pointer-events: none; transition: opacity 0.15s ease; }
+    .map-rail {
+      position: fixed;
+      right: calc(var(--safe-right) + 12px);
+      top: 50%;
+      transform: translateY(-54%);
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .rail-btn {
+      width: var(--tap-size);
+      height: var(--tap-size);
+      border-radius: 14px;
+      background: var(--surface);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      color: var(--text);
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+    }
+    .rail-btn.active {
+      border-color: var(--accent);
+      background: var(--accent-bg);
+      color: var(--accent-text);
+    }
+    #btn-globe,
+    #btn-surface-quick {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    #btn-globe {
+      font-size: 15px;
+    }
+    .rail-status-dot {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      border: 1.5px solid var(--surface-solid);
+      pointer-events: none;
+      transition: background 0.15s ease;
+    }
+    .rail-status-dot[data-kind="gpu"] {
+      background: #e06d3b;
+    }
+    .rail-status-dot[data-kind="override"] {
+      background: var(--accent);
+    }
+    body.theme-oled .rail-status-dot,
+    body.theme-red-light .rail-status-dot {
+      background: #f87171 !important;
+      border-color: #000000;
+    }
+    .rail-btn.recording {
+      border-color: var(--danger);
+      background: #5c1616;
+      color: #fee2e2;
+      animation: pulse-rec 1.4s infinite;
+    }
+    @keyframes pulse-rec {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    }
+    .rec-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--danger);
+      border: 2px solid #ffffff;
+    }
+    .rail-btn.recording .rec-dot {
+      border-radius: 3px;
+      width: 11px;
+      height: 11px;
+    }
+
+    /* Collapsible Bottom Sheet */
+    .sheet {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: calc(var(--safe-bottom) + var(--tap-size) + 18px);
+      z-index: 35;
+      max-height: 58dvh;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface-solid);
+      border-top: 1px solid var(--border);
+      border-radius: 22px 22px 0 0;
+      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+    }
+    .sheet-handle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px 6px 16px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .sheet-title-wrap { display: flex; align-items: center; gap: 8px; }
+    .sheet-handle {
+      width: 34px;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--muted);
+      opacity: 0.45;
+      position: absolute;
+      left: 50%;
+      top: 6px;
+      transform: translateX(-50%);
+    }
+    .sheet-title { font-size: 16px; font-weight: 700; margin: 0; }
+    .sheet-close {
+      min-width: var(--tap-size);
+      min-height: var(--tap-size);
+      border-radius: 999px;
+      background: var(--surface-elev);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .sheet-body {
+      padding: 12px 14px 16px 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 14px;
+    }
+
+    /* Reusable Card / Buttons / Inputs */
+    .card {
+      background: var(--surface-elev);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card h4 {
+      margin: 0;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+    }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .btn {
+      min-height: var(--tap-size);
+      padding: 0 13px;
+      border-radius: 11px;
+      background: var(--surface-solid);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn.primary {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+    .btn.block { width: 100%; }
+    .btn.active { border-color: var(--accent); color: var(--accent); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .input, .select {
+      min-height: var(--tap-size);
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 0 11px;
+      font-size: 14px;
+    }
+    select.input,
+    select.select,
+    .layers-select {
+      -webkit-appearance: none;
+      appearance: none;
+      height: var(--tap-size);
+      min-height: var(--tap-size);
+      line-height: normal;
+      padding: 0 32px 0 12px;
+      vertical-align: middle;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25L6 7.75l3.5-3.5' fill='none' stroke='%23c9c5bc' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 11px center;
+      background-size: 12px 12px;
+    }
+    .layer-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .layer-chip {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-height: var(--tap-size);
+      padding: 6px 8px 6px 10px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+    .layer-chip-label {
+      min-width: 0;
+      line-height: 1.2;
+    }
+    .ns-switch-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: var(--tap-size);
+      padding: 4px 6px;
+      border-radius: 10px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .ns-switch-row:hover {
+      background: rgba(255, 255, 255, 0.03);
+    }
+    body.theme-oled .ns-switch-row:hover,
+    body.theme-red-light .ns-switch-row:hover,
+    body.theme-oled .layers-row:hover,
+    body.theme-red-light .layers-row:hover {
+      background: rgba(255, 69, 58, 0.08);
+    }
+    .ns-switch-row-surface {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+    }
+    .ns-switch-row-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+      font-size: 13px;
+      line-height: 1.25;
+      color: var(--text);
+    }
+    .uhd-switch-row {
+      background: rgba(6, 182, 212, 0.08);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      padding: 6px 10px;
+      margin-top: 2px;
+    }
+    .uhd-switch-row .ns-switch-row-text {
+      color: #67e8f9;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    body.theme-oled .uhd-switch-row,
+    body.theme-red-light .uhd-switch-row {
+      background: #140202;
+      border-color: rgba(255, 69, 58, 0.45);
+    }
+    body.theme-oled .uhd-switch-row .ns-switch-row-text,
+    body.theme-red-light .uhd-switch-row .ns-switch-row-text {
+      color: #ff8e87;
+    }
+    .meta { font-size: 12px; color: var(--muted); line-height: 1.4; word-break: break-word; }
+    .list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+    .list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .qr-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 14px;
+      margin: 0 auto;
+      width: fit-content;
+      max-width: 260px;
+      border-radius: 12px;
+      background: #ffffff;
+      color: #111513;
+    }
+    body.theme-oled .qr-wrap {
+      background: #f2efe9;
+      border: 2px solid var(--accent);
+      color: #111513;
+    }
+    .qr-wrap svg { width: 156px; height: 156px; display: block; }
+    .profile-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .profile-grid .btn { font-size: 12px; padding: 0 6px; }
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      word-break: break-all;
+    }
+    .telemetry-num,
+    .layers-num,
+    .layers-adv-badge,
+    .layers-auto-badge,
+    .marine-legend-labels,
+    .offroad-tilt-readouts,
+    .offroad-tilt-stat strong,
+    .pace-ring-badge {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    details.adv {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface-elev);
+      overflow: hidden;
+    }
+    details.adv summary {
+      list-style: none;
+      padding: 12px 14px;
+      min-height: var(--tap-size);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    details.adv .adv-body {
+      padding: 0 12px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    details.more-card {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface-elev);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    details.more-card > summary {
+      list-style: none;
+      padding: 0 12px;
+      min-height: var(--tap-size);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      cursor: pointer;
+      user-select: none;
+    }
+    details.more-card > summary::-webkit-details-marker {
+      display: none;
+    }
+    .more-chevron {
+      font-size: 13px;
+      color: var(--muted);
+      transition: transform 0.16s ease;
+      flex-shrink: 0;
+    }
+    details.more-card[open] > summary .more-chevron {
+      transform: rotate(180deg);
+    }
+    .more-card-body {
+      padding: 0 12px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    details.more-card.adv > summary {
+      color: var(--muted);
+    }
+    details.more-card.adv[open] > summary {
+      color: var(--accent);
+    }
+    .banner {
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      border: none;
+      border-left: 3px solid var(--accent);
+      background: rgba(56, 201, 133, 0.1);
+      color: var(--muted);
+    }
+    .banner.warn {
+      border-left-color: var(--warn);
+      background: rgba(245, 158, 11, 0.12);
+      color: #fde68a;
+    }
+    body.theme-oled .banner {
+      background: #140202;
+      color: var(--text);
+    }
+    body.theme-oled .banner.warn { color: var(--text); }
+
+    /* Bottom Dock (4 Plain-English Tabs) */
+    .dock {
+      position: fixed;
+      left: calc(var(--safe-left) + 12px);
+      right: calc(var(--safe-right) + 12px);
+      bottom: calc(var(--safe-bottom) + 10px);
+      z-index: 40;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      padding: 5px;
+      border-radius: 18px;
+      background: var(--surface);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .dock-tab {
+      min-height: var(--tap-size);
+      border: 1px solid transparent;
+      border-radius: 13px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+    }
+    .dock-tab .ico { font-size: 16px; line-height: 1; }
+    .dock-tab.active {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+
+    /* Interactive Map Markers (100% Offline Safe DOM Markers) */
+    .pace-center-handle {
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      touch-action: none;
+      z-index: 4;
+    }
+    .pace-center-handle:active { cursor: grabbing; }
+    .pace-center-ring {
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 2.5px solid #22c55e;
+      background: rgba(34, 197, 94, 0.2);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+    }
+    .pace-center-core {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2.5px solid #0b1410;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+    }
+    .pace-ring-badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1.5px solid #38bdf8;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+      z-index: 1;
+    }
+    .poly-handle-hit {
+      width: 44px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      touch-action: none;
+    }
+    .poly-handle-hit:active { cursor: grabbing; }
+    .poly-corner-handle {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #f2b234;
+      color: #0b1015;
+      border: 2px solid #ffffff;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+      pointer-events: none;
+    }
+    .poly-mid-hit {
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .poly-mid-handle {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: rgba(15, 22, 18, 0.9);
+      color: #f2b234;
+      border: 1.8px solid #f2b234;
+      font-size: 14px;
+      font-weight: 800;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+    }
+    .poly-mid-handle.dragging {
+      width: 28px;
+      height: 28px;
+      background: #f2b234;
+      color: #0b1015;
+      border: 2px solid #ffffff;
+      font-size: 12px;
+    }
+    .cot-pin-marker {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(11, 16, 14, 0.92);
+      color: #f4f7f5;
+      border: 1.5px solid var(--pin-color, #38bdf8);
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+      cursor: pointer;
+      z-index: 10;
+    }
+    .cot-pin-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--pin-color, #38bdf8);
+    }
+    .self-beacon-marker {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #14532d;
+      color: #ecfdf5;
+      border: 2px solid #4ade80;
+      font-size: 11px;
+      font-weight: 800;
+      box-shadow: 0 0 0 6px rgba(74, 222, 128, 0.28);
+      white-space: nowrap;
+      z-index: 12;
+    }
+    .self-beacon-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #4ade80;
+    }
+    .user-gps-marker {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .user-gps-halo {
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(56, 189, 248, 0.30);
+    }
+    .user-gps-dot {
+      position: relative;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+    }
+    body.theme-oled .user-gps-halo { background: rgba(255, 69, 58, 0.32); }
+    body.theme-oled .user-gps-dot { background: #ff453a; border-color: #ff8e87; }
+
+    /* Floating Interactive PACE / Polygon Tuner Bar */
+    .tuner-bar {
+      position: fixed;
+      left: calc(var(--safe-left) + 10px);
+      right: calc(var(--safe-right) + 10px);
+      bottom: calc(var(--safe-bottom) + var(--tap-size) + 18px);
+      z-index: 32;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 11px 12px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .tuner-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .tuner-title { font-size: 13px; font-weight: 700; color: var(--text); }
+    .tuner-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip-btn {
+      min-height: 34px;
+      padding: 0 10px;
+      border-radius: 999px;
+      background: var(--surface-elev);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .chip-btn.active {
+      border-color: var(--chip-color, var(--accent));
+      background: var(--accent-bg);
+      color: var(--accent-text);
+    }
+    .chip-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--chip-color, var(--accent));
+    }
+    .area-pill {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      border-radius: 999px;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .area-pill.pace { border-color: #22c55e; }
+    .area-pill.polygon { border-color: #f2b234; }
+    .area-pill-edit {
+      background: transparent;
+      border: none;
+      color: var(--text);
+      padding: 0 10px 0 12px;
+      min-height: 44px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .area-pill-remove {
+      background: rgba(255, 255, 255, 0.08);
+      border: none;
+      border-left: 1px solid var(--border);
+      color: var(--muted);
+      min-width: 38px;
+      min-height: 44px;
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .server-chip {
+      min-height: 40px;
+      padding: 0 11px;
+      border-radius: 10px;
+      background: var(--surface-solid);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .server-chip.auth { border-color: #f59e0b; }
+
+    /* Redesigned Map Layers Sheet (Bottom-anchored <= 540px, 360px right popover > 540px) */
+    .layers-panel {
+      position: fixed;
+      right: calc(var(--safe-right) + var(--tap-size) + 22px);
+      bottom: calc(var(--dock-h) + var(--safe-bottom) + 8px);
+      z-index: 34;
+      width: 360px;
+      max-height: min(76dvh, 620px);
+      border-radius: 18px;
+      background: #181f1b;
+      border: 1px solid rgba(201, 197, 188, 0.16);
+      padding: 0;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      font-size: 13px;
+    }
+    .layers-panel[data-ui-mode="advanced"] {
+      max-height: min(82dvh, 720px);
+    }
+    @media (max-width: 540px) {
+      body.layers-open .map-rail {
+        top: calc(var(--safe-top) + var(--tap-size) + 18px);
+        right: calc(var(--safe-right) + 12px);
+        transform: none;
+        flex-direction: row;
+        gap: 8px;
+        z-index: 36;
+      }
+      body.layers-open .toast {
+        top: calc(var(--safe-top) + var(--tap-size) * 2 + 28px);
+      }
+      body.layers-open.layers-advanced .toast,
+      body.sheet-open .toast {
+        top: auto;
+        bottom: calc(var(--dock-h) + var(--safe-bottom) + 14px);
+        z-index: 1200;
+      }
+      .layers-panel {
+        left: 10px;
+        right: 10px;
+        width: auto;
+        bottom: calc(var(--dock-h) + var(--safe-bottom) + 6px);
+        max-height: min(72dvh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--dock-h) - var(--tap-size) * 2 - 36px));
+      }
+      .layers-panel[data-ui-mode="advanced"] {
+        max-height: min(80dvh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--dock-h) - var(--tap-size) * 2 - 36px));
+      }
+      .layers-body {
+        padding: 4px 10px 6px;
+        gap: 2px;
+      }
+      .layers-group {
+        gap: 2px;
+      }
+      .layers-row {
+        padding: 0 4px;
+      }
+    }
+    .layers-head {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 3px 10px;
+      background: #181f1b;
+      border-bottom: 1px solid rgba(201, 197, 188, 0.14);
+    }
+    .layers-title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .layers-mode-pill {
+      display: inline-flex;
+      align-items: center;
+      background: #111513;
+      border: 1px solid rgba(201, 197, 188, 0.16);
+      border-radius: 12px;
+      padding: 2px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .layers-mode-btn {
+      min-height: var(--tap-size);
+      padding: 0 11px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .layers-mode-btn.active {
+      background: #28342e;
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+    .layers-adv-badge {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+    .layers-close-btn {
+      min-width: var(--tap-size);
+      min-height: var(--tap-size);
+      flex-shrink: 0;
+    }
+    .layers-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 6px 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .layers-section-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      line-height: 1.15;
+      margin: 2px 2px 0;
+      flex-shrink: 0;
+    }
+    .layers-group {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+    .layers-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: var(--tap-size);
+      gap: 10px;
+      padding: 2px 4px;
+      border-radius: 10px;
+      cursor: pointer;
+      flex-shrink: 0;
+      user-select: none;
+    }
+    .layers-row:hover {
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .layers-row-text {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+      flex: 1;
+    }
+    .layers-row-title-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .layers-row-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .layers-row-sub {
+      font-size: 10.5px;
+      color: var(--muted);
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .layers-gpu-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      background: rgba(224, 109, 59, 0.16);
+      border: 1px solid rgba(224, 109, 59, 0.55);
+      color: #f09a72;
+      flex-shrink: 0;
+    }
+    .layers-uhd-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 700;
+      background: rgba(6, 182, 212, 0.16);
+      border: 1px solid rgba(34, 211, 238, 0.7);
+      color: #67e8f9;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .layers-auto-badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .ns-switch {
+      position: static;
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .ns-switch-input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      margin: 0;
+      cursor: pointer;
+      z-index: 1;
+    }
+    .ns-switch-track {
+      width: 44px;
+      height: 26px;
+      border-radius: 999px;
+      background: #202924;
+      border: 1px solid rgba(201, 197, 188, 0.24);
+      position: relative;
+      transition: background 0.16s ease, border-color 0.16s ease;
+      flex-shrink: 0;
+      pointer-events: none;
+    }
+    .ns-switch-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #c9c5bc;
+      transition: transform 0.16s ease, background 0.16s ease;
+    }
+    .ns-switch-input:checked + .ns-switch-track {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+    }
+    .ns-switch-input:checked + .ns-switch-track .ns-switch-thumb {
+      transform: translateX(18px);
+      background: var(--accent);
+    }
+    .ns-switch-input:focus-visible + .ns-switch-track {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .ns-switch-input:disabled {
+      cursor: not-allowed;
+    }
+    .ns-switch-input:disabled + .ns-switch-track {
+      opacity: 0.5;
+    }
+    .layers-seg {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .layers-seg .chip-btn {
+      flex: 1;
+      justify-content: center;
+      min-height: var(--tap-size);
+      padding: 0 8px;
+      font-size: 12px;
+      white-space: nowrap;
+      background: #202924;
+      border-color: rgba(201, 197, 188, 0.16);
+      border-radius: 11px;
+    }
+    .layers-seg .chip-btn.active {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+    .layers-seg .chip-btn.dimmed {
+      opacity: 0.48;
+    }
+    .layers-inline-hint {
+      font-size: 11px;
+      color: var(--muted);
+      padding: 0 4px;
+      line-height: 1.3;
+    }
+    .layers-domain-chip {
+      width: 100%;
+      min-height: var(--tap-size);
+      padding: 0 12px;
+      border-radius: 11px;
+      background: #202924;
+      border: 1px dashed var(--accent);
+      color: var(--accent-text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .layers-marine-primary-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .layers-select {
+      flex: 1 1 auto;
+      min-width: 0;
+      width: 100%;
+      height: var(--tap-size);
+      min-height: var(--tap-size);
+      background-color: #202924;
+      border-color: rgba(201, 197, 188, 0.18);
+      font-size: 13px;
+    }
+    .layers-unit-group {
+      display: inline-flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .layers-unit-chip {
+      min-height: var(--tap-size);
+      padding: 0 9px;
+      border-radius: 11px;
+      background: #202924;
+      border: 1px solid rgba(201, 197, 188, 0.18);
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .layers-unit-chip.active {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+    .marine-legend-wrap {
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .marine-legend-bar {
+      height: 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(201, 197, 188, 0.22);
+      background: linear-gradient(90deg, #d7191c, #f46d23, #fdae3b, #fee05a, #41c77d, #1bb2d8, #2463d8, #2b1e78);
+    }
+    .marine-legend-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      line-height: 1.1;
+      color: var(--muted);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .layers-sounding-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 4px;
+      flex-shrink: 0;
+    }
+    .layers-sounding-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .layers-sounding-stepper {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .layers-sounding-btn {
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 11px;
+      background: #202924;
+      border: 1px solid rgba(201, 197, 188, 0.22);
+      color: var(--text);
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+    .layers-sounding-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+    .layers-sounding-val {
+      min-width: 68px;
+      text-align: center;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--accent-text);
+      font-variant-numeric: tabular-nums;
+    }
+    .layers-num {
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      white-space: nowrap;
+    }
+    .layers-slider-row {
+      min-height: var(--tap-size);
+      flex-shrink: 0;
+    }
+    .layers-slider-label {
+      min-width: 78px;
+      white-space: nowrap;
+    }
+    .layers-panel input[type="range"] {
+      height: var(--tap-size);
+      min-height: var(--tap-size);
+      margin: 0;
+    }
+    .layers-panel input[type="color"] {
+      width: 100%;
+      height: var(--tap-size);
+      min-height: var(--tap-size);
+      border: 1px solid rgba(201, 197, 188, 0.2);
+      border-radius: 10px;
+      background: #202924;
+      padding: 3px;
+      cursor: pointer;
+    }
+    .layers-details {
+      margin-top: 4px;
+      border: 1px solid rgba(201, 197, 188, 0.16);
+      border-radius: 12px;
+      background: #141a16;
+      padding: 0 8px;
+      flex-shrink: 0;
+    }
+    .layers-details summary {
+      list-style: none;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 12.5px;
+      min-height: var(--tap-size);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--text);
+    }
+    .layers-details summary::-webkit-details-marker {
+      display: none;
+    }
+    .layers-chevron {
+      font-size: 13px;
+      color: var(--muted);
+      transition: transform 0.16s ease;
+    }
+    .layers-details[open] .layers-chevron {
+      transform: rotate(180deg);
+    }
+    .layers-details-body {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-bottom: 10px;
+    }
+    .layers-domain-host {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+    #layers-section-base3d { order: 1; }
+    #layers-domain-land { order: 2; }
+    #layers-domain-marine { order: 3; }
+    #btn-layers-switch-domain { order: 3; }
+    #pins-layers-section { order: 4; }
+    #layers-advanced-section { order: 5; }
+    .layers-panel[data-primary-domain="marine"] #layers-domain-marine { order: 2; }
+    .layers-panel[data-primary-domain="marine"] #layers-domain-land { order: 3; }
+    .layers-adv-card {
+      margin-top: 4px;
+      border: 1px solid rgba(201, 197, 188, 0.16);
+      border-radius: 12px;
+      background: #141a16;
+      padding: 0 8px;
+      flex-shrink: 0;
+    }
+    .layers-adv-card > summary {
+      list-style: none;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 12.5px;
+      min-height: var(--tap-size);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--text);
+      user-select: none;
+    }
+    .layers-adv-card > summary::-webkit-details-marker {
+      display: none;
+    }
+    .layers-adv-card[open] > summary .layers-chevron {
+      transform: rotate(180deg);
+    }
+    .layers-adv-card-body {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-bottom: 10px;
+    }
+    .slope-legend-wrap {
+      flex-shrink: 0;
+      padding: 0 4px 2px;
+    }
+    .slope-legend-swatches {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 2px;
+      height: 6px;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(201, 197, 188, 0.22);
+    }
+    .slope-swatch-0 { background: #34a853; }
+    .slope-swatch-1 { background: #b0bc75; }
+    .slope-swatch-2 { background: #efb237; }
+    .slope-swatch-3 { background: #ea653e; }
+    .slope-swatch-4 { background: #bc1830; }
+    .slope-legend-labels {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 9.5px;
+      line-height: 1.15;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .elev-band-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 2px 4px 2px;
+      flex-shrink: 0;
+    }
+    .elev-band-bar {
+      height: 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(201, 197, 188, 0.22);
+      background: linear-gradient(90deg, #24d6b8 0%, #f8d03e 50%, #f2587e 100%);
+    }
+    .layers-packs-list {
+      flex-shrink: 0;
+      max-height: none !important;
+      overflow: visible !important;
+      gap: 6px;
+    }
+    .layers-packs-list li {
+      padding: 0 6px;
+      min-height: var(--tap-size);
+      background: #202924;
+      border-color: rgba(201, 197, 188, 0.16);
+      flex-shrink: 0;
+    }
+    .layers-packs-list .layers-row-sub {
+      text-align: left;
+    }
+    .layers-reset-btn {
+      margin-top: 6px;
+      min-height: var(--tap-size);
+      background: #202924;
+      border-color: rgba(201, 197, 188, 0.2);
+      color: var(--text);
+      flex-shrink: 0;
+    }
+    .layers-oled-note {
+      font-size: 11px;
+      color: var(--muted);
+      padding: 4px 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 69, 58, 0.35);
+      background: #140202;
+      margin-top: 4px;
+    }
+    body.theme-oled .layers-panel,
+    body.theme-red-light .layers-panel {
+      background: #000000;
+      border-color: rgba(255, 69, 58, 0.55);
+      box-shadow: none;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    body.theme-oled .layers-head,
+    body.theme-red-light .layers-head {
+      background: #000000;
+      border-bottom-color: rgba(255, 69, 58, 0.35);
+    }
+    body.theme-oled .layers-mode-pill,
+    body.theme-red-light .layers-mode-pill {
+      background: #0a0000;
+      border-color: rgba(255, 69, 58, 0.4);
+    }
+    body.theme-oled .layers-mode-btn.active,
+    body.theme-red-light .layers-mode-btn.active {
+      background: #2d0504;
+      border-color: #ff453a;
+      color: #ff8e87;
+    }
+    body.theme-oled .layers-seg .chip-btn,
+    body.theme-red-light .layers-seg .chip-btn,
+    body.theme-oled .layers-unit-chip,
+    body.theme-red-light .layers-unit-chip,
+    body.theme-oled .layers-sounding-btn,
+    body.theme-red-light .layers-sounding-btn,
+    body.theme-oled .layers-details,
+    body.theme-red-light .layers-details,
+    body.theme-oled .layers-adv-card,
+    body.theme-red-light .layers-adv-card,
+    body.theme-oled .layers-packs-list li,
+    body.theme-red-light .layers-packs-list li,
+    body.theme-oled .layers-reset-btn,
+    body.theme-red-light .layers-reset-btn,
+    body.theme-oled .layers-domain-chip,
+    body.theme-red-light .layers-domain-chip {
+      background: #0a0000;
+      border-color: rgba(255, 69, 58, 0.42);
+      color: #ff6961;
+    }
+    body.theme-oled select.input,
+    body.theme-oled select.select,
+    body.theme-oled .layers-select,
+    body.theme-red-light select.input,
+    body.theme-red-light select.select,
+    body.theme-red-light .layers-select {
+      background-color: #0a0000;
+      border-color: rgba(255, 69, 58, 0.42);
+      color: #ff6961;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25L6 7.75l3.5-3.5' fill='none' stroke='%23ff6961' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    }
+    body.theme-oled .layers-seg .chip-btn.active,
+    body.theme-red-light .layers-seg .chip-btn.active,
+    body.theme-oled .layers-unit-chip.active,
+    body.theme-red-light .layers-unit-chip.active {
+      background: #2d0504;
+      border-color: #ff453a;
+      color: #ff8e87;
+    }
+    body.theme-oled .ns-switch-input,
+    body.theme-red-light .ns-switch-input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      border: none;
+      background: transparent;
+    }
+    body.theme-oled .ns-switch-track,
+    body.theme-red-light .ns-switch-track {
+      background: #1a0505;
+      border-color: #4a0d0d;
+    }
+    body.theme-oled .ns-switch-thumb,
+    body.theme-red-light .ns-switch-thumb {
+      background: #7f1d1d;
+    }
+    body.theme-oled .ns-switch-input:checked + .ns-switch-track,
+    body.theme-red-light .ns-switch-input:checked + .ns-switch-track {
+      background: #7f1d1d;
+      border-color: #f87171;
+    }
+    body.theme-oled .ns-switch-input:checked + .ns-switch-track .ns-switch-thumb,
+    body.theme-red-light .ns-switch-input:checked + .ns-switch-track .ns-switch-thumb {
+      background: #f87171;
+    }
+    body.theme-oled .layers-gpu-pill,
+    body.theme-red-light .layers-gpu-pill,
+    body.theme-oled .layers-uhd-badge,
+    body.theme-red-light .layers-uhd-badge {
+      background: #1a0505;
+      border-color: #991b1b;
+      color: #f87171;
+    }
+    body.theme-oled #marine-uhd-pill,
+    body.theme-red-light #marine-uhd-pill,
+    body.theme-oled #terrain-uhd-pill,
+    body.theme-red-light #terrain-uhd-pill {
+      background: #1a0505 !important;
+      border-color: #ff453a !important;
+      color: #ff8e87 !important;
+    }
+    body.theme-oled #marine-legend-bar,
+    body.theme-red-light #marine-legend-bar {
+      background: linear-gradient(90deg, #450a0a 0%, #991b1b 50%, #ef4444 100%) !important;
+      border-color: #7f1d1d;
+    }
+    body.theme-oled .slope-legend-swatches,
+    body.theme-red-light .slope-legend-swatches {
+      border-color: #7f1d1d;
+    }
+    body.theme-oled .slope-swatch-0,
+    body.theme-red-light .slope-swatch-0 { background: #2a0404 !important; }
+    body.theme-oled .slope-swatch-1,
+    body.theme-red-light .slope-swatch-1 { background: #540a0a !important; }
+    body.theme-oled .slope-swatch-2,
+    body.theme-red-light .slope-swatch-2 { background: #8a1212 !important; }
+    body.theme-oled .slope-swatch-3,
+    body.theme-red-light .slope-swatch-3 { background: #c21c1c !important; }
+    body.theme-oled .slope-swatch-4,
+    body.theme-red-light .slope-swatch-4 { background: #f87171 !important; }
+    body.theme-oled .elev-band-bar,
+    body.theme-red-light .elev-band-bar {
+      background: linear-gradient(90deg, #3b0606 0%, #991b1b 50%, #ef4444 100%) !important;
+      border-color: #7f1d1d;
+    }
+    body.theme-oled #marine-custom-colors-row input[type="color"],
+    body.theme-red-light #marine-custom-colors-row input[type="color"] {
+      opacity: 0.35;
+      pointer-events: none;
+      filter: grayscale(1) sepia(1) hue-rotate(-50deg) saturate(4);
+    }
+
+    .tuner-slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .tuner-slider-row input[type="range"] {
+      flex: 1;
+      min-width: 0;
+      accent-color: var(--accent);
+      height: 28px;
+    }
+
+    /* Off-Road Pitch/Roll Tilt Gauge HUD (shown only in Off-Road profile with overlays closed) */
+    .offroad-tilt-hud {
+      position: fixed;
+      left: calc(var(--safe-left) + 12px);
+      bottom: calc(var(--safe-bottom) + var(--tap-size) + 28px);
+      z-index: 26;
+      width: 274px;
+      max-width: calc(100vw - var(--tap-size) - 42px);
+      border-radius: 16px;
+      background: var(--surface);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 10px 11px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+      --ui-accent: var(--accent);
+      --ui-text-primary: var(--text);
+    }
+    body.theme-oled .offroad-tilt-hud {
+      background: #000000;
+      border-color: var(--border);
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      box-shadow: none;
+    }
+    .offroad-tilt-svg {
+      flex: 0 0 112px;
+      width: 112px;
+      height: 72px;
+      color: var(--text);
+    }
+    .offroad-tilt-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .offroad-tilt-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .offroad-tilt-title {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .offroad-tilt-hide {
+      position: relative;
+      flex: 0 0 28px;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-elev);
+      color: var(--muted);
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      cursor: pointer;
+    }
+    /* Expand touch hit target to 44x44px without bloating the compact card */
+    .offroad-tilt-hide::after {
+      content: '';
+      position: absolute;
+      inset: -9px;
+    }
+    .offroad-tilt-hide:hover,
+    .offroad-tilt-hide:focus-visible {
+      color: var(--text);
+      border-color: var(--accent);
+    }
+    .offroad-tilt-hide:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    body.theme-oled .offroad-tilt-hide,
+    body.theme-red-light .offroad-tilt-hide {
+      background: #140202;
+      border-color: rgba(255, 69, 58, 0.5);
+      color: #ff6961;
+    }
+    body.theme-oled .offroad-tilt-hide:hover,
+    body.theme-oled .offroad-tilt-hide:focus-visible,
+    body.theme-red-light .offroad-tilt-hide:hover,
+    body.theme-red-light .offroad-tilt-hide:focus-visible {
+      border-color: #ff453a;
+      color: #ff8e87;
+    }
+    .offroad-tilt-readouts {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 10px;
+      font-variant-numeric: tabular-nums;
+    }
+    .offroad-tilt-stat {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.15;
+    }
+    .offroad-tilt-stat span {
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .offroad-tilt-stat strong {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--accent-text);
+    }
+    .offroad-tilt-zero {
+      min-height: 44px;
+      padding: 0 10px;
+      border-radius: 10px;
+      background: var(--surface-elev);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
+    }
+    body.theme-oled .offroad-tilt-zero {
+      background: #140202;
+      color: var(--text);
+      border-color: var(--accent);
+    }
+
+    /* iPad & Tablet Cockpit Ergonomics (keeps right-edge rail 100% clear & avoids stretched chrome) */
+    @media (min-width: 744px) {
+      .top-bar {
+        right: auto;
+        width: min(520px, calc(100vw - 32px));
+        left: calc(var(--safe-left) + 16px);
+      }
+      .dock {
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        width: min(520px, calc(100vw - 32px));
+      }
+      .tuner-bar {
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        width: min(600px, calc(100vw - 32px));
+      }
+      .sheet {
+        left: calc(var(--safe-left) + 16px);
+        right: auto;
+        bottom: calc(var(--safe-bottom) + var(--tap-size) + 28px);
+        width: min(440px, calc(100vw - var(--tap-size) - 56px));
+        max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 168px);
+        border-radius: 20px;
+        border: 1px solid var(--border);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      }
+      .layers-panel {
+        bottom: calc(var(--dock-h) + var(--safe-bottom) + 12px);
+      }
+      .offroad-tilt-hud {
+        left: calc(var(--safe-left) + 16px);
+        bottom: calc(var(--safe-bottom) + var(--tap-size) + 32px);
+        width: 268px;
+      }
+    }
+
+    /* Privacy Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(0, 0, 0, 0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-card {
+      max-width: 420px;
+      width: 100%;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .modal-card h2 { margin: 0 0 8px 0; font-size: 17px; color: var(--accent); }
+    .modal-card ul { margin: 8px 0 12px 18px; padding: 0; }
+    .modal-card a { color: var(--accent); }
+  </style>
+</head>
+<body class="profile-hiking">
+  <!-- Full-Screen Edge-to-Edge Base Map -->
+  <div id="aoi-map"></div>
+  <div class="status-scrim" aria-hidden="true"></div>
+  <div class="dock-scrim" aria-hidden="true"></div>
+
+  <!-- Top Floating Search & Activity Profile Bar -->
+  <div class="top-bar">
+    <div class="top-row">
+      <div class="search-pill">
+        <span class="status-dot" title="Offline Ready"></span>
+        <input id="gazetteer-query" type="search" placeholder="Search places offline…" autocomplete="off" />
+        <button type="button" id="btn-gazetteer-clear" class="search-clear-btn" aria-label="Clear search" hidden>✕</button>
+      </div>
+      <button type="button" id="btn-profile-pill" class="profile-pill" aria-label="Switch activity profile" aria-haspopup="menu" aria-expanded="false" aria-controls="profile-dropdown-menu">
+        <span id="profile-pill-dot" class="profile-dot" aria-hidden="true"></span>
+        <span id="profile-pill-label">Hiking</span>
+        <span class="profile-caret" aria-hidden="true">▾</span>
+      </button>
+    </div>
+    <div id="profile-dropdown-menu" class="profile-dropdown" role="menu" aria-label="Activity Profiles" hidden>
+      <div class="profile-dd-section-label">Built-In Profiles</div>
+      <button type="button" class="profile-dd-item" role="menuitemradio" aria-checked="true" data-profile-select="hiking">
+        <span class="profile-dd-item-dot" style="background:#5ec296;"></span>
+        <span class="profile-dd-item-body">
+          <span class="profile-dd-item-name">Hiking</span>
+          <span class="profile-dd-item-sub">Topo relief &amp; backcountry trails</span>
+        </span>
+        <span class="profile-dd-check" aria-hidden="true">✓</span>
+      </button>
+      <button type="button" class="profile-dd-item" role="menuitemradio" aria-checked="false" data-profile-select="offroad">
+        <span class="profile-dd-item-dot" style="background:#e06d3b;"></span>
+        <span class="profile-dd-item-body">
+          <span class="profile-dd-item-name">Off-Road</span>
+          <span class="profile-dd-item-sub">Tilt gauge, MVUM, satellite &amp; 56px</span>
+        </span>
+        <span class="profile-dd-check" aria-hidden="true">✓</span>
+      </button>
+      <button type="button" class="profile-dd-item" role="menuitemradio" aria-checked="false" data-profile-select="drive">
+        <span class="profile-dd-item-dot" style="background:#10b981;"></span>
+        <span class="profile-dd-item-body">
+          <span class="profile-dd-item-name">Drive</span>
+          <span class="profile-dd-item-sub">Turn-by-turn nav, streets, POIs &amp; 56px</span>
+        </span>
+        <span class="profile-dd-check" aria-hidden="true">✓</span>
+      </button>
+      <button type="button" class="profile-dd-item" role="menuitemradio" aria-checked="false" data-profile-select="ham">
+        <span class="profile-dd-item-dot" style="background:#eab354;"></span>
+        <span class="profile-dd-item-body">
+          <span class="profile-dd-item-name">HAM RF</span>
+          <span class="profile-dd-item-sub">LOS terrain, repeaters &amp; 56px</span>
+        </span>
+        <span class="profile-dd-check" aria-hidden="true">✓</span>
+      </button>
+      <button type="button" class="profile-dd-item" role="menuitemradio" aria-checked="false" data-profile-select="marine">
+        <span class="profile-dd-item-dot" style="background:#38bdf8;"></span>
+        <span class="profile-dd-item-body">
+          <span class="profile-dd-item-name">Marine</span>
+          <span class="profile-dd-item-sub">Shaded bathymetry, ENC &amp; 56px</span>
+        </span>
+        <span class="profile-dd-check" aria-hidden="true">✓</span>
+      </button>
+      <button type="button" class="profile-dd-item" role="menuitemradio" aria-checked="false" data-profile-select="tactical">
+        <span class="profile-dd-item-dot" style="background:#94a3b8;"></span>
+        <span class="profile-dd-item-body">
+          <span class="profile-dd-item-name">Tactical</span>
+          <span class="profile-dd-item-sub">Full layers, RF, CoT &amp; streets</span>
+        </span>
+        <span class="profile-dd-check" aria-hidden="true">✓</span>
+      </button>
+      <div id="profile-dd-custom-wrap" hidden>
+        <div class="profile-dd-section-label">Custom UIs</div>
+        <div id="profile-dd-custom-list"></div>
+      </div>
+      <button type="button" id="btn-profile-open-custom-uis" class="profile-dd-footer" role="menuitem">+ Install / Browse Custom UIs…</button>
+    </div>
+    <ul id="gazetteer-results" class="search-results" hidden></ul>
+    <div id="app-update-banner" class="setup-banner" hidden style="border-color:rgba(245,158,11,0.5);background:rgba(120,53,15,0.22);">
+      <div class="setup-banner-head">
+        <div>
+          <strong id="app-update-title">App Update Available</strong>
+          <div id="app-update-sub" class="meta">Offline maps &amp; local LAN sync remain available</div>
+        </div>
+        <button type="button" id="btn-app-update-dismiss" class="setup-dismiss" aria-label="Dismiss update banner">×</button>
+      </div>
+      <div class="row" style="flex-wrap:nowrap;">
+        <a id="app-update-link" class="btn primary" href="#" target="_blank" rel="noopener noreferrer" style="min-height:36px;padding:0 12px;font-size:12px;display:inline-flex;align-items:center;text-decoration:none;">Update App</a>
+      </div>
+    </div>
+    <div id="basemap-setup-banner" class="setup-banner" hidden>
+      <div class="setup-banner-head">
+        <div>
+          <strong>Offline World Base Map (<span class="telemetry-num">11.9 MB</span>)</strong>
+          <div id="setup-banner-sub" class="meta telemetry-num">Download once for zero-signal use</div>
+        </div>
+        <button type="button" id="btn-setup-dismiss" class="setup-dismiss" aria-label="Dismiss banner">×</button>
+      </div>
+      <div class="progress-track" id="setup-progress-track" hidden>
+        <div class="progress-fill" id="setup-progress-fill"></div>
+      </div>
+      <div class="row" style="flex-wrap:nowrap;">
+        <input id="setup-server-url" class="input" type="url" value="http://nosignalmesh.local:8093" placeholder="Map Server URL" style="flex:1;min-width:0;min-height:38px;font-size:12px;" />
+        <button type="button" id="btn-setup-download-basemap" class="btn primary" style="min-height:38px;padding:0 12px;font-size:12px;white-space:nowrap;">Download Base Map</button>
+      </div>
+    </div>
+    <div id="map-mode-chip" class="map-mode-chip" hidden>
+      <span id="map-mode-text">Tap map to add points</span>
+      <button type="button" id="btn-map-mode-done">Done</button>
+      <button type="button" id="btn-map-mode-clear">Clear</button>
+    </div>
+    <button type="button" id="marine-uhd-pill" class="map-mode-chip" hidden style="cursor:pointer;background:rgba(8,51,68,0.92);border-color:#22d3ee;color:#a5f3fc;">
+      <span id="marine-uhd-pill-text">1m HD Bathy Available</span>
+    </button>
+    <button type="button" id="terrain-uhd-pill" class="map-mode-chip" hidden style="cursor:pointer;background:rgba(6,78,59,0.92);border-color:#34d399;color:#a7f3d0;">
+      <span id="terrain-uhd-pill-text">1m UHD Terrain Available</span>
+    </button>
+  </div>
+
+  <!-- Transient Status Toast -->
+  <div id="status-toast" class="toast" role="status" aria-live="polite">Offline maps ready</div>
+
+  <!-- Off-Road Pitch/Roll Tilt Gauge HUD (shown only in Off-Road profile with overlays closed) -->
+  <section id="offroad-tilt-hud" class="offroad-tilt-hud" hidden aria-label="Off-road vehicle pitch and roll gauge">
+    <div id="offroad-tilt-svg" class="offroad-tilt-svg"></div>
+    <div class="offroad-tilt-meta">
+      <div class="offroad-tilt-header">
+        <div class="offroad-tilt-title">Trail Tilt</div>
+        <button type="button" id="btn-offroad-tilt-hide" class="offroad-tilt-hide" aria-label="Hide tilt gauge" title="Hide tilt gauge">×</button>
+      </div>
+      <div class="offroad-tilt-readouts">
+        <div class="offroad-tilt-stat">
+          <span>Pitch</span>
+          <strong id="offroad-pitch-val">+0.0°</strong>
+        </div>
+        <div class="offroad-tilt-stat">
+          <span>Roll</span>
+          <strong id="offroad-roll-val">+0.0°</strong>
+        </div>
+      </div>
+      <button type="button" id="btn-offroad-zero" class="offroad-tilt-zero" aria-label="Zero and calibrate tilt gauge">Zero</button>
+    </div>
+  </section>
+
+  <!-- Right-Edge Floating Map Rail -->
+  <div class="map-rail" aria-label="Map controls">
+    <button type="button" id="btn-locate-me" class="rail-btn" title="Locate Me" aria-label="Center on my GPS location">◎</button>
+    <button type="button" id="btn-map-layers" class="rail-btn" title="Map Layers" aria-label="Toggle map layers panel" aria-expanded="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+        <polyline points="2 12 12 17 22 12"></polyline>
+        <polyline points="2 17 12 22 22 17"></polyline>
+      </svg>
+      <span id="layers-rail-dot" class="rail-status-dot" hidden aria-hidden="true"></span>
+    </button>
+    <button type="button" id="btn-globe" class="rail-btn" title="Toggle 3D Topo" aria-label="Toggle 3D Topo">3D</button>
+    <button type="button" id="btn-surface-quick" class="rail-btn" title="Switch Topo / Satellite surface" aria-label="Switch Topo or Satellite surface" hidden>Topo</button>
+    <button type="button" id="btn-oled-toggle" class="rail-btn" title="Red-Light Night Mode" aria-label="Toggle Red-Light OLED mode">☾</button>
+    <button type="button" id="btn-track-toggle" class="rail-btn" title="Record Track" aria-label="Start or stop GPS track recording">
+      <span class="rec-dot"></span>
+    </button>
+  </div>
+
+  <!-- Map Layers Sheet (Basic default / Advanced toggle, profile-aware) -->
+  <section id="layers-panel" class="layers-panel" data-ui-mode="basic" data-primary-domain="land" hidden aria-label="Map layers selector">
+    <div class="layers-head">
+      <strong class="layers-title">Map Layers</strong>
+      <div class="layers-mode-pill" role="tablist" aria-label="Layers complexity mode">
+        <button type="button" id="btn-layers-basic" class="layers-mode-btn active" role="tab" aria-selected="true" aria-pressed="true">Basic</button>
+        <button type="button" id="btn-layers-advanced" class="layers-mode-btn" role="tab" aria-selected="false" aria-pressed="false">Advanced<span id="layers-adv-badge" class="layers-adv-badge" hidden></span></button>
+      </div>
+      <button type="button" id="btn-layers-close" class="sheet-close layers-close-btn" aria-label="Close map layers">✕</button>
+    </div>
+
+    <div class="layers-body">
+      <!-- Section 1: Base Map & 3D (Strictly Decoupled: 3D View pitch vs. 3D Topo / 3D Bathy DEM extrusion) -->
+      <div id="layers-section-base3d" class="layers-group">
+        <div class="layers-seg" role="group" aria-label="Base map mode">
+          <button type="button" id="btn-layers-basemap-offline" class="chip-btn active">Offline World</button>
+          <button type="button" id="btn-layers-basemap-online" class="chip-btn">Online Streets</button>
+        </div>
+        <div id="layers-online-airgap-note" class="layers-inline-hint" hidden>Strict Air-Gap active · Enable Allow Online Features in More</div>
+
+        <div class="layers-section-label">3D &amp; Perspective</div>
+        <label class="layers-row">
+          <span class="layers-row-text">
+            <span class="layers-row-title">3D View</span>
+            <span class="layers-row-sub">Tilted camera angle · Low battery</span>
+          </span>
+          <span class="ns-switch">
+            <input type="checkbox" id="vis-view-3d" class="ns-switch-input" />
+            <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+          </span>
+        </label>
+        <label class="layers-row">
+          <span class="layers-row-text">
+            <span class="layers-row-title-row">
+              <span id="vis-terrain-3d-label" class="layers-row-title">3D Topo</span>
+              <span class="layers-gpu-pill">GPU</span>
+            </span>
+            <span id="vis-terrain-3d-sub" class="layers-row-sub">Extrudes LiDAR · More GPU/battery</span>
+          </span>
+          <span class="ns-switch">
+            <input type="checkbox" id="vis-terrain-3d" class="ns-switch-input" />
+            <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+          </span>
+        </label>
+        <div class="tuner-slider-row layers-slider-row" data-layers-adv="1" hidden>
+          <span class="meta layers-slider-label">Camera Tilt</span>
+          <input type="range" id="slider-3d-pitch" min="0" max="82" step="1" value="0" aria-label="Camera tilt angle" />
+          <strong id="val-3d-pitch" class="layers-num" style="min-width:36px;">0°</strong>
+        </div>
+      </div>
+
+      <!-- Contextual 1-tap cross-domain chip (Land Basic only when marine pack in viewport) -->
+      <button type="button" id="btn-layers-switch-domain" class="layers-domain-chip" hidden></button>
+
+      <!-- Section 2 / 3 Host: Land Draped Surface, Analytical Overlays & Trails -->
+      <div id="layers-domain-land" class="layers-domain-host">
+        <details id="land-secondary-card" class="layers-adv-card" hidden>
+          <summary>
+            <span>Land Surface &amp; Topo (Mounted)</span>
+            <span class="layers-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <div id="land-secondary-card-body" class="layers-adv-card-body"></div>
+        </details>
+        <div id="land-layers-section" class="layers-group">
+          <div id="land-section-label" class="layers-section-label">Land Surface &amp; Topo</div>
+          <label class="layers-row">
+            <span class="layers-row-title-row">
+              <span id="vis-terrain-label" class="layers-row-title">Topo &amp; Elevation</span>
+              <span id="terrain-uhd-badge" class="layers-uhd-badge" hidden>1m UHD · z17</span>
+            </span>
+            <span class="ns-switch">
+              <input type="checkbox" id="vis-terrain" class="ns-switch-input" checked />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+          <div id="land-surface-row" class="layers-seg" role="group" aria-label="Draped land surface">
+            <button type="button" id="btn-surface-satellite" class="chip-btn" data-land-surface="satellite" hidden>Satellite</button>
+            <button type="button" id="btn-surface-topo" class="chip-btn active" data-land-surface="topo_sun">Topo Sun</button>
+            <button type="button" id="btn-surface-lidar" class="chip-btn" data-land-surface="lidar_mono">LiDAR Mono</button>
+          </div>
+          <div id="imagery-opacity-row" class="tuner-slider-row layers-slider-row" hidden>
+            <span class="meta layers-slider-label">Satellite Opacity</span>
+            <input type="range" id="vis-imagery-opacity" min="10" max="100" step="5" value="85" aria-label="Satellite imagery opacity" />
+            <strong id="vis-imagery-opacity-val" class="layers-num" style="min-width:40px;">85%</strong>
+          </div>
+          <label id="contours-overlay-row" class="layers-row">
+            <span class="layers-row-text">
+              <span class="layers-row-title">Contour Lines</span>
+              <span class="layers-row-sub">Offline vector contours (5–10 ft at z16–17)</span>
+            </span>
+            <span class="ns-switch">
+              <input type="checkbox" id="vis-contours" class="ns-switch-input" checked />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+          <div id="land-3d-exag-row" class="tuner-slider-row layers-slider-row" data-layers-adv="1" hidden>
+            <span class="meta layers-slider-label">3D Terrain Exag</span>
+            <input type="range" id="slider-land-3d-exag" min="1.0" max="3.0" step="0.1" value="1.6" aria-label="3D land terrain exaggeration" />
+            <strong id="val-land-3d-exag" class="layers-num" style="min-width:38px;">1.6×</strong>
+          </div>
+          <div id="land-relief-exag-row" class="tuner-slider-row layers-slider-row" data-layers-adv="1" hidden>
+            <span class="meta layers-slider-label">Relief Contrast</span>
+            <input type="range" id="slider-land-relief-exag" min="1.0" max="4.0" step="0.2" value="2.6" aria-label="Land relief shading contrast" />
+            <strong id="val-land-relief-exag" class="layers-num" style="min-width:38px;">2.6×</strong>
+          </div>
+          <label id="land-shadows-row" class="layers-row" data-layers-adv="1" hidden>
+            <span class="layers-row-text">
+              <span class="layers-row-title">Cast Mountain Shadows</span>
+              <span class="layers-row-sub">Directional horizon shadows over relief</span>
+            </span>
+            <span class="ns-switch">
+              <input type="checkbox" id="vis-land-shadows" class="ns-switch-input" />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+          <label id="slope-overlay-row" class="layers-row">
+            <span class="layers-row-text">
+              <span class="layers-row-title">Slope Angle</span>
+              <span class="layers-row-sub">Color-coded terrain steepness</span>
+            </span>
+            <span class="ns-switch">
+              <input type="checkbox" id="vis-slope-overlay" class="ns-switch-input" />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+          <div id="slope-legend-wrap" class="slope-legend-wrap" hidden>
+            <div class="slope-legend-swatches" aria-hidden="true">
+              <span class="slope-swatch-0"></span>
+              <span class="slope-swatch-1"></span>
+              <span class="slope-swatch-2"></span>
+              <span class="slope-swatch-3"></span>
+              <span class="slope-swatch-4"></span>
+            </div>
+            <div class="slope-legend-labels">
+              <span>&lt;5°</span>
+              <span>15°</span>
+              <span>27°</span>
+              <span>35°</span>
+              <span>45°+</span>
+            </div>
+          </div>
+          <label id="elev-band-row" class="layers-row" data-layers-adv="1" hidden>
+            <span class="layers-row-text">
+              <span class="layers-row-title">Elevation Bands</span>
+              <span class="layers-row-sub">Color bands by altitude range</span>
+            </span>
+            <span class="ns-switch">
+              <input type="checkbox" id="vis-elev-band-overlay" class="ns-switch-input" />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+          <div id="elev-band-controls" class="elev-band-controls" hidden>
+            <div class="elev-band-bar" aria-hidden="true"></div>
+            <div class="tuner-slider-row layers-slider-row">
+              <span class="meta layers-slider-label">Min Elev</span>
+              <input type="range" id="slider-elev-min" min="0" max="4500" step="50" value="0" aria-label="Elevation band minimum altitude" />
+              <strong id="val-elev-min" class="layers-num" style="min-width:56px;font-size:11px;">0 ft</strong>
+            </div>
+            <div class="tuner-slider-row layers-slider-row">
+              <span class="meta layers-slider-label">Max Elev</span>
+              <input type="range" id="slider-elev-max" min="100" max="5000" step="50" value="3500" aria-label="Elevation band maximum altitude" />
+              <strong id="val-elev-max" class="layers-num" style="min-width:56px;font-size:11px;">11,483 ft</strong>
+            </div>
+          </div>
+          <label id="trails-overlay-row" class="layers-row">
+            <span class="layers-row-title">Trails &amp; Roads</span>
+            <span class="ns-switch">
+              <input type="checkbox" id="vis-trails" class="ns-switch-input" checked />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+          <div id="streets-overlay-row" class="layers-row" style="flex-wrap:wrap;gap:6px;">
+            <span class="layers-row-text">
+              <span class="layers-row-title">Streets &amp; Waterways</span>
+              <span id="streets-overlay-sub" class="layers-row-sub">Roads, creeks, rivers &amp; place labels</span>
+            </span>
+            <span style="display:inline-flex;align-items:center;gap:8px;">
+              <button type="button" id="btn-streets-get-pack" class="chip-btn" hidden style="position:relative;z-index:2;padding:4px 9px;font-size:11px;min-height:30px;">Get in Layer Store</button>
+              <label class="ns-switch" style="position:relative;" aria-label="Toggle Streets and Waterways">
+                <input type="checkbox" id="vis-streets" class="ns-switch-input" checked />
+                <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+              </label>
+            </span>
+          </div>
+          <label id="rf-clutter-overlay-row" class="layers-row" hidden>
+            <span class="layers-row-text">
+              <span class="layers-row-title">Landcover / RF Clutter</span>
+              <span class="layers-row-sub">Canopy &amp; urban RF attenuation overlay</span>
+            </span>
+            <span class="ns-switch">
+              <input type="checkbox" id="vis-rf-clutter" class="ns-switch-input" checked />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Section 2 / 3 Host: Marine Bathymetry & Charts -->
+      <div id="layers-domain-marine" class="layers-domain-host" hidden>
+        <details id="marine-secondary-card" class="layers-adv-card" hidden>
+          <summary>
+            <span>Marine Bathymetry (Mounted)</span>
+            <span class="layers-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <div id="marine-secondary-card-body" class="layers-adv-card-body"></div>
+        </details>
+        <div id="marine-preset-section" class="layers-group">
+          <div id="marine-section-label" class="layers-section-label">Marine Bathymetry &amp; Charts</div>
+          <label class="layers-row">
+            <span class="layers-row-text">
+              <span class="layers-row-title-row">
+                <span class="layers-row-title">Shaded Bathymetry &amp; Charts</span>
+                <span id="marine-uhd-badge" class="layers-uhd-badge" hidden>UHD · 1m</span>
+              </span>
+              <span id="marine-auto-badge" class="layers-auto-badge">Auto</span>
+            </span>
+            <span class="ns-switch">
+              <input type="checkbox" id="vis-marine" class="ns-switch-input" checked />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+          <div class="layers-marine-primary-row">
+            <select id="select-marine-preset" class="input layers-select" aria-label="Shaded bathymetry depth preset">
+              <option value="auto">Auto (Smart Depth)</option>
+              <option value="shallow_reef">Shallow Reef (0–60m)</option>
+              <option value="bay_channel">Bay &amp; Channel (0–25m)</option>
+              <option value="wreck_3d">Wreck 3D (12–55m)</option>
+              <option value="wreck_ledge">Wreck &amp; Ledge</option>
+              <option value="coastal_shelf">Coastal Shelf</option>
+              <option value="deep_dropoff">Deep Drop-Off</option>
+              <option value="soft_overlay">Soft Chart</option>
+              <option value="custom">Custom</option>
+            </select>
+            <div class="layers-unit-group" role="group" aria-label="Depth sounding units">
+              <button type="button" id="btn-marine-unit-ft" class="layers-unit-chip active" data-marine-unit="ft" aria-pressed="true">Feet (ft)</button>
+              <button type="button" id="btn-marine-unit-m" class="layers-unit-chip" data-marine-unit="m" aria-pressed="false">Meters (m)</button>
+            </div>
+          </div>
+          <div id="marine-legend-wrap" class="marine-legend-wrap">
+            <div id="marine-legend-bar" class="marine-legend-bar"></div>
+            <div class="marine-legend-labels">
+              <span id="marine-legend-min">0 ft</span>
+              <span id="marine-legend-mid">98 ft</span>
+              <span id="marine-legend-max">197 ft</span>
+            </div>
+          </div>
+          <div class="layers-sounding-row" role="group" aria-label="Depth soundings density">
+            <span class="layers-sounding-label">Depth Soundings</span>
+            <div class="layers-sounding-stepper">
+              <button type="button" id="btn-sounding-dec" class="layers-sounding-btn" aria-label="Decrease depth sounding density">−</button>
+              <span id="val-sounding-density" class="layers-sounding-val" aria-live="polite">Balanced</span>
+              <button type="button" id="btn-sounding-inc" class="layers-sounding-btn" aria-label="Increase depth sounding density">+</button>
+            </div>
+          </div>
+
+          <!-- Marine Advanced Palette & Shader Tuning -->
+          <div id="marine-advanced-tuning" class="layers-group" data-layers-adv="1" hidden>
+            <div class="layers-section-label">Color Palette</div>
+            <select id="select-marine-palette" class="input layers-select" aria-label="Bathymetry color palette">
+              <option value="spectrum">Bathymetric Spectrum</option>
+              <option value="ocean">Ocean Blue-Teal</option>
+              <option value="turquoise">Keys Coral-Aqua</option>
+              <option value="copper_slope">Wreck / Ledge Copper</option>
+              <option value="thermal">Thermal Sonar</option>
+              <option value="gray_lidar">Monochrome Relief</option>
+              <option value="custom">Custom Colors…</option>
+            </select>
+            <div id="marine-custom-colors-row" style="display:none;align-items:center;gap:8px;margin-top:4px;">
+              <label style="flex:1;display:flex;flex-direction:column;gap:2px;font-size:10px;color:var(--muted);">Shallow<input type="color" id="color-marine-shallow" value="#f97316" /></label>
+              <label style="flex:1;display:flex;flex-direction:column;gap:2px;font-size:10px;color:var(--muted);">Mid<input type="color" id="color-marine-mid" value="#06b6d4" /></label>
+              <label style="flex:1;display:flex;flex-direction:column;gap:2px;font-size:10px;color:var(--muted);">Deep<input type="color" id="color-marine-deep" value="#1e1b4b" /></label>
+            </div>
+            <div id="marine-oled-color-note" class="layers-oled-note" hidden>Red-Light mode active · Colors rendered in monochrome crimson</div>
+            <details id="marine-shader-details" class="layers-details">
+              <summary>
+                <span>Shader Parameters &amp; Tuning</span>
+                <span class="layers-chevron" aria-hidden="true">▾</span>
+              </summary>
+              <div class="layers-details-body">
+                <div class="tuner-slider-row layers-slider-row">
+                  <span class="meta layers-slider-label">Min Depth</span>
+                  <input type="range" id="slider-marine-min-depth" min="0" max="150" step="1" value="0" aria-label="Bathymetry min depth" />
+                  <strong id="val-marine-min-depth" class="layers-num" style="min-width:48px;font-size:11px;">0 ft</strong>
+                </div>
+                <div class="tuner-slider-row layers-slider-row">
+                  <span class="meta layers-slider-label">Max Depth</span>
+                  <input type="range" id="slider-marine-max-depth" min="10" max="350" step="1" value="60" aria-label="Bathymetry max depth" />
+                  <strong id="val-marine-max-depth" class="layers-num" style="min-width:48px;font-size:11px;">197 ft</strong>
+                </div>
+                <div class="tuner-slider-row layers-slider-row">
+                  <span class="meta layers-slider-label">Shading Exag</span>
+                  <input type="range" id="slider-marine-exag" min="1" max="16" step="0.5" value="9" aria-label="Bathymetry shading exaggeration" />
+                  <strong id="val-marine-exag" class="layers-num" style="min-width:44px;font-size:11px;">9.0×</strong>
+                </div>
+                <div class="tuner-slider-row layers-slider-row">
+                  <span class="meta layers-slider-label">3D Seabed Height</span>
+                  <input type="range" id="slider-marine-3d-exag" min="1" max="10" step="0.5" value="4" aria-label="3D seabed vertical scale" />
+                  <strong id="val-marine-3d-exag" class="layers-num" style="min-width:44px;font-size:11px;">4.0×</strong>
+                </div>
+                <div class="tuner-slider-row layers-slider-row">
+                  <span class="meta layers-slider-label">Sun Azimuth</span>
+                  <input type="range" id="slider-marine-az" min="0" max="360" step="5" value="325" aria-label="Bathymetry sun azimuth" />
+                  <strong id="val-marine-az" class="layers-num" style="min-width:44px;font-size:11px;">325°</strong>
+                </div>
+                <div class="tuner-slider-row layers-slider-row">
+                  <span class="meta layers-slider-label">Sun Elevation</span>
+                  <input type="range" id="slider-marine-el" min="5" max="75" step="1" value="22" aria-label="Bathymetry sun elevation" />
+                  <strong id="val-marine-el" class="layers-num" style="min-width:44px;font-size:11px;">22°</strong>
+                </div>
+                <div class="tuner-slider-row layers-slider-row">
+                  <span class="meta layers-slider-label">Overlay Opacity</span>
+                  <input type="range" id="slider-marine-opacity" min="25" max="100" step="1" value="92" aria-label="Bathymetry overlay opacity" />
+                  <strong id="val-marine-opacity" class="layers-num" style="min-width:44px;font-size:11px;">92%</strong>
+                </div>
+                <label class="layers-row">
+                  <span class="layers-row-text">
+                    <span class="layers-row-title">Multi-Dir Fill Light</span>
+                    <span class="layers-row-sub">Softens harsh shadows on seabed slopes</span>
+                  </span>
+                  <span class="ns-switch">
+                    <input type="checkbox" id="chk-marine-multidir" class="ns-switch-input" checked />
+                    <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+                  </span>
+                </label>
+                <label class="layers-row">
+                  <span class="layers-row-text">
+                    <span class="layers-row-title">Ledge &amp; Wreck Highlight</span>
+                    <span class="layers-row-sub">Boosts contrast on sharp vertical drops</span>
+                  </span>
+                  <span class="ns-switch">
+                    <input type="checkbox" id="chk-marine-slope-hi" class="ns-switch-input" />
+                    <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+                  </span>
+                </label>
+                <div id="marine-slope-str-row" class="tuner-slider-row layers-slider-row" hidden>
+                  <span class="meta layers-slider-label">Ledge Gain</span>
+                  <input type="range" id="slider-marine-slope-str" min="0.2" max="1.5" step="0.05" value="0.85" aria-label="Ledge highlight gain" />
+                  <strong id="val-marine-slope-str" class="layers-num" style="min-width:44px;font-size:11px;">0.85</strong>
+                </div>
+                <button type="button" id="btn-marine-reset-auto" class="chip-btn" style="width:100%;min-height:var(--tap-size);justify-content:center;">Reset Bathymetry to Auto</button>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section 4: Pins, Mission Overlays & Offline Packs -->
+      <div id="pins-layers-section" class="layers-group">
+        <label class="layers-row">
+          <span id="vis-cot-label" class="layers-row-title">Team Pins</span>
+          <span class="ns-switch">
+            <input type="checkbox" id="vis-cot" class="ns-switch-input" checked />
+            <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+          </span>
+        </label>
+        <label id="offroad-tilt-layer-row" class="layers-row" hidden>
+          <span class="layers-row-text">
+            <span class="layers-row-title">Trail Tilt Gauge</span>
+            <span class="layers-row-sub">On-screen pitch &amp; roll HUD</span>
+          </span>
+          <span class="ns-switch">
+            <input type="checkbox" id="vis-offroad-tilt" class="ns-switch-input" checked />
+            <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+          </span>
+        </label>
+      </div>
+
+      <!-- Advanced-Only Mission & Downloaded Packs Section -->
+      <div id="layers-advanced-section" class="layers-group" data-layers-adv="1" hidden>
+        <div class="layers-section-label">Mission &amp; Pack Overlays</div>
+        <label class="layers-row">
+          <span class="layers-row-text">
+            <span class="layers-row-title">Saved Area Outlines</span>
+            <span class="layers-row-sub">Dashed boxes around downloaded packs</span>
+          </span>
+          <span class="ns-switch">
+            <input type="checkbox" id="vis-footprints" class="ns-switch-input" checked />
+            <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+          </span>
+        </label>
+        <label class="layers-row">
+          <span class="layers-row-text">
+            <span class="layers-row-title">Mission / PACE Shapes</span>
+            <span class="layers-row-sub">Active download rings &amp; target polygons</span>
+          </span>
+          <span class="ns-switch">
+            <input type="checkbox" id="vis-aoi" class="ns-switch-input" checked />
+            <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+          </span>
+        </label>
+        <div class="layers-section-label">Downloaded Map Packs</div>
+        <ul id="layers-packs-list" class="list layers-packs-list"></ul>
+        <button type="button" id="btn-layers-reset-defaults" class="btn block layers-reset-btn">Reset Layers to Defaults</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Floating PACE Ring Tuner (shown above dock while sheet is closed) -->
+  <section id="pace-tuner-bar" class="tuner-bar" hidden aria-label="PACE ring adjuster">
+    <div class="tuner-head">
+      <div>
+        <div class="tuner-title">PACE Rings · Drag center pin or tap map</div>
+        <div id="pace-tuner-stats" class="meta telemetry-num">Outer: 100 mi · ~31,416 sq mi</div>
+      </div>
+      <strong id="pace-tuner-est" class="telemetry-num" style="color:var(--accent);font-size:12.5px;white-space:nowrap;">Est. ~42 MB</strong>
+    </div>
+    <div class="tuner-chips" role="group" aria-label="PACE presets" style="flex-wrap:nowrap;">
+      <button type="button" class="chip-btn" data-pace-preset="trail" style="flex:1;justify-content:center;">Trail · 10mi</button>
+      <button type="button" class="chip-btn active" data-pace-preset="standard" style="flex:1;justify-content:center;">Std · 100mi</button>
+      <button type="button" class="chip-btn" data-pace-preset="overland" style="flex:1;justify-content:center;">4×4 · 150mi</button>
+    </div>
+    <div class="tuner-chips" id="pace-ring-toggles" role="group" aria-label="Toggle individual rings"></div>
+    <div class="tuner-chips" role="group" aria-label="1m LiDAR coverage radius" style="flex-wrap:nowrap;">
+      <button type="button" class="chip-btn active" data-pace-lidar="core_5mi" style="flex:1;justify-content:center;">1m LiDAR · 5 mi</button>
+      <button type="button" class="chip-btn" data-pace-lidar="wide_25mi" style="flex:1;justify-content:center;">1m LiDAR · 25 mi</button>
+    </div>
+    <div class="tuner-slider-row">
+      <span class="meta" style="white-space:nowrap;">Outer radius</span>
+      <input type="range" id="pace-radius-slider" min="2" max="150" step="1" value="100" aria-label="Outer PACE ring radius in miles" />
+      <strong id="pace-radius-value" class="telemetry-num" style="min-width:48px;text-align:right;">100 mi</strong>
+    </div>
+    <div class="row">
+      <button type="button" id="btn-pace-clear" class="btn" style="min-height:44px;">Clear</button>
+      <button type="button" id="btn-pace-use" class="btn primary" style="flex:1;min-height:44px;">Use This Area</button>
+    </div>
+  </section>
+
+  <!-- Interactive Floating Polygon Drawing Bar -->
+  <section id="polygon-tuner-bar" class="tuner-bar" hidden aria-label="Polygon drawing controls">
+    <div class="tuner-head">
+      <div>
+        <div class="tuner-title" id="polygon-tuner-title">Box &amp; Sculpt · Drag corners or + edges</div>
+        <div id="polygon-tuner-stats" class="meta telemetry-num">4 corners · tap corner to delete</div>
+      </div>
+      <strong id="polygon-tuner-est" class="telemetry-num" style="color:var(--accent);font-size:12.5px;white-space:nowrap;">Est. —</strong>
+    </div>
+    <div class="tuner-chips" role="group" aria-label="Polygon mode" style="flex-wrap:nowrap;">
+      <button type="button" class="chip-btn active" id="btn-poly-mode-sculpt" data-poly-mode="sculpt" style="flex:1;justify-content:center;">Box &amp; Sculpt</button>
+      <button type="button" class="chip-btn" id="btn-poly-mode-tap" data-poly-mode="tap" style="flex:1;justify-content:center;">Tap to Plot</button>
+    </div>
+    <div class="row">
+      <button type="button" id="btn-poly-undo" class="btn" style="min-height:44px;" disabled>Undo</button>
+      <button type="button" id="btn-poly-clear" class="btn" style="min-height:44px;">Clear</button>
+      <button type="button" id="btn-poly-use" class="btn primary" style="flex:1;min-height:44px;" disabled>Use Polygon</button>
+    </div>
+  </section>
+
+  <!-- Collapsible Bottom Sheet (CLOSED by default on launch) -->
+  <section id="bottom-sheet" class="sheet" hidden aria-live="polite">
+    <div class="sheet-handle"></div>
+    <div class="sheet-handle-row">
+      <div class="sheet-title-wrap">
+        <h2 id="sheet-title" class="sheet-title">Maps</h2>
+      </div>
+      <button type="button" id="btn-sheet-close" class="sheet-close" aria-label="Close panel">✕</button>
+    </div>
+
+    <!-- MAPS TAB -->
+    <div id="sheet-maps" class="sheet-body" hidden>
+      <!-- Proposal 2: Unified Area Scope Switcher + Default Cart + Layer Store Entry -->
+      <div id="layer-store-mount"></div>
+
+      <details class="card" id="maps-classic-controls">
+        <summary class="meta" style="cursor:pointer;font-weight:700;padding:4px 0;">Quick Area &amp; Layer Controls</summary>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+          <div class="row">
+            <button type="button" id="btn-draw-polygon" class="btn" style="flex:1;">Draw Polygon</button>
+            <button type="button" id="btn-add-bullseye" class="btn" style="flex:1;">PACE Rings</button>
+            <button type="button" id="btn-clear-area" class="btn">Clear</button>
+          </div>
+          <div id="selected-areas-list" class="tuner-chips" aria-label="Selected download areas"></div>
+          <div id="area-summary" class="meta telemetry-num">Tap Draw Polygon to outline an area, or PACE Rings for 1 / 5 / 25 / 100 mi circles. Select one or both.</div>
+          <div class="row" style="justify-content:space-between;align-items:center;">
+            <h4>Layers &amp; Size Estimate</h4>
+            <strong id="size-estimate-label" class="telemetry-num" style="color:var(--accent);font-size:13px;">Est. ~42 MB</strong>
+          </div>
+          <div class="layer-grid">
+            <label class="layer-chip">
+              <span class="layer-chip-label">3D Terrain</span>
+              <span class="ns-switch">
+                <input type="checkbox" id="layer-terrain" class="ns-switch-input" checked />
+                <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+              </span>
+            </label>
+            <label class="layer-chip">
+              <span class="layer-chip-label">Trails</span>
+              <span class="ns-switch">
+                <input type="checkbox" id="layer-trails" class="ns-switch-input" checked />
+                <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+              </span>
+            </label>
+            <label class="layer-chip">
+              <span class="layer-chip-label">Satellite</span>
+              <span class="ns-switch">
+                <input type="checkbox" id="layer-imagery" class="ns-switch-input" />
+                <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+              </span>
+            </label>
+            <label class="layer-chip">
+              <span class="layer-chip-label">Marine Charts</span>
+              <span class="ns-switch">
+                <input type="checkbox" id="layer-marine" class="ns-switch-input" />
+                <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+              </span>
+            </label>
+            <label class="layer-chip">
+              <span class="layer-chip-label">HAM Repeaters</span>
+              <span class="ns-switch">
+                <input type="checkbox" id="layer-ham" class="ns-switch-input" />
+                <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+              </span>
+            </label>
+            <label class="layer-chip">
+              <span class="layer-chip-label">Streets</span>
+              <span class="ns-switch">
+                <input type="checkbox" id="layer-streetzim" class="ns-switch-input" />
+                <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+              </span>
+            </label>
+          </div>
+          <label id="layer-terrain-uhd-wrap" class="ns-switch-row uhd-switch-row">
+            <span class="ns-switch-row-text">
+              <span>UHD 1m Bare-Earth LiDAR</span>
+              <span class="meta telemetry-num">Optional z16–17 terrain add-on</span>
+            </span>
+            <span class="ns-switch">
+              <input type="checkbox" id="layer-terrain-uhd" class="ns-switch-input" />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+          <label id="layer-marine-uhd-wrap" class="ns-switch-row uhd-switch-row" hidden>
+            <span class="ns-switch-row-text">
+              <span>UHD 1m Reef &amp; Wreck Bathy</span>
+              <span class="meta telemetry-num">Optional z16–17 overlay</span>
+            </span>
+            <span class="ns-switch">
+              <input type="checkbox" id="layer-marine-uhd" class="ns-switch-input" />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+          <label class="ns-switch-row ns-switch-row-surface">
+            <span class="ns-switch-row-text">
+              <span>Include offline viewer <span class="meta telemetry-num">(+1.3 MB)</span></span>
+            </span>
+            <span class="ns-switch">
+              <input type="checkbox" id="chk-bundle-viewer" class="ns-switch-input" checked />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+          <button type="button" id="btn-download-area" class="btn primary block">Download High-Detail Map</button>
+        </div>
+      </details>
+
+      <div class="card">
+        <h4>Map Server &amp; Available Maps</h4>
+        <input id="maps-server-url" class="input" type="url" value="http://nosignalmesh.local:8093" placeholder="Map Server URL" style="width:100%;" />
+        <div class="row">
+          <button type="button" id="btn-maps-scan-lan" class="btn" style="flex:1;">Scan LAN</button>
+          <button type="button" id="btn-maps-sync-seed" class="btn" style="flex:1;">Sync Seed</button>
+          <button type="button" id="btn-maps-load-catalog" class="btn primary" style="flex:1;">Browse</button>
+        </div>
+        <div id="maps-seed-summary" class="meta" hidden></div>
+        <div id="maps-discovered-servers" class="tuner-chips" hidden aria-label="Discovered LAN servers"></div>
+        <div id="maps-download-confirm" class="card" hidden style="border-color:var(--accent);background:var(--bg);">
+          <h4 id="maps-confirm-title">Confirm Download</h4>
+          <div id="maps-confirm-sub" class="meta telemetry-num"></div>
+          <label id="maps-confirm-slice-row" class="ns-switch-row" style="background:var(--surface-elev);border:1px solid var(--border);padding:8px 10px;">
+            <span class="ns-switch-row-text">
+              <strong>Area Slice Only (HTTP Range)</strong>
+              <span class="meta" id="maps-confirm-slice-hint">Downloads only tiles inside your selected area instead of full multi-GB state packs.</span>
+            </span>
+            <span class="ns-switch">
+              <input type="checkbox" id="chk-confirm-range-slice" class="ns-switch-input" checked />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+          <ul id="maps-confirm-list" class="list" style="max-height:200px;"></ul>
+          <div class="row">
+            <button type="button" id="btn-confirm-cancel" class="btn" style="flex:1;">Cancel</button>
+            <button type="button" id="btn-confirm-start" class="btn primary" style="flex:2;">Start Download</button>
+          </div>
+        </div>
+        <div class="row" style="justify-content:space-between;align-items:center;">
+          <div id="maps-download-status" class="meta telemetry-num" style="flex:1;min-width:0;" hidden></div>
+          <button type="button" id="btn-maps-cancel-download" class="btn" hidden style="min-height:44px;padding:0 12px;border-color:#ef4444;color:#fca5a5;white-space:nowrap;">Cancel Download</button>
+        </div>
+        <div class="progress-track" id="maps-progress-track" hidden>
+          <div class="progress-fill" id="maps-progress-fill"></div>
+        </div>
+        <ul id="maps-catalog-list" class="list"></ul>
+      </div>
+
+      <div class="card">
+        <h4>Offline Areas on Device</h4>
+        <div class="row" style="justify-content:space-between;align-items:center;">
+          <span id="offline-storage-summary" class="meta telemetry-num">0 offline areas</span>
+          <button type="button" id="btn-clear-slices" class="btn" hidden style="min-height:44px;padding:0 12px;font-size:12px;border-color:#ef4444;color:#fca5a5;">Clear Slices</button>
+        </div>
+        <div class="row">
+          <button type="button" id="btn-add-saf-folder" class="btn block">Add Map Folder (microSD / USB)</button>
+        </div>
+        <div id="saf-fat32-warning" class="banner warn" hidden>FAT32 storage detected (4 GiB file limit). Format microSD as exFAT for full-state or CONUS map packs.</div>
+        <ul id="saf-folders-list" class="list" hidden></ul>
+        <div id="ui-packs-wrap" hidden>
+          <div class="profile-dd-section-label" style="padding:4px 0 2px;">Installed UI Packs (.zim)</div>
+          <ul id="ui-packs-list" class="list"></ul>
+        </div>
+        <ul id="zim-catalog" class="list"></ul>
+        <div class="row">
+          <button type="button" id="btn-handoff-itak" class="btn" style="flex:1;" disabled>Export to ATAK / iTAK</button>
+          <button type="button" id="btn-track-export" class="btn" style="flex:1;" disabled>Export GPX</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHARE TAB -->
+    <div id="sheet-share" class="sheet-body" hidden>
+      <div class="card">
+        <h4>Share a Map Offline</h4>
+        <div id="share-active-area-badge" class="banner">Sharing active map area</div>
+        <div class="qr-wrap">
+          <div id="share-qr-svg" aria-label="Scannable offline map QR code"></div>
+          <div id="share-qr-caption" style="font-size:11px;font-weight:600;text-align:center;">Point another phone’s camera or NoSignalMaps to join.</div>
+        </div>
+        <div class="row">
+          <button type="button" id="btn-share-text" class="btn primary" style="flex:1;white-space:nowrap;">Share Link</button>
+          <button type="button" id="btn-drop-share-multipeer" class="btn" style="flex:1;">Enable Local Transfer</button>
+        </div>
+        <div id="drop-transport-banner" class="banner">Offline transfer ready</div>
+        <div class="row">
+          <button type="button" id="btn-drop-share-hotspot" class="btn" style="flex:1;">Hotspot Guide</button>
+          <button type="button" id="btn-drop-export-atak" class="btn" style="flex:1;" disabled>Export ATAK (.zip)</button>
+        </div>
+        <label class="ns-switch-row ns-switch-row-surface">
+          <span class="ns-switch-row-text">
+            <span>2-QR Stock Camera Fallback</span>
+            <span class="meta">Show separate Wi-Fi &amp; Link QR codes</span>
+          </span>
+          <span class="ns-switch">
+            <input type="checkbox" id="chk-drop-stock-qr" class="ns-switch-input" />
+            <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+          </span>
+        </label>
+        <div id="drop-stock-qr-panel" class="mono" hidden>
+          <div><strong>Wi-Fi QR:</strong> <span id="drop-wifi-qr-text">Start hotspot or scan a QR with Wi-Fi credentials.</span></div>
+          <div><strong>Link:</strong> <span id="drop-fallback-url-text">/drop</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h4>Receive / Join Map</h4>
+        <button type="button" id="btn-drop-scan-qr" class="btn primary block">Scan QR Code</button>
+        <div class="row" style="flex-wrap:nowrap;">
+          <input id="drop-qr-input" class="input" type="text" placeholder="Paste nosignalmaps:// link…" style="flex:1;min-width:0;" />
+          <button type="button" id="btn-drop-receive" class="btn primary">Download</button>
+        </div>
+        <div id="drop-status-line" class="meta telemetry-num">Scan a friend’s QR or paste a link to choose layers and download offline.</div>
+        <ul id="drop-layer-checklist" class="list"></ul>
+      </div>
+    </div>
+
+    <!-- TEAM TAB -->
+    <div id="sheet-team" class="sheet-body" hidden>
+      <div class="card">
+        <h4>My Check-In Beacon</h4>
+        <div class="row" style="flex-wrap:nowrap;">
+          <input id="team-callsign" class="input" type="text" value="TRAIL-1" maxlength="16" aria-label="Callsign" style="flex:1;min-width:0;" />
+          <select id="team-role" class="select" aria-label="Role">
+            <option value="hiker">Hiker</option>
+            <option value="vehicle">Vehicle</option>
+            <option value="boat">Boat</option>
+            <option value="ham">HAM</option>
+            <option value="sar">SAR</option>
+          </select>
+        </div>
+        <div class="row">
+          <button type="button" id="btn-team-share-toggle" class="btn primary" style="flex:1;">Share My Location</button>
+          <button type="button" id="btn-load-demo-convoy" class="btn" style="flex:1;">Load Demo Convoy</button>
+        </div>
+        <div id="team-beacon-status" class="meta telemetry-num">Location sharing is off. Personal tracks stay private on your phone.</div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <h4>Live Team &amp; Convoy</h4>
+          <span id="overlay-summary" class="meta telemetry-num">0 active · Overlays: 0</span>
+        </div>
+        <ul id="team-roster-list" class="list">
+          <li style="justify-content:center;color:var(--muted);">No teammates yet. Tap Load Demo Convoy or import a CoT/KML file.</li>
+        </ul>
+        <label class="btn block" style="cursor:pointer;">
+          Import Team / Overlay File (.zip / .kml / .cot)
+          <input id="input-package" type="file" accept=".zip,.kml,.cot,.xml" hidden />
+        </label>
+      </div>
+    </div>
+
+    <!-- MORE TAB -->
+    <div id="sheet-more" class="sheet-body" hidden>
+      <details class="more-card" id="more-display-card" open>
+        <summary>
+          <span>Display &amp; Ergonomics</span>
+          <span class="more-chevron" aria-hidden="true">▾</span>
+        </summary>
+        <div class="more-card-body">
+          <div class="profile-grid">
+            <button type="button" class="btn" data-profile="hiking">Hiking</button>
+            <button type="button" class="btn" data-profile="offroad">Off-Road</button>
+            <button type="button" class="btn" data-profile="drive">Drive</button>
+            <button type="button" class="btn" data-profile="ham">HAM RF</button>
+            <button type="button" class="btn" data-profile="marine">Marine</button>
+            <button type="button" class="btn" data-profile="tactical">Tactical</button>
+          </div>
+          <label class="ns-switch-row ns-switch-row-surface">
+            <span class="ns-switch-row-text">Red-Light OLED Night Mode</span>
+            <span class="ns-switch">
+              <input type="checkbox" id="chk-oled-mode" class="ns-switch-input" />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+          <label class="ns-switch-row ns-switch-row-surface">
+            <span class="ns-switch-row-text">Gloved 56px Buttons</span>
+            <span class="ns-switch">
+              <input type="checkbox" id="chk-gloved-mode" class="ns-switch-input" />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+          <label class="ns-switch-row ns-switch-row-surface">
+            <span class="ns-switch-row-text">Show My GPS Location</span>
+            <span class="ns-switch">
+              <input type="checkbox" id="chk-gps-location" class="ns-switch-input" />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+          <label class="ns-switch-row ns-switch-row-surface">
+            <span class="ns-switch-row-text">
+              <span>Allow Online Features (Opt-In)</span>
+              <span class="meta">Off by default (strict air-gap). Enable only for Online Streets, Seed sync, or Internet Mesh.</span>
+            </span>
+            <span class="ns-switch">
+              <input type="checkbox" id="chk-allow-online-mode" class="ns-switch-input" />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+          <label class="ns-switch-row ns-switch-row-surface">
+            <span class="ns-switch-row-text">Trail Tilt Gauge (Off-Road)</span>
+            <span class="ns-switch">
+              <input type="checkbox" id="chk-more-offroad-tilt" class="ns-switch-input" checked />
+              <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+            </span>
+          </label>
+        </div>
+      </details>
+
+      <details class="more-card" id="panel-custom-uis">
+        <summary>
+          <span>Custom UIs &amp; Community Directory</span>
+          <span class="more-chevron" aria-hidden="true">▾</span>
+        </summary>
+        <div class="more-card-body">
+          <div class="meta">Declarative JSON profiles only (tokens, palettes, layers &amp; widgets) — zero executable code, safe offline, and shareable via GitHub or QR.</div>
+          <div class="row" style="flex-wrap:nowrap;">
+            <input id="custom-ui-source-input" class="input" type="text" placeholder="owner/repo, GitHub URL, or nosignalmaps://ui…" style="flex:1;min-width:0;" />
+            <button type="button" id="btn-custom-ui-install" class="btn primary" style="white-space:nowrap;">Install</button>
+          </div>
+          <div class="row">
+            <button type="button" id="btn-custom-ui-import-file" class="btn" style="flex:1;">Import .json</button>
+            <input id="input-custom-ui-file" type="file" accept=".json,application/json" hidden />
+            <button type="button" id="btn-custom-ui-share-active" class="btn" style="flex:1;">Share QR</button>
+            <button type="button" id="btn-custom-ui-export-template" class="btn" style="flex:1;">Starter .json</button>
+          </div>
+          <div id="custom-ui-status" class="meta" role="status" aria-live="polite"></div>
+          <div id="custom-ui-qr-box" class="custom-ui-qr-box" hidden>
+            <div id="custom-ui-qr-svg" class="qr-svg-wrap"></div>
+            <div class="row" style="width:100%;flex-wrap:nowrap;">
+              <input id="custom-ui-qr-uri" class="input mono" type="text" readonly style="flex:1;min-width:0;font-size:11px;" />
+              <button type="button" id="btn-custom-ui-qr-copy" class="btn">Copy</button>
+              <button type="button" id="btn-custom-ui-qr-close" class="btn">Close</button>
+            </div>
+            <div id="custom-ui-qr-caption" class="meta"></div>
+          </div>
+          <div id="custom-ui-installed-wrap" hidden>
+            <div class="profile-dd-section-label" style="padding:4px 0 2px;">Installed Custom UIs</div>
+            <ul id="custom-ui-installed-list" class="list"></ul>
+          </div>
+          <div>
+            <div class="profile-dd-section-label" style="padding:4px 0 4px;">Community Directory</div>
+            <div class="row" style="flex-wrap:nowrap;margin-bottom:6px;">
+              <input id="custom-ui-directory-url" class="input" type="url" value="https://ui.nosignalmaps.com/v1/directory.json" aria-label="Community UI directory URL" style="flex:1;min-width:0;font-size:12px;" />
+              <button type="button" id="btn-custom-ui-dir-refresh" class="btn" style="white-space:nowrap;">Refresh</button>
+            </div>
+            <ul id="custom-ui-directory-list" class="list"></ul>
+          </div>
+        </div>
+      </details>
+
+      <details class="more-card adv" id="advanced-accordion">
+        <summary>
+          <span>Mesh, Seed Network &amp; LAN Sources</span>
+          <span class="more-chevron" aria-hidden="true">▾</span>
+        </summary>
+        <div class="more-card-body">
+          <div class="card" id="panel-nosignal-mesh">
+            <h4>Embedded NoSignalMesh (Iroh P2P)</h4>
+            <div id="mesh-status-banner" class="banner warn">Node stopped · Tap Start Node to enable P2P.</div>
+            <div class="row">
+              <button type="button" id="btn-mesh-toggle" class="btn primary" style="flex:1;">Start Node</button>
+              <select id="mesh-relay-mode" class="select" aria-label="Relay mode" style="flex:1;">
+                <option value="disabled">LAN-Only (Off-Grid)</option>
+                <option value="public_relay">Internet Mesh</option>
+              </select>
+            </div>
+            <div class="row" style="flex-wrap:nowrap;">
+              <div id="mesh-endpoint-id" class="mono" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">EndpointId: not started</div>
+              <button type="button" id="btn-mesh-copy-id" class="btn" disabled>Copy</button>
+            </div>
+            <button type="button" id="btn-mesh-share-drop" class="btn block" disabled>Share Local Map via NoSignalMesh</button>
+            <div class="row" style="flex-wrap:nowrap;">
+              <input id="mesh-ticket-input" class="input" type="text" placeholder="Blob ticket or nosignalmaps:// URI…" style="flex:1;min-width:0;" />
+              <button type="button" id="btn-mesh-pull-ranges" class="btn">Pull AOI</button>
+            </div>
+            <div id="mesh-detail-line" class="meta telemetry-num">Start the embedded node to share or pull BLAKE3-verified .zim ranges over NoSignalMesh.</div>
+          </div>
+
+          <div class="card" id="panel-seed-network">
+            <h4>Seed Network &amp; R2 Bootstrap</h4>
+            <div id="seed-network-status" class="banner warn telemetry-num">Not synced · Tap Refresh Seed Network to fetch signed bootstrap config.</div>
+            <div class="row">
+              <select id="seed-channel-select" class="select" aria-label="Seed network channel" style="flex:1;">
+                <option value="prod">Production</option>
+                <option value="beta">Beta Seed-Out</option>
+                <option value="custom">Custom URL</option>
+              </select>
+              <button type="button" id="btn-seed-sync" class="btn primary" style="flex:1;">Refresh Seed Network</button>
+            </div>
+            <input id="seed-bootstrap-url" class="input" type="url" value="https://bootstrap.nosignalmaps.com/v1/bootstrap.json" placeholder="Signed bootstrap.json URL" style="width:100%;" />
+            <input id="seed-publisher-pubkey" class="input" type="text" placeholder="Pinned Ed25519 pubkey (64 hex, optional during testing)" style="width:100%;font-family:var(--font-mono);font-size:12px;" />
+            <input id="seed-invite-token" class="input" type="password" placeholder="Optional Seed-Gate invite token (private R2)" style="width:100%;" />
+            <div class="meta">Uses a 4-tier waterfall: LAN Direct → Mesh P2P Swarm → Public HTTP Mirrors → Private R2 Seed-Gate Lease. Retire or rotate seed nodes anytime with zero app updates.</div>
+          </div>
+
+          <div class="card">
+            <h4>LAN Node / NOMAD &amp; Archive.org</h4>
+            <div class="row" style="flex-wrap:nowrap;">
+              <input id="origin-url" class="input" type="url" value="http://nosignalmesh.local:8093" style="flex:1;min-width:0;" />
+              <button type="button" id="btn-origin-scan-lan" class="btn">Scan</button>
+              <button type="button" id="btn-load-origin" class="btn">LAN</button>
+              <button type="button" id="btn-archive-flagship" class="btn">Archive</button>
+            </div>
+            <ul id="origin-pack-list" class="list"></ul>
+          </div>
+        </div>
+      </details>
+
+      <details class="more-card" id="more-privacy-card">
+        <summary>
+          <span>About &amp; Privacy</span>
+          <span class="more-chevron" aria-hidden="true">▾</span>
+        </summary>
+        <div class="more-card-body">
+          <div class="meta">Zero tracking, zero analytics, 100% on-device offline storage. Personal tracks are never shared with peers.</div>
+          <button type="button" id="btn-privacy-info" class="btn block">Privacy &amp; Offline Info</button>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- Bottom Dock: 4 Plain-English Tabs -->
+  <nav class="dock" aria-label="Primary navigation">
+    <button type="button" class="dock-tab" data-tab="maps" id="tab-maps">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+      <span>Maps</span>
+    </button>
+    <button type="button" class="dock-tab" data-tab="share" id="tab-share">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 2 21 6 17 10"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 22 3 18 7 14"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+      <span>Share</span>
+    </button>
+    <button type="button" class="dock-tab" data-tab="team" id="tab-team">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>
+      <span>Team</span>
+    </button>
+    <button type="button" class="dock-tab" data-tab="more" id="tab-more">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+      <span>More</span>
+    </button>
+  </nav>
+
+  <!-- Privacy & Offline Info Modal -->
+  <div id="privacy-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="privacy-modal-title">
+    <div class="modal-card">
+      <h2 id="privacy-modal-title">Privacy &amp; Offline Data Guarantee</h2>
+      <p><strong>NoSignalMaps</strong> is built for zero-cell, offline field operation:</p>
+      <ul>
+        <li><strong>Zero tracking &amp; zero analytics:</strong> No ads, no behavioral telemetry, and no third-party SDK trackers.</li>
+        <li><strong>100% on-device storage:</strong> Maps (<code>.zim</code>), mission overlays, and personal GPS tracks stay strictly on your device.</li>
+        <li><strong>Private tracks stay private:</strong> Files named <code>personal_tracks*</code> are hard-blocked from peer sharing and local transfers.</li>
+        <li><strong>On-demand permissions:</strong> Camera, Location, Biometrics / PIN, and Local Network access are requested only when you tap a feature that needs them.</li>
+      </ul>
+      <p>Full policy: <a href="https://nosignalmaps.com/privacy" target="_blank" rel="noopener noreferrer">nosignalmaps.com/privacy</a></p>
+      <button type="button" id="btn-privacy-close" class="btn primary block">Close</button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

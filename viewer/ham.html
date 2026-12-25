@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'"
+    />
+    <title>NoSignalMaps HAM-UI · Offline RF &amp; EmComm Field Workbench</title>
+  </head>
+  <body data-theme="red-light" data-oled-mode="true" data-gloved-mode="true" data-disable-blur="true" data-ui-profile="ham-field">
+    <div id="app" class="ham-app">
+      <!-- Top RF Telemetry Strip (40px compact / 48px gloved) -->
+      <header id="ham-strip" data-testid="ham-strip" class="ham-strip" aria-label="RF telemetry readout">
+        <div class="ham-brand">
+          <span class="ham-brand-dot" aria-hidden="true"></span>
+          <strong>NOSIGNAL <span>HAM-UI</span></strong>
+        </div>
+        <div class="ham-telemetry-items">
+          <span class="ham-tel"><span class="ham-tel-k">GRID</span> <strong id="ham-hud-grid" data-testid="ham-hud-grid">CM87vq42</strong></span>
+          <span class="ham-tel"><span class="ham-tel-k">ELEV</span> <strong id="ham-hud-elev" data-testid="ham-hud-elev">1214 m</strong></span>
+          <span class="ham-tel"><span class="ham-tel-k">WMM25</span> <strong id="ham-hud-wmm" data-testid="ham-hud-wmm">+12.7° E</strong></span>
+          <span class="ham-tel"><span class="ham-tel-k">EDGE</span> <strong id="ham-hud-edge" data-testid="ham-hud-edge">412 m N</strong></span>
+          <span class="ham-tel"><span class="ham-tel-k">BAND</span> <strong id="ham-hud-band" data-testid="ham-hud-band">146.0 MHz</strong></span>
+        </div>
+      </header>
+
+      <main class="ham-stage">
+        <div id="ham-map" data-testid="ham-map" class="ham-map" role="application" aria-label="NoSignalMaps Offline RF Terrain Map"></div>
+
+        <!-- Collapsible Bottom Sheet (mobile <=768px) / Docked Left Rail (desktop) -->
+        <aside id="ham-workbench" data-testid="ham-workbench" class="ham-workbench" aria-label="RF Workbench">
+          <div class="ham-wb-bar">
+            <h1 class="ham-wb-title">RF Workbench</h1>
+            <div class="ham-wb-actions">
+              <button type="button" id="btn-ham-theme" data-testid="btn-ham-theme" class="ham-btn" aria-pressed="true">Red OLED</button>
+              <button type="button" id="btn-ham-settings" data-testid="btn-ham-settings" class="ham-btn" aria-expanded="false" aria-controls="ham-settings-panel" title="Settings">⚙</button>
+              <button type="button" id="btn-ham-collapse" data-testid="btn-ham-collapse" class="ham-btn" aria-expanded="true">Hide</button>
+            </div>
+          </div>
+          <div id="ham-settings-panel" data-testid="ham-settings-panel" class="ham-settings-panel" hidden>
+            <div class="ham-settings-row">
+              <span class="ham-settings-label">Touch Target Size</span>
+              <button type="button" id="btn-ham-gloved" data-testid="btn-ham-gloved" class="ham-btn" aria-pressed="true">Gloved 56px</button>
+            </div>
+            <label class="ham-check-row" for="chk-ham-imagery">
+              <input id="chk-ham-imagery" data-testid="chk-ham-imagery" type="checkbox" checked />
+              <span>Satellite / Aerial Imagery Layer</span>
+            </label>
+            <label class="ham-check-row" for="chk-ham-trails">
+              <input id="chk-ham-trails" data-testid="chk-ham-trails" type="checkbox" checked />
+              <span>Trails &amp; Fire Roads Layer</span>
+            </label>
+            <label class="ham-check-row" for="chk-ham-relief">
+              <input id="chk-ham-relief" data-testid="chk-ham-relief" type="checkbox" checked />
+              <span>Terrain Relief &amp; Hillshade</span>
+            </label>
+          </div>
+
+          <div id="ham-tablist" class="ham-tablist" role="tablist" aria-label="HAM-UI Tools">
+            <button type="button" id="tab-rf" data-testid="tab-rf" class="ham-tab" role="tab" aria-selected="true" data-tab="rf">RF Path</button>
+            <button type="button" id="tab-horizon" data-testid="tab-horizon" class="ham-tab" role="tab" aria-selected="false" data-tab="horizon">Horizon &amp; HF</button>
+            <button type="button" id="tab-grids" data-testid="tab-grids" class="ham-tab" role="tab" aria-selected="false" data-tab="grids">Grids &amp; Parks</button>
+            <button type="button" id="tab-stations" data-testid="tab-stations" class="ham-tab" role="tab" aria-selected="false" data-tab="stations">Stations</button>
+            <button type="button" id="tab-foxhunt" data-testid="tab-foxhunt" class="ham-tab" role="tab" aria-selected="false" data-tab="foxhunt">Foxhunt &amp; I/O</button>
+          </div>
+
+          <div id="ham-wb-body" class="ham-wb-body">
+            <!-- TAB 1: RF Path & Relay -->
+            <section id="panel-rf" data-testid="panel-rf" role="tabpanel" aria-labelledby="tab-rf" class="ham-panel">
+              <div class="ham-panel-inner">
+                <div class="ham-card">
+                  <div class="ham-field-grid">
+                    <label class="ham-field" for="select-ham-band">
+                      <span>Band Preset</span>
+                      <select id="select-ham-band" data-testid="select-ham-band" class="ham-input"></select>
+                    </label>
+                    <label class="ham-field" for="input-ham-freq">
+                      <span>Freq (MHz)</span>
+                      <input id="input-ham-freq" data-testid="input-ham-freq" class="ham-input" type="number" min="30" max="24000" step="0.1" value="146.0" />
+                    </label>
+                    <label class="ham-field" for="select-ham-k">
+                      <span>k-Factor</span>
+                      <select id="select-ham-k" data-testid="select-ham-k" class="ham-input">
+                        <option value="1.3333">4/3 Standard</option>
+                        <option value="1.0">1.0 Flat</option>
+                        <option value="2.0">2.0 Ducting</option>
+                      </select>
+                    </label>
+                    <label class="ham-field" for="input-ham-tx-agl">
+                      <span>TX / RX AGL (m)</span>
+                      <input id="input-ham-tx-agl" data-testid="input-ham-tx-agl" class="ham-input" type="number" min="0.5" max="300" step="0.5" value="2" />
+                    </label>
+                    <label class="ham-field" for="input-ham-tx-dbm">
+                      <span>TX Power (dBm)</span>
+                      <input id="input-ham-tx-dbm" data-testid="input-ham-tx-dbm" class="ham-input" type="number" min="0" max="65" step="1" value="37" />
+                    </label>
+                    <label class="ham-field" for="input-ham-gain-dbi">
+                      <span>Ant Gain (dBi)</span>
+                      <input id="input-ham-gain-dbi" data-testid="input-ham-gain-dbi" class="ham-input" type="number" min="-10" max="40" step="0.5" value="0" />
+                    </label>
+                    <label class="ham-field" for="input-ham-rx-sens">
+                      <span>RX Sens (dBm)</span>
+                      <input id="input-ham-rx-sens" data-testid="input-ham-rx-sens" class="ham-input" type="number" min="-150" max="-40" step="1" value="-118" />
+                    </label>
+                  </div>
+                  <div class="ham-btn-row">
+                    <button type="button" id="btn-rf-analyze" data-testid="btn-rf-analyze" class="ham-btn primary">Analyze Path</button>
+                    <button type="button" id="btn-rf-viewshed" data-testid="btn-rf-viewshed" class="ham-btn" aria-pressed="false">RF Viewshed</button>
+                    <button type="button" id="btn-rf-relay" data-testid="btn-rf-relay" class="ham-btn" aria-pressed="false">Dual-Site Relay</button>
+                    <button type="button" id="btn-rf-3d" data-testid="btn-rf-3d" class="ham-btn" aria-pressed="true">3D Fresnel</button>
+                    <button type="button" id="btn-rf-clear" data-testid="btn-rf-clear" class="ham-btn">Clear</button>
+                  </div>
+                  <div id="ham-rf-pick-status" data-testid="ham-rf-pick-status" class="ham-status" hidden></div>
+                  <label class="ham-check-row" for="chk-rf-truescale">
+                    <input id="chk-rf-truescale" data-testid="chk-rf-truescale" type="checkbox" />
+                    <span>1.0× True Scale Lock (3D Fresnel)</span>
+                  </label>
+                  <label class="ham-check-row" for="chk-rf-clutter">
+                    <input id="chk-rf-clutter" data-testid="chk-rf-clutter" type="checkbox" />
+                    <span>ITU-R P.833 Clutter Loss (<span id="ham-clutter-status">No Clutter ZIM</span>)</span>
+                  </label>
+                </div>
+                <div id="ham-rf-metrics" data-testid="ham-rf-metrics" class="ham-metrics">
+                  <span>FSPL: <strong id="val-rf-fspl">--</strong></span>
+                  <span>Diffraction: <strong id="val-rf-diff">--</strong></span>
+                  <span>Clutter: <strong id="val-rf-clutter">--</strong></span>
+                  <span>Margin: <strong id="val-rf-margin">--</strong></span>
+                </div>
+                <div id="ham-rf-chart" data-testid="ham-rf-chart" class="ham-svg-box" aria-label="RF Path and Fresnel profile chart"></div>
+              </div>
+            </section>
+
+            <!-- TAB 2: Horizon & HF -->
+            <section id="panel-horizon" data-testid="panel-horizon" role="tabpanel" aria-labelledby="tab-horizon" class="ham-panel" hidden>
+              <div class="ham-panel-inner">
+                <div class="ham-card">
+                  <div class="ham-btn-row">
+                    <button type="button" id="btn-horizon-run" data-testid="btn-horizon-run" class="ham-btn primary">360° Horizon</button>
+                    <button type="button" id="btn-export-hfta" data-testid="btn-export-hfta" class="ham-btn">HFTA .PRO</button>
+                    <button type="button" id="btn-export-gpredict" data-testid="btn-export-gpredict" class="ham-btn">Gpredict .hrz</button>
+                  </div>
+                  <div id="ham-horizon-svg" data-testid="ham-horizon-svg" class="ham-svg-box"></div>
+                </div>
+                <div class="ham-card">
+                  <div class="ham-section-title">NCDXF 10s UTC Beacon Clock</div>
+                  <div id="ham-ncdxf-readout" data-testid="ham-ncdxf-readout" class="ham-status">--</div>
+                </div>
+                <div class="ham-card">
+                  <div class="ham-section-title">Offline SGP4 Terrain-Clipped Passes</div>
+                  <button type="button" id="btn-sgp4-run" data-testid="btn-sgp4-run" class="ham-btn">Predict Passes (ISS)</button>
+                  <div id="ham-sgp4-list" data-testid="ham-sgp4-list" class="ham-status">Ready</div>
+                </div>
+                <div class="ham-card">
+                  <div class="ham-section-title">Great-Circle &amp; Solar Greyline</div>
+                  <div class="ham-field-grid">
+                    <label class="ham-field" for="input-gc-grid">
+                      <span>Target Grid / Call</span>
+                      <input id="input-gc-grid" data-testid="input-gc-grid" class="ham-input" type="text" value="FN31pr" />
+                    </label>
+                    <label class="ham-field" for="input-greyline-min">
+                      <span>UTC Min (<span id="val-greyline-utc">12:00</span>)</span>
+                      <input id="input-greyline-min" data-testid="input-greyline-min" class="ham-input" type="range" min="0" max="1439" step="10" value="720" />
+                    </label>
+                  </div>
+                  <div class="ham-btn-row">
+                    <button type="button" id="btn-gc-run" data-testid="btn-gc-run" class="ham-btn">Plot Great Circle</button>
+                    <button type="button" id="btn-greyline-toggle" data-testid="btn-greyline-toggle" class="ham-btn" aria-pressed="false">Greyline</button>
+                    <button type="button" id="btn-aurora-toggle" data-testid="btn-aurora-toggle" class="ham-btn" aria-pressed="false">Aurora Oval</button>
+                  </div>
+                  <div id="ham-gc-readout" data-testid="ham-gc-readout" class="ham-status">--</div>
+                </div>
+              </div>
+            </section>
+
+            <!-- TAB 3: Grids & Parks -->
+            <section id="panel-grids" data-testid="panel-grids" role="tabpanel" aria-labelledby="tab-grids" class="ham-panel" hidden>
+              <div class="ham-panel-inner">
+                <div class="ham-card">
+                  <div class="ham-field-grid">
+                    <label class="ham-field" for="select-grid-level">
+                      <span>Maidenhead Level</span>
+                      <select id="select-grid-level" data-testid="select-grid-level" class="ham-input">
+                        <option value="4">4-char Grid</option>
+                        <option value="6" selected>6-char Subsquare</option>
+                        <option value="8">8-char Extended</option>
+                      </select>
+                    </label>
+                    <div class="ham-field">
+                      <span>Grid Overlay</span>
+                      <button type="button" id="btn-grid-toggle" data-testid="btn-grid-toggle" class="ham-btn primary" aria-pressed="true">Grid: ON</button>
+                    </div>
+                  </div>
+                  <div id="ham-rover-hud" data-testid="ham-rover-hud" class="ham-status">Rover proximity ready</div>
+                </div>
+                <div class="ham-card">
+                  <div class="ham-section-title">SOTA 25 m Activation Zone &amp; POTA</div>
+                  <div class="ham-btn-row">
+                    <button type="button" id="btn-sota-az" data-testid="btn-sota-az" class="ham-btn primary">Compute 25m AZ</button>
+                    <button type="button" id="btn-pota-check" data-testid="btn-pota-check" class="ham-btn">Check POTA Boundary</button>
+                  </div>
+                  <div id="ham-sota-readout" data-testid="ham-sota-readout" class="ham-status">Click summit or Compute 25m AZ</div>
+                </div>
+              </div>
+            </section>
+
+            <!-- TAB 4: Stations & Lookup -->
+            <section id="panel-stations" data-testid="panel-stations" role="tabpanel" aria-labelledby="tab-stations" class="ham-panel" hidden>
+              <div class="ham-panel-inner">
+                <div class="ham-card">
+                  <div class="ham-field-grid">
+                    <label class="ham-field" for="input-reach-radius">
+                      <span>Radius (<span id="val-reach-radius">50 km</span>)</span>
+                      <input id="input-reach-radius" data-testid="input-reach-radius" class="ham-input" type="range" min="10" max="150" step="5" value="50" />
+                    </label>
+                    <div class="ham-field">
+                      <span>LOS Analyzer</span>
+                      <button type="button" id="btn-reachable-run" data-testid="btn-reachable-run" class="ham-btn primary">Reachable from Here</button>
+                    </div>
+                  </div>
+                  <div class="ham-table-wrap" tabindex="0" role="region" aria-labelledby="reach-table-caption">
+                    <table class="ham-table">
+                      <caption id="reach-table-caption">Reachable Stations (LOS &amp; Fresnel Ranked)</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Call/Name</th>
+                          <th scope="col">Status</th>
+                          <th scope="col">Dist/Brg</th>
+                          <th scope="col">Freq/Margin</th>
+                        </tr>
+                      </thead>
+                      <tbody id="ham-reachable-tbody" data-testid="ham-reachable-tbody"></tbody>
+                    </table>
+                  </div>
+                </div>
+                <div class="ham-card">
+                  <label class="ham-field" for="input-callsign-q">
+                    <span>Offline Callsign Lookup (ULS / ISED / BYO)</span>
+                    <input id="input-callsign-q" data-testid="input-callsign-q" class="ham-input" type="text" placeholder="e.g. W1AW or K6" />
+                  </label>
+                  <button type="button" id="btn-callsign-search" data-testid="btn-callsign-search" class="ham-btn">Lookup Callsign</button>
+                  <div id="ham-callsign-results" data-testid="ham-callsign-results" class="ham-status">Enter prefix or callsign</div>
+                </div>
+              </div>
+            </section>
+
+            <!-- TAB 5: Foxhunt & I/O -->
+            <section id="panel-foxhunt" data-testid="panel-foxhunt" role="tabpanel" aria-labelledby="tab-foxhunt" class="ham-panel" hidden>
+              <div class="ham-panel-inner">
+                <div class="ham-card">
+                  <div class="ham-section-title">ARDF Foxhunt Triangulation</div>
+                  <div class="ham-field-grid">
+                    <label class="ham-field" for="input-fox-brg">
+                      <span>Bearing (°)</span>
+                      <input id="input-fox-brg" data-testid="input-fox-brg" class="ham-input" type="number" min="0" max="359" value="45" />
+                    </label>
+                    <label class="ham-field" for="input-fox-bw">
+                      <span>Beamwidth (±°)</span>
+                      <input id="input-fox-bw" data-testid="input-fox-bw" class="ham-input" type="number" min="2" max="45" value="8" />
+                    </label>
+                  </div>
+                  <label class="ham-check-row" for="chk-fox-terrain">
+                    <input id="chk-fox-terrain" data-testid="chk-fox-terrain" type="checkbox" checked />
+                    <span>Terrain-Mask Multipath Suppression</span>
+                  </label>
+                  <div class="ham-btn-row">
+                    <button type="button" id="btn-fox-add" data-testid="btn-fox-add" class="ham-btn">Add Bearing</button>
+                    <button type="button" id="btn-fox-solve" data-testid="btn-fox-solve" class="ham-btn primary">Solve Hotspot</button>
+                  </div>
+                  <div id="ham-fox-readout" data-testid="ham-fox-readout" class="ham-status">0 bearings plotted</div>
+                </div>
+                <div class="ham-card">
+                  <div class="ham-section-title">Local-Only BYO Import &amp; Field Exports</div>
+                  <label class="ham-btn full" for="input-byo-csv">
+                    Import CHIRP / Personal CSV (Local Only)
+                    <input id="input-byo-csv" data-testid="input-byo-csv" type="file" accept=".csv,text/csv" hidden />
+                  </label>
+                  <div class="ham-btn-row">
+                    <button type="button" id="btn-export-chirp" data-testid="btn-export-chirp" class="ham-btn">CHIRP .csv</button>
+                    <button type="button" id="btn-export-atak" data-testid="btn-export-atak" class="ham-btn">ATAK .zip</button>
+                    <button type="button" id="btn-export-gpx" data-testid="btn-export-gpx" class="ham-btn">GPX</button>
+                  </div>
+                  <div id="ham-io-status" data-testid="ham-io-status" class="ham-status">IndexedDB local-only storage active</div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <script type="module" src="/src/tools/ham/ham_main.ts"></script>
+  </body>
+</html>

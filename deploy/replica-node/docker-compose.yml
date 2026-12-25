@@ -1,0 +1,153 @@
+services:
+  replica-terrazim-web:
+    image: nginx:1.27-alpine
+    container_name: replica-terrazim-web
+    restart: unless-stopped
+    depends_on:
+      - replica-terrazim-slicer
+      - replica-openmapzim-node
+    ports:
+      - "127.0.0.1:8111:80"
+    volumes:
+      - ./site:/srv/site:ro
+      - ./demo:/srv/demo:ro
+      - ./downloads:/srv/downloads:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+  replica-openmapzim-node:
+    build:
+      context: .
+      dockerfile: Dockerfile.openmapzim
+    container_name: replica-openmapzim-node
+    restart: unless-stopped
+    depends_on:
+      - replica-openmapzim-iroh
+    ports:
+      - "8113:8093"
+    environment:
+      OPENMAPZIM_PORT: "8093"
+      OPENMAPZIM_STATE_DIR: "/srv/mesh-state"
+      OPENMAPZIM_RELAY_MODE: "${OPENMAPZIM_RELAY_MODE:-default}"
+      OPENMAPZIM_NETWORK_MODE: "${OPENMAPZIM_NETWORK_MODE:-internet_mesh}"
+      OPENMAPZIM_IROH_SIDECAR_URL: "http://replica-openmapzim-iroh:8094"
+      OPENMAPZIM_MAX_STORAGE_MIB: "0"
+    volumes:
+      - ./demo:/srv/demo:ro
+      - ./downloads:/srv/downloads:ro
+      - ./slicer-cache:/srv/cache:ro
+      - ./mesh-state:/srv/mesh-state
+
+  replica-openmapzim-iroh:
+    image: ${NOSIGNALMESH_IMAGE:-ghcr.io/nosignal-org/nosignalmesh-node:latest}
+    build:
+      context: ../..
+      dockerfile: deploy/Dockerfile.iroh
+    pull_policy: missing
+    container_name: replica-openmapzim-iroh
+    restart: unless-stopped
+    ports:
+      - "8114:8094"
+      - "11204:11204/udp"
+    environment:
+      OPENMAPZIM_IROH_LISTEN: "0.0.0.0:8094"
+      OPENMAPZIM_QUIC_BIND: "0.0.0.0:11204"
+      OPENMAPZIM_STATE_DIR: "/srv/mesh-state/iroh"
+      OPENMAPZIM_DOWNLOADS_DIR: "/srv/downloads"
+      OPENMAPZIM_RELAY_MODE: "default"
+      OPENMAPZIM_NETWORK_MODE: "internet_mesh"
+      OPENMAPZIM_STRIP_PRIVATE_ADDRS: "true"
+      OPENMAPZIM_MAX_STORAGE_MIB: "0"
+      OPENMAPZIM_SITE_NAME: "${OPENMAPZIM_SITE_NAME:-replica}"
+    volumes:
+      - ./downloads:/srv/downloads
+      - ./mesh-state:/srv/mesh-state
+    command:
+      - --listen
+      - "0.0.0.0:8094"
+      - --quic-bind
+      - "0.0.0.0:11204"
+      - --state-dir
+      - "/srv/mesh-state/iroh"
+      - --downloads-dir
+      - "/srv/downloads"
+      - --relay-mode
+      - "default"
+      - --network-mode
+      - "internet_mesh"
+      - --strip-private-addrs
+      - --max-storage-mib
+      - "0"
+      - --site-name
+      - "${OPENMAPZIM_SITE_NAME:-replica}"
+
+  replica-terrazim-slicer:
+    build:
+      context: .
+      dockerfile: Dockerfile.slicer
+    container_name: replica-terrazim-slicer
+    restart: unless-stopped
+    depends_on:
+      - replica-openmapzim-node
+    environment:
+      OPENMAPZIM_NODE_URL: "http://replica-openmapzim-node:8093"
+    volumes:
+      - ./demo:/srv/demo:ro
+      - ./downloads:/srv/downloads:ro
+      - ./slicer-cache:/srv/cache
+
+  replica-terrazim-kiwix:
+    image: ghcr.io/kiwix/kiwix-serve:3.8.1
+    container_name: replica-terrazim-kiwix
+    profiles: ["kiwix"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8110:8080"
+    volumes:
+      - ./downloads:/data:ro
+    command:
+      - /data/openmapzim_viewer.zim
+      - /data/openmapzim_world_base.zim
+      - /data/terrazim_us-ca-yosemite.zim
+      - /data/terrazim_us-nc-pisgah.zim
+      - /data/terrazim_trails_us-nc-pisgah.zim
+      - /data/terrazim_imagery_us-nc-pisgah.zim
+      - /data/terrazim_us-ut-zion.zim
+      - /data/terrazim_trails_us-ut-zion.zim
+      - /data/terrazim_imagery_us-ut-zion.zim
+      - /data/terrazim_us-ut-bryce.zim
+      - /data/terrazim_trails_us-ut-bryce.zim
+      - /data/terrazim_imagery_us-ut-bryce.zim
+
+  replica-seed-bootstrap:
+    image: ${NOSIGNALMESH_IMAGE:-ghcr.io/nosignal-org/nosignalmesh-node:latest}
+    build:
+      context: ../..
+      dockerfile: deploy/Dockerfile.iroh
+    pull_policy: missing
+    container_name: replica-seed-bootstrap
+    profiles: ["seed-bootstrap"]
+    restart: "no"
+    depends_on:
+      - replica-openmapzim-iroh
+    environment:
+      OPENMAPZIM_SEED_GATE_URL: "${OPENMAPZIM_SEED_GATE_URL:-}"
+      OPENMAPZIM_SEED_TOKEN: "${OPENMAPZIM_SEED_TOKEN:-}"
+      NOSIGNAL_BOOTSTRAP_MANIFEST: "${NOSIGNAL_BOOTSTRAP_MANIFEST:-/srv/mesh-state/catalog.json}"
+      OPENMAPZIM_NETWORK_MODE: "internet_mesh"
+      OPENMAPZIM_RELAY_MODE: "default"
+      OPENMAPZIM_STATE_DIR: "/srv/mesh-state/iroh"
+      OPENMAPZIM_DOWNLOADS_DIR: "/srv/downloads"
+      R2_BUCKET_NAME: "nosignalmesh-seed-private"
+      R2_PRESIGN_EXPIRES_S: "900"
+      R2_MAX_VERIFIED_SEEDERS_PER_PACK: "10"
+    volumes:
+      - ./downloads:/srv/downloads
+      - ./mesh-state:/srv/mesh-state
+    command:
+      - seed-bootstrap
+      - --manifest
+      - "${NOSIGNAL_BOOTSTRAP_MANIFEST:-/srv/mesh-state/catalog.json}"
+      - --state-dir
+      - "/srv/mesh-state/iroh"
+      - --downloads-dir
+      - "/srv/downloads"

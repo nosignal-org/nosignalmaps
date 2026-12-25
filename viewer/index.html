@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'"
+    />
+    <title>NoSignalMaps · Offline 3D LiDAR Field Viewer</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="map" role="application" aria-label="NoSignalMaps Terrain Map"></div>
+
+      <!-- Compact Field-Instrument Sidebar -->
+      <aside id="sidebar" class="sidebar" aria-label="Terrain and tactical controls">
+        <div class="sidebar-header">
+          <div class="header-top-row">
+            <div class="brand-row">
+              <span class="brand-mark">NOSIGNAL<span>MAPS</span></span>
+              <span id="tier-badge" class="tier-badge" data-testid="tier-badge">1m LiDAR</span>
+            </div>
+            <button
+              type="button"
+              id="btn-sidebar-toggle"
+              class="icon-btn"
+              title="Collapse/Expand Controls"
+              aria-label="Toggle control sidebar"
+              aria-controls="sidebar-body"
+              aria-expanded="true"
+            >
+              ☰
+            </button>
+          </div>
+          <div class="header-mode-row">
+            <div id="theme-selector" data-testid="theme-selector" class="theme-seg" role="group" aria-label="Display mode">
+              <button type="button" id="btn-theme-day" data-testid="btn-theme-day" class="theme-btn active" data-theme="day">Day</button>
+              <button type="button" id="btn-theme-dim-night" data-testid="btn-theme-dim-night" class="theme-btn" data-theme="dim-night">Dim Night</button>
+              <button type="button" id="btn-theme-red-light" data-testid="btn-theme-red-light" class="theme-btn" data-theme="red-light">Red Light</button>
+            </div>
+            <label class="batt-chk" title="Battery Saver: disable 3D extrusion & defer hillshade updates">
+              <input id="toggle-battery-saver" data-testid="toggle-battery-saver" type="checkbox" />
+              <span>Saver</span>
+            </label>
+          </div>
+          <div class="header-mode-row" id="layers-mode-row">
+            <span class="group-label" style="margin:0">Controls</span>
+            <div id="layers-ui-mode-selector" data-testid="layers-ui-mode-selector" class="theme-seg" role="group" aria-label="Controls complexity mode">
+              <button type="button" id="btn-ui-mode-basic" data-testid="btn-ui-mode-basic" class="theme-btn active" data-ui-mode="basic" aria-pressed="true">Basic</button>
+              <button type="button" id="btn-ui-mode-advanced" data-testid="btn-ui-mode-advanced" class="theme-btn" data-ui-mode="advanced" aria-pressed="false">Advanced</button>
+            </div>
+          </div>
+          <div id="gazetteer-bar" class="gaz-bar">
+            <input id="input-gazetteer" data-testid="input-gazetteer" class="field-input compact" type="search" placeholder="Search US places offline…" autocomplete="off" aria-label="Search US places" />
+            <div id="gazetteer-popover" data-testid="gazetteer-popover" class="gaz-popover" hidden></div>
+          </div>
+        </div>
+
+        <div id="sidebar-body" class="sidebar-body">
+          <!-- Multi-ZIM Layer Composer -->
+          <section id="layer-composer-group" data-testid="layer-composer" class="panel-group" hidden>
+            <div class="composer-header">
+              <div class="group-label">Multi-ZIM Layer Composer</div>
+              <button
+                type="button"
+                id="btn-composer-fit-all"
+                data-testid="btn-composer-fit-all"
+                class="composer-fit-btn"
+                title="Zoom out to fit all checked ZIM regions"
+              >
+                Fit All
+              </button>
+            </div>
+            <div id="layer-composer-list" data-testid="layer-composer-list" class="composer-list"></div>
+          </section>
+          <!-- Pluggable UI Profile Switcher -->
+          <section id="ui-profile-group" data-testid="ui-profile-group" class="panel-group">
+            <label for="select-ui-profile" class="group-label">UI Profile</label>
+            <select id="select-ui-profile" data-testid="select-ui-profile" class="field-select">
+              <option value="default">Default Field Viewer</option>
+              <option value="trailrig-overland">TrailRig Overland (Gloved · OLED)</option>
+              <option value="ridgeline-backcountry">RidgeLine Backcountry (Alpine)</option>
+              <option value="ham-field">HAM-UI Field Operator (Gloved · OLED)</option>
+              <option value="helm-marine">Helm Marine (Wet-Hand · OLED)</option>
+            </select>
+            <div id="uip-json-io-row" class="btn-grid">
+              <label class="tool-btn compact uip-file-btn" for="input-ui-profile-import">
+                Import JSON
+                <input id="input-ui-profile-import" data-testid="input-ui-profile-import" type="file" accept=".json,application/json" hidden />
+              </label>
+              <button type="button" id="btn-ui-profile-export" data-testid="btn-ui-profile-export" class="tool-btn compact">
+                Export JSON
+              </button>
+            </div>
+            <div class="btn-grid">
+              <button type="button" id="btn-ui-directory" data-testid="btn-ui-directory" class="tool-btn compact">
+                Community UIs
+              </button>
+              <button type="button" id="btn-ui-profile-guide" data-testid="btn-ui-profile-guide" class="tool-btn compact">
+                Build / Share UI
+              </button>
+            </div>
+            <div id="ui-profile-status" data-testid="ui-profile-status" class="status-hint">
+              Declarative profile · offline only
+            </div>
+          </section>
+          <!-- Source Tier Compare -->
+          <section class="panel-group">
+            <div class="group-label">Resolution Tier (z14–15)</div>
+            <div class="segmented" role="group" aria-label="Terrain resolution comparison">
+              <button
+                type="button"
+                id="btn-tier-1m"
+                data-testid="tier-1m"
+                class="seg-btn active"
+                data-tier="1m"
+              >
+                1m LiDAR
+              </button>
+              <button
+                type="button"
+                id="btn-tier-30m"
+                data-testid="tier-30m"
+                class="seg-btn"
+                data-tier="30m"
+              >
+                30m Baseline
+              </button>
+            </div>
+          </section>
+
+          <!-- 4 Land Modes -->
+          <section class="panel-group">
+            <label for="select-land-mode" class="group-label">Land Analysis Mode</label>
+            <select id="select-land-mode" data-testid="select-land-mode" class="field-select">
+              <option value="topo_sun">Hypsometric Topo + Sun</option>
+              <option value="slope_grade">Slope Passability Heatmap</option>
+              <option value="elev_band">Elevation Corridor Stretch</option>
+              <option value="lidar_mono">Bare-Earth LiDAR Mono</option>
+            </select>
+            <div id="slope-legend" class="slope-legend" hidden>
+              <span class="leg-chip"><i style="background:#34a853"></i>&lt;5° Bench</span>
+              <span class="leg-chip"><i style="background:#9eb870"></i>5–15°</span>
+              <span class="leg-chip"><i style="background:#f2b234"></i>15–27°</span>
+              <span class="leg-chip"><i style="background:#ea603e"></i>27–45°</span>
+              <span class="leg-chip"><i style="background:#bc1830"></i>&gt;45° Cliff</span>
+            </div>
+          </section>
+
+          <!-- Sun & Relief Controls -->
+          <section id="hillshade-group" class="panel-group">
+            <div class="group-label">Hillshade &amp; Sun Geometry</div>
+            <div class="slider-row">
+              <label for="input-sun-az">Azimuth <span id="val-sun-az">315°</span></label>
+              <input id="input-sun-az" data-testid="input-sun-az" type="range" min="0" max="360" step="1" value="315" />
+            </div>
+            <div class="slider-row">
+              <label for="input-sun-el">Elevation <span id="val-sun-el">35°</span></label>
+              <input id="input-sun-el" data-testid="input-sun-el" type="range" min="-15" max="85" step="1" value="35" />
+            </div>
+            <div class="slider-row">
+              <label for="input-exag">Relief Exag <span id="val-exag">2.0×</span></label>
+              <input id="input-exag" data-testid="input-exag" type="range" min="1" max="5" step="0.2" value="2.0" />
+            </div>
+            <label class="check-row">
+              <input id="toggle-multidir" data-testid="toggle-multidir" type="checkbox" checked />
+              Multi-Directional Fill Light
+            </label>
+            <label class="check-row">
+              <input id="toggle-cast-shadows" data-testid="toggle-cast-shadows" type="checkbox" />
+              Cast Mountain Shadows
+            </label>
+            <div class="slider-row">
+              <label for="input-solar-time">Solar Time <span id="val-solar-time">12:00</span></label>
+              <input id="input-solar-time" data-testid="input-solar-time" type="range" min="0" max="1439" step="5" value="720" />
+            </div>
+            <div class="solar-date-row">
+              <input id="input-solar-date" data-testid="input-solar-date" class="field-input compact" type="date" aria-label="Solar date" />
+              <button type="button" id="btn-solar-now" data-testid="btn-solar-now" class="tool-btn compact">Now</button>
+            </div>
+            <div id="solar-readout" data-testid="solar-readout" class="status-hint">
+              Rise --:-- · Noon --:-- · Set --:--
+            </div>
+          </section>
+
+          <!-- Elevation Band Stretch -->
+          <section id="elev-band-group" class="panel-group" hidden>
+            <div class="group-label">Elevation Band (m)</div>
+            <div class="slider-row">
+              <label for="input-min-elev">Min Elev <span id="val-min-elev">1500m</span></label>
+              <input id="input-min-elev" type="range" min="1100" max="2800" step="25" value="1500" />
+            </div>
+            <div class="slider-row">
+              <label for="input-max-elev">Max Elev <span id="val-max-elev">2400m</span></label>
+              <input id="input-max-elev" type="range" min="1200" max="3200" step="25" value="2400" />
+            </div>
+          </section>
+
+          <!-- 3D & Overlays -->
+          <section class="panel-group">
+            <div class="group-label">3D &amp; Overlays</div>
+            <div class="btn-grid">
+              <button type="button" id="btn-3d-toggle" data-testid="btn-3d-toggle" class="tool-btn" title="Extrudes 3D LiDAR &amp; elevation mesh (uses more GPU/battery)">
+                3D Topo: OFF
+              </button>
+              <button type="button" id="btn-flyover" data-testid="btn-flyover" class="tool-btn" title="Tilt camera to 62° perspective (low battery)">
+                3D View (62°)
+              </button>
+            </div>
+            <button type="button" id="btn-projection-toggle" data-testid="btn-projection-toggle" class="tool-btn full-width">
+              Projection: Mercator
+            </button>
+            <div id="airspace-controls-group" style="display:flex;flex-direction:column;gap:6px">
+              <label class="check-row">
+                <input id="toggle-airspace" data-testid="toggle-airspace" type="checkbox" />
+                3D Airspace &amp; ROZ Cylinders
+              </label>
+              <div id="airspace-status" class="status-hint" data-testid="airspace-status">
+                2 volumes · Floor/Ceiling AGL (Hidden)
+              </div>
+            </div>
+            <label class="check-row">
+              <input id="toggle-streetzim" data-testid="toggle-streetzim" type="checkbox" checked />
+              Backcountry POIs &amp; Trails
+            </label>
+            <div id="streetzim-status" class="status-hint" data-testid="streetzim-status">
+              Bundled Yosemite POIs
+            </div>
+            <label class="check-row">
+              <input id="toggle-hydrography" data-testid="toggle-hydrography" type="checkbox" checked />
+              Rivers, Creeks &amp; Water (NHD)
+            </label>
+            <div id="hydrography-status" class="status-hint" data-testid="hydrography-status">
+              No bundled hydrography
+            </div>
+            <label class="check-row">
+              <input id="toggle-trails" data-testid="toggle-trails" type="checkbox" />
+              Hiking Trails &amp; Fire Roads (ZIM)
+            </label>
+            <div id="trails-status" class="status-hint" data-testid="trails-status">
+              Optional Trail ZIM not mounted
+            </div>
+            <label class="check-row">
+              <input id="toggle-imagery" data-testid="toggle-imagery" type="checkbox" />
+              Satellite / Aerial Imagery (ZIM)
+            </label>
+            <div id="imagery-opacity-row" class="slider-row" hidden>
+              <label for="input-imagery-opacity">Imagery Blend <span id="val-imagery-opacity">75%</span></label>
+              <input id="input-imagery-opacity" data-testid="input-imagery-opacity" type="range" min="0" max="100" step="5" value="75" />
+            </div>
+            <div id="imagery-status" class="status-hint" data-testid="imagery-status">
+              Optional Imagery ZIM not mounted
+            </div>
+            <div id="marine-soundings-row" style="margin-top:6px" hidden>
+              <label for="select-marine-sounding-density" class="group-label" style="margin-bottom:2px">Sounding Density</label>
+              <select id="select-marine-sounding-density" data-testid="select-marine-sounding-density" class="field-select">
+                <option value="off">Off</option>
+                <option value="sparse">Sparse</option>
+                <option value="balanced" selected>Balanced</option>
+                <option value="dense">Dense</option>
+                <option value="max">Max</option>
+              </select>
+            </div>
+          </section>
+
+          <!-- Field Tools -->
+          <section class="panel-group">
+            <div class="group-label">Field Tools</div>
+            <div class="btn-grid">
+              <button type="button" id="btn-los-toggle" data-testid="btn-los-toggle" class="tool-btn primary">
+                LOS / Fresnel
+              </button>
+              <button type="button" id="btn-export-atak" data-testid="btn-export-atak" class="tool-btn accent">
+                ATAK .mbtiles
+              </button>
+            </div>
+            <div class="btn-grid">
+              <button type="button" id="btn-viewshed-toggle" data-testid="btn-viewshed-toggle" class="tool-btn">
+                360° Viewshed / RF
+              </button>
+              <button type="button" id="btn-kml-toggle" data-testid="btn-kml-toggle" class="tool-btn">
+                KML / KMZ Import
+              </button>
+            </div>
+            <div class="btn-grid">
+              <button type="button" id="btn-route-toggle" data-testid="btn-route-toggle" class="tool-btn primary">
+                Route Planner
+              </button>
+              <button type="button" id="btn-tracks-toggle" data-testid="btn-tracks-toggle" class="tool-btn">
+                GPS Tracks
+              </button>
+            </div>
+            <div class="btn-grid">
+              <button type="button" id="btn-mission-pack" data-testid="btn-mission-pack" class="tool-btn terracotta">
+                Mission Pack (.zip)
+              </button>
+              <button type="button" id="btn-fieldnotes-toggle" data-testid="btn-fieldnotes-toggle" class="tool-btn">
+                FieldNotes
+              </button>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- LOS / Fresnel Profile Drawer -->
+      <section id="los-drawer" data-testid="los-drawer" class="los-drawer" hidden aria-label="Line of sight profile">
+        <div class="los-header">
+          <div class="los-title-wrap">
+            <strong>Line-of-Sight &amp; Fresnel Profiler</strong>
+            <span id="los-status-pill" data-testid="los-status-pill" class="los-pill">--</span>
+          </div>
+          <div class="los-controls">
+            <select id="select-los-preset" data-testid="select-los-preset" class="field-select compact">
+              <option value="el_cap_half_dome">El Capitan → Half Dome (Radio/Visual LOS)</option>
+              <option value="village_glacier_point">Yosemite Village → Glacier Point (Trail Profile)</option>
+              <option value="custom">Custom 2-Point Map Click</option>
+            </select>
+            <select id="select-los-freq" data-testid="select-los-freq" class="field-select compact">
+              <option value="915">915 MHz Meshtastic</option>
+              <option value="146">146 MHz VHF</option>
+              <option value="optical">Optical / Visual</option>
+            </select>
+            <button type="button" id="btn-los-pick" data-testid="btn-los-pick" class="tool-btn compact">
+              Pick 2 Pts
+            </button>
+            <button type="button" id="btn-los-close" class="icon-btn" aria-label="Close LOS drawer">
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <div id="los-metrics" data-testid="los-metrics" class="los-metrics">
+          <span>Dist: <strong id="los-dist">--</strong></span>
+          <span>Clearance: <strong id="los-clearance">--</strong></span>
+          <span>Relief: <strong id="los-relief">--</strong></span>
+          <span>Gain/Loss: <strong id="los-gain-loss">--</strong></span>
+          <span>Max Slope: <strong id="los-max-slope">--</strong></span>
+        </div>
+
+        <div id="los-chart" data-testid="los-chart" class="los-chart"></div>
+      </section>
+
+      <!-- ATAK MBTiles Export Modal -->
+      <div id="atak-modal" data-testid="atak-modal" class="atak-modal" hidden role="dialog" aria-label="ATAK MBTiles Export">
+        <div class="atak-card">
+          <div class="atak-head">
+            <strong>Offline ATAK .mbtiles Export</strong>
+            <button type="button" id="btn-atak-close" class="icon-btn" aria-label="Close ATAK modal">✕</button>
+          </div>
+          <p id="atak-status-text" data-testid="atak-status-text" class="atak-desc">
+            Ready to bundle visible viewport tiles into a standalone SQLite3 .mbtiles package for ATAK / CivTAK.
+          </p>
+          <div class="atak-meta" id="atak-meta"></div>
+          <div class="atak-actions">
+            <button type="button" id="btn-atak-start" data-testid="btn-atak-start" class="tool-btn accent">
+              Generate &amp; Download .mbtiles
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mission Pack Slicer Drawer -->
+      <section id="mission-drawer" data-testid="mission-drawer" class="mission-drawer" hidden aria-label="Mission Pack Slicer">
+        <div class="mission-head">
+          <div class="mission-title-wrap">
+            <strong>Mission Pack Slicer</strong>
+            <span id="mission-api-pill" data-testid="mission-api-pill" class="mission-pill">--</span>
+          </div>
+          <button type="button" id="btn-mission-close" class="icon-btn" aria-label="Close Mission Pack drawer">✕</button>
+        </div>
+
+        <div class="mission-field">
+          <label for="input-mission-name" class="group-label">Mission Sector Name</label>
+          <input
+            id="input-mission-name"
+            data-testid="input-mission-name"
+            class="field-input"
+            type="text"
+            value="El Capitan Sector"
+            maxlength="80"
+            placeholder="El Capitan Sector"
+          />
+        </div>
+
+        <div class="mission-field">
+          <div class="group-label">Area of Interest (AOI)</div>
+          <div id="mission-aoi-summary" data-testid="mission-aoi-summary" class="mission-aoi-summary">
+            El Capitan Sector · 4 pts
+          </div>
+          <div class="mission-btn-row">
+            <button type="button" id="btn-mission-use-view" data-testid="btn-mission-use-view" class="tool-btn compact">
+              Use Current View
+            </button>
+            <button type="button" id="btn-mission-draw" data-testid="btn-mission-draw" class="tool-btn compact terracotta-outline">
+              Draw Polygon
+            </button>
+            <button type="button" id="btn-mission-reset" data-testid="btn-mission-reset" class="tool-btn compact">
+              Reset El Cap
+            </button>
+          </div>
+        </div>
+
+        <div class="mission-field">
+          <div class="group-label">Included Pack Artifacts</div>
+          <div class="mission-checks">
+            <label class="check-row">
+              <input id="chk-mission-zim" data-testid="chk-mission-zim" type="checkbox" checked />
+              Offline Viewer (.zim)
+            </label>
+            <label class="check-row">
+              <input id="chk-mission-mbtiles" data-testid="chk-mission-mbtiles" type="checkbox" checked />
+              ATAK / CivTAK Tiles (.mbtiles)
+            </label>
+            <label class="check-row">
+              <input id="chk-mission-kml" data-testid="chk-mission-kml" type="checkbox" checked />
+              Sector Boundary &amp; Overlay (.kml)
+            </label>
+            <label class="check-row">
+              <input id="chk-mission-bundle-viewer" data-testid="chk-mission-bundle-viewer" type="checkbox" checked />
+              Bundle standalone viewer (+1.3 MB) for Kiwix Mobile
+            </label>
+            <label class="check-row">
+              <input id="chk-mission-alerts" data-testid="chk-mission-alerts" type="checkbox" />
+              Include NIFC/USFS Pre-Mission Alerts
+            </label>
+          </div>
+          <div id="mission-render-readout" class="status-hint">Mode: topo_sun</div>
+        </div>
+
+        <div id="mission-bullseye-mount" data-testid="mission-bullseye-mount"></div>
+
+        <div id="mission-estimate-box" data-testid="mission-estimate-box" class="mission-estimate-box">
+          <div class="mission-est-grid">
+            <span>Area: <strong id="mission-est-area">--</strong></span>
+            <span>Tiles: <strong id="mission-est-tiles">--</strong></span>
+            <span>Est. Size: <strong id="mission-est-size">--</strong></span>
+          </div>
+          <div class="mission-est-foot">
+            <span id="mission-est-source" class="status-hint">Ready</span>
+            <button type="button" id="btn-mission-estimate" data-testid="btn-mission-estimate" class="tool-btn compact">
+              Estimate
+            </button>
+          </div>
+        </div>
+
+        <div id="mission-progress-wrap" class="mission-progress-wrap" hidden>
+          <div id="mission-progress-bar" class="mission-progress-bar"></div>
+        </div>
+
+        <p id="mission-status" data-testid="mission-status" class="mission-status">
+          Ready to slice El Capitan Sector into a portable offline mission bundle.
+        </p>
+
+        <div class="btn-grid">
+          <button type="button" id="btn-mission-slice" data-testid="btn-mission-slice" class="tool-btn terracotta">
+            Slice &amp; Download .zip
+          </button>
+          <button type="button" id="btn-mission-qr" data-testid="btn-mission-qr" class="tool-btn">
+            Share Mission QR
+          </button>
+        </div>
+
+        <button type="button" id="btn-mission-publish-mesh" data-testid="mission-publish-mesh" class="tool-btn primary full-width">
+          Publish to Mesh &amp; Show QR
+        </button>
+
+        <div id="mesh-anyfile-hint" data-testid="mesh-anyfile-hint" class="status-hint">
+          NoSignalMesh (Iroh + BLAKE3) is format-agnostic, not ZIM-only: <code>/mesh/</code> uploads <code>.zim</code>, <code>.zim.idx</code>, <code>.mbtiles</code>, <code>.kmz</code>, <code>.zip</code>, <code>.gguf</code>, and <code>.pdf</code> (auto-BAO indexing &amp; QR active for <code>.zim</code>/<code>.zim.idx</code>; universal any-file indexing &amp; metadata on the roadmap).
+        </div>
+
+        <div id="mission-qr-panel" data-testid="mission-qr-panel" class="mission-qr-panel" hidden>
+          <div class="mission-qr-meta-row">
+            <span id="mission-qr-budget" data-testid="mission-qr-budget" class="mission-qr-budget">Inline · 0 / 520 B</span>
+            <button type="button" id="btn-mission-copy-uri" data-testid="mission-copy-uri" class="tool-btn compact">
+              Copy URI (SMS / Meshtastic)
+            </button>
+          </div>
+          <div id="mission-qr-svg" data-testid="mission-qr-svg" class="mission-qr-svg"></div>
+          <code id="mission-qr-uri" data-testid="mission-qr-uri" class="mission-qr-uri"></code>
+          <label class="check-row mission-stock-qr-toggle">
+            <input id="chk-mission-stock-qr" data-testid="chk-mission-stock-qr" type="checkbox" />
+            Stock-Camera 2-QR Fallback (Wi-Fi + /drop)
+          </label>
+          <div id="mission-stock-qr-wrap" class="mission-stock-qr-wrap" hidden>
+            <div class="vs-param-grid">
+              <input id="input-qr-wifi-ssid" class="field-input" type="text" placeholder="Optional Wi-Fi SSID" />
+              <input id="input-qr-wifi-pass" class="field-input" type="text" placeholder="Wi-Fi Password" />
+            </div>
+            <div id="mission-wifi-qr-svg" class="mission-qr-svg" hidden></div>
+            <div id="mission-drop-qr-wrap" class="mission-drop-qr-wrap" hidden>
+              <span class="status-hint">2) Browser /drop Fallback URL</span>
+              <div id="mission-drop-qr-svg" class="mission-qr-svg"></div>
+              <code id="mission-drop-qr-url" class="mission-qr-uri"></code>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 360° Viewshed & RF Coverage Drawer -->
+      <section id="viewshed-drawer" data-testid="viewshed-drawer" class="tactical-drawer" hidden aria-label="360 Viewshed and RF Coverage">
+        <div class="mission-head">
+          <div class="mission-title-wrap">
+            <strong>360° Viewshed &amp; RF Coverage</strong>
+            <span id="vs-visible-pct" data-testid="vs-visible-pct" class="mission-pill">--</span>
+          </div>
+          <button type="button" id="btn-vs-close" class="icon-btn" aria-label="Close Viewshed drawer">✕</button>
+        </div>
+
+        <div class="slider-row">
+          <label for="select-vs-mode">Analysis Mode</label>
+          <select id="select-vs-mode" data-testid="select-vs-mode" class="field-select compact">
+            <option value="optical">Optical Line-of-Sight</option>
+            <option value="915">915 MHz · 60% Fresnel</option>
+            <option value="146">146 MHz VHF · 60% Fresnel</option>
+          </select>
+        </div>
+
+        <div class="vs-param-grid">
+          <label class="vs-num-field">
+            <span>Obs AGL (m)</span>
+            <input id="input-vs-obs-h" data-testid="input-vs-obs-h" class="field-input" type="number" min="0.5" max="500" step="0.5" value="2" />
+          </label>
+          <label class="vs-num-field">
+            <span>Tgt AGL (m)</span>
+            <input id="input-vs-tgt-h" data-testid="input-vs-tgt-h" class="field-input" type="number" min="0" max="500" step="0.5" value="2" />
+          </label>
+        </div>
+
+        <div class="slider-row">
+          <label for="input-vs-radius">Max Radius <span id="val-vs-radius">3.0 km</span></label>
+          <input id="input-vs-radius" data-testid="input-vs-radius" type="range" min="500" max="15000" step="250" value="3000" />
+        </div>
+
+        <div class="slider-row">
+          <label for="input-vs-opacity">Overlay Opacity <span id="val-vs-opacity">65%</span></label>
+          <input id="input-vs-opacity" data-testid="input-vs-opacity" type="range" min="15" max="100" step="5" value="65" />
+        </div>
+
+        <label class="check-row">
+          <input id="toggle-vs-obstructed-red" data-testid="toggle-vs-obstructed-red" type="checkbox" checked />
+          Shade Obstructed Sectors Crimson
+        </label>
+
+        <div class="mission-btn-row">
+          <button type="button" id="btn-vs-pick" data-testid="btn-vs-pick" class="tool-btn compact primary">
+            Pick Observer
+          </button>
+          <button type="button" id="btn-vs-run-center" data-testid="btn-vs-run-center" class="tool-btn compact">
+            Run at Center
+          </button>
+          <button type="button" id="btn-vs-clear" data-testid="btn-vs-clear" class="tool-btn compact">
+            Clear
+          </button>
+        </div>
+
+        <p id="vs-status" data-testid="vs-status" class="mission-status">
+          Click Pick Observer or Run at Center to compute 720-ray offline 3D viewshed.
+        </p>
+
+        <div class="btn-grid">
+          <button type="button" id="btn-vs-export-kmz" data-testid="btn-vs-export-kmz" class="tool-btn accent" disabled>
+            Export .kmz
+          </button>
+          <button type="button" id="btn-vs-export-geojson" data-testid="btn-vs-export-geojson" class="tool-btn" disabled>
+            Export .geojson
+          </button>
+        </div>
+      </section>
+
+      <!-- KML / KMZ Import & 3D Draping Drawer -->
+      <section id="kml-drawer" data-testid="kml-drawer" class="tactical-drawer" hidden aria-label="KML and KMZ Import">
+        <div class="mission-head">
+          <div class="mission-title-wrap">
+            <strong>KML / KMZ Overlay Import</strong>
+            <span id="kml-count-pill" data-testid="kml-count-pill" class="mission-pill">0 items</span>
+          </div>
+          <button type="button" id="btn-kml-close" class="icon-btn" aria-label="Close KML drawer">✕</button>
+        </div>
+
+        <label id="kml-dropzone" data-testid="kml-dropzone" class="kml-dropzone">
+          <input id="input-kml-file" data-testid="input-kml-file" type="file" accept=".kml,.kmz" hidden />
+          <span>Drop <strong>.kml / .kmz</strong> here or click to load locally</span>
+        </label>
+
+        <p id="kml-status" data-testid="kml-status" class="mission-status">
+          100% client-side parser (DOMParser + native DEFLATE). External HTTP overlay links are blocked.
+        </p>
+
+        <div id="kml-folder-list" data-testid="kml-folder-list" class="kml-folder-list"></div>
+
+        <button type="button" id="btn-kml-clear" data-testid="btn-kml-clear" class="tool-btn full-width" disabled>
+          Clear Overlays
+        </button>
+      </section>
+
+      <!-- Offline A* Route Planner Drawer -->
+      <section id="route-drawer" data-testid="route-drawer" class="tactical-drawer" hidden aria-label="Offline Route Planner">
+        <div class="mission-head">
+          <div class="mission-title-wrap">
+            <strong>Offline A* Route Planner</strong>
+            <span id="route-graph-pill" data-testid="route-graph-pill" class="mission-pill">--</span>
+          </div>
+          <button type="button" id="btn-route-close" class="icon-btn" aria-label="Close Route Planner">✕</button>
+        </div>
+
+        <div class="slider-row">
+          <label for="select-route-mode">Routing Mode</label>
+          <select id="select-route-mode" data-testid="select-route-mode" class="field-select compact">
+            <option value="snap-to-trail">Snap-to-Trail (Auto)</option>
+            <option value="follow-trail">Follow Existing Trail</option>
+            <option value="off-trail">Off-Trail / Direct</option>
+          </select>
+        </div>
+
+        <div class="route-filter-grid">
+          <label class="check-row"><input id="chk-route-trails" data-testid="chk-route-trails" type="checkbox" checked />Trails</label>
+          <label class="check-row"><input id="chk-route-fireroads" data-testid="chk-route-fireroads" type="checkbox" checked />Fire Rds</label>
+          <label class="check-row"><input id="chk-route-highways" data-testid="chk-route-highways" type="checkbox" checked />Hwys</label>
+          <label class="check-row"><input id="chk-route-avoid-cliff" data-testid="chk-route-avoid-cliff" type="checkbox" checked />Avoid &gt;40°/H2O</label>
+        </div>
+
+        <div class="mission-btn-row">
+          <button type="button" id="btn-route-pick" data-testid="btn-route-pick" class="tool-btn compact primary">Add Waypoints</button>
+          <button type="button" id="btn-route-undo" data-testid="btn-route-undo" class="tool-btn compact" disabled>Undo</button>
+          <button type="button" id="btn-route-clear" data-testid="btn-route-clear" class="tool-btn compact" disabled>Clear</button>
+        </div>
+
+        <p id="route-status" data-testid="route-status" class="mission-status">
+          Click Add Waypoints and place 2+ points on the map.
+        </p>
+
+        <div id="route-metrics" data-testid="route-metrics" class="los-metrics">
+          <span>Dist: <strong id="route-dist">--</strong></span>
+          <span>Time: <strong id="route-time">--</strong></span>
+          <span>Gain/Loss: <strong id="route-gain">--</strong></span>
+          <span>Max Slope: <strong id="route-slope">--</strong></span>
+        </div>
+
+        <div id="route-chart" data-testid="route-chart" class="los-chart compact-chart"></div>
+
+        <div class="btn-grid">
+          <button type="button" id="btn-route-export-gpx" data-testid="btn-route-export-gpx" class="tool-btn accent" disabled>Export .gpx</button>
+          <button type="button" id="btn-route-export-kml" data-testid="btn-route-export-kml" class="tool-btn" disabled>Export .kml</button>
+        </div>
+      </section>
+
+      <!-- Personal GPS Tracks Drawer -->
+      <section id="tracks-drawer" data-testid="tracks-drawer" class="tactical-drawer" hidden aria-label="Personal GPS Tracks">
+        <div class="mission-head">
+          <div class="mission-title-wrap">
+            <strong>Personal GPS Tracks</strong>
+            <span id="tracks-count-pill" data-testid="tracks-count-pill" class="mission-pill">0 tracks</span>
+          </div>
+          <button type="button" id="btn-tracks-close" class="icon-btn" aria-label="Close GPS Tracks">✕</button>
+        </div>
+
+        <select id="select-active-track" data-testid="select-active-track" class="field-select"></select>
+
+        <div class="solar-date-row">
+          <input id="input-track-name" data-testid="input-track-name" class="field-input" type="text" placeholder="New track name" />
+          <button type="button" id="btn-track-new" data-testid="btn-track-new" class="tool-btn compact primary">New</button>
+        </div>
+
+        <input id="input-track-note" data-testid="input-track-note" class="field-input" type="text" placeholder="Waypoint label / field note" />
+
+        <div class="mission-btn-row">
+          <button type="button" id="btn-track-add-pt" data-testid="btn-track-add-pt" class="tool-btn compact primary">+ Pt (Map)</button>
+          <button type="button" id="btn-track-add-center" data-testid="btn-track-add-center" class="tool-btn compact">+ Pt (Center)</button>
+          <button type="button" id="btn-track-add-wpt" data-testid="btn-track-add-wpt" class="tool-btn compact">+ Wpt</button>
+        </div>
+
+        <label class="check-row">
+          <input id="toggle-tracks-overlay" data-testid="toggle-tracks-overlay" type="checkbox" checked />
+          Show Personal Tracks Overlay
+        </label>
+
+        <div id="tracks-stats" data-testid="tracks-stats" class="status-hint">
+          No track selected · IndexedDB/OPFS local storage (ZIM immutable)
+        </div>
+
+        <div class="mission-btn-row">
+          <label class="tool-btn compact" style="text-align:center">
+            Import
+            <input id="input-track-import" data-testid="input-track-import" type="file" accept=".gpx,.kml,.geojson,.json" hidden />
+          </label>
+          <button type="button" id="btn-track-export-gpx" data-testid="btn-track-export-gpx" class="tool-btn compact" disabled>.gpx</button>
+          <button type="button" id="btn-track-export-kml" data-testid="btn-track-export-kml" class="tool-btn compact" disabled>.kml</button>
+          <button type="button" id="btn-track-export-geojson" data-testid="btn-track-export-geojson" class="tool-btn compact" disabled>.geojson</button>
+          <button type="button" id="btn-track-delete" data-testid="btn-track-delete" class="tool-btn compact" disabled>Del</button>
+        </div>
+      </section>
+
+      <!-- Pluggable UI Profile HUD Deck -->
+      <aside id="ui-profile-hud" data-testid="ui-profile-hud" class="uip-hud" hidden aria-label="Active UI Profile HUD"></aside>
+
+      <!-- Always-visible compact Map Data & Open Source Attribution control -->
+      <button
+        type="button"
+        id="btn-attribution"
+        data-testid="btn-attribution"
+        class="attr-fab"
+        title="Map Data Attributions & Open Source Licenses"
+        aria-label="Map data attributions and open source licenses"
+        aria-haspopup="dialog"
+      >
+        <span aria-hidden="true">i</span>
+      </button>
+
+      <!-- Custom UI Builder & Sharing Guide Modal (100% offline) -->
+      <div
+        id="ui-guide-modal"
+        data-testid="ui-guide-modal"
+        class="atak-modal"
+        hidden
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ui-guide-title"
+      >
+        <div class="atak-card attr-card">
+          <div class="atak-head">
+            <strong id="ui-guide-title">Build &amp; Share a Custom UI</strong>
+            <button type="button" id="btn-ui-guide-close" data-testid="btn-ui-guide-close" class="icon-btn" aria-label="Close custom UI guide">✕</button>
+          </div>
+          <div class="attr-body">
+            <div class="attr-section-title">Tier 1 · Declarative JSON Profile (All Platforms)</div>
+            <ul class="attr-list">
+              <li><strong>Zero Code · App Store Safe</strong><span class="attr-tag">ui-profile.v1</span><br />Click <em>Export JSON</em> as a starter, edit tokens, OLED/gloved settings &amp; HUD widgets (<code>nosignalmaps.ui-profile.v1</code> or <code>openmapzim.ui-profile.v1</code>), and test via <em>Import JSON</em>.</li>
+              <li><strong>Share with Others</strong><span class="attr-tag">Directory / QR / Mesh</span><br />Host <code>nosignal-ui.json</code> in a Git repo and open a PR in <code>nosignal-org/nosignal-ui-directory</code>, share via compact offline QR, or distribute over NoSignalMesh.</li>
+            </ul>
+            <div class="attr-section-title">Tier 2 · Custom Web UI .zim (&lt; 2 MB)</div>
+            <ul class="attr-list">
+              <li><strong>Full Custom App</strong><span class="attr-tag">Vite + MapLibre</span><br />Build an offline HTML/CSS/TS UI over <code>CatalogComposer</code> &amp; <code>terrain_relief_proto</code>, then pack with <code>terrazim pack-ui --profile ui.json --viewer-dir dist</code> (strictly 0 external URLs, &lt; 2 MB) and share via NoSignalMesh or NoSignalDrop.</li>
+            </ul>
+            <div class="attr-brand-note">
+              <strong>iOS App Store Note (Guideline 2.5.2):</strong> Tier 1 declarative JSON profiles work natively on iOS, Android, Desktop, Web &amp; Pi. Because Apple restricts downloaded JS plugins inside App Store apps, run Tier 2 custom JS <code>.zim</code> UIs on Desktop, Web, Android, or a Raspberry Pi/LAN node opened in iOS Safari.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Map Data Attributions & Open Source Licenses Modal -->
+      <div
+        id="attribution-modal"
+        data-testid="attribution-modal"
+        class="atak-modal"
+        hidden
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="attr-modal-title"
+      >
+        <div class="atak-card attr-card">
+          <div class="atak-head">
+            <strong id="attr-modal-title">Map Data Attributions &amp; Licenses</strong>
+            <button type="button" id="btn-attribution-close" data-testid="btn-attribution-close" class="icon-btn" aria-label="Close attributions">✕</button>
+          </div>
+          <div id="attribution-body" data-testid="attribution-body" class="attr-body"></div>
+        </div>
+      </div>
+
+      <!-- Telemetry Footer Bar -->
+      <footer id="telemetry-bar" data-testid="telemetry-bar" class="telemetry-bar">
+        <span class="tel-item"><span class="tel-k">POS</span> <span id="tel-latlon" data-testid="tel-latlon">37.73800° N  119.58500° W</span></span>
+        <span class="tel-item"><span class="tel-k">MGRS</span> <span id="tel-mgrs" data-testid="tel-mgrs">11S KB 72219 79892</span></span>
+        <span class="tel-item"><span class="tel-k">ELEV</span> <span id="tel-elev" data-testid="tel-elev">--</span></span>
+        <span class="tel-item"><span class="tel-k">SLOPE</span> <span id="tel-slope" data-testid="tel-slope">--</span></span>
+        <span class="tel-item"><span class="tel-k">WMM25</span> <span id="tel-wmm" data-testid="tel-wmm">+12.7° E</span></span>
+        <span class="tel-item"><span class="tel-k">ZOOM</span> <span id="tel-zoom" data-testid="tel-zoom">z13.5</span></span>
+        <span id="tel-uhd-badge" data-testid="tel-uhd-badge" class="tel-uhd-badge" hidden>1m UHD · z17</span>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

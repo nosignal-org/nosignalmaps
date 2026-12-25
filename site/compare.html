@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Storage Estimates &amp; Ecosystem Comparison — NoSignalMaps</title>
+  <meta name="description" content="Interactive 5-scale storage calculator comparing NoSignalMaps (with optional StreetZIM and 1m LiDAR percentage) against T.REX Map Server, Stock ATAK MBTiles + DTED-2, Project N.O.M.A.D., and StreetZIM.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e06d3b' stroke-width='2'%3E%3Cpath d='M3 19l6-11 5 7 3-4 4 8H3z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand-mark" href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 19l6-11 5 7 3-4 4 8H3z"></path>
+          <path d="M9 8l2 3 2-1.5"></path>
+        </svg>
+        <span>NoSignalMaps</span>
+      </a>
+
+      <nav aria-label="Primary navigation">
+        <ul class="nav-links">
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="compare.html" aria-current="page">Storage &amp; Compare</a></li>
+          <li><a href="storage.html">Bullseye Storage</a></li>
+          <li><a href="architecture.html">Architecture</a></li>
+          <li><a href="demo/">Live Demo</a></li>
+          <li><a href="mesh/">Mesh Node</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-pill">Calibrated from Yosemite Pilot</div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="section-band">
+      <div class="wrap">
+        <div class="section-head">
+          <h1>Storage Estimates Across City, State, Region &amp; Continent</h1>
+          <p>
+            Every figure below is parameterized from measured lossless WebP tile sizes in the Yosemite Valley pilot (117.40 km², <code>30,677 B/tile</code> at z8–13 base, <code>29,940 B/tile</code> at z14–15 1m LiDAR) plus published StreetZIM builds on Archive.org (137 MB DC, 2.93 GB CA, 34.88 GB CONUS).
+          </p>
+        </div>
+
+        <div id="storage-calculator" class="calc-shell">
+          <div class="calc-controls">
+            <div class="control-row">
+              <span class="control-label">Select Deployment Scale</span>
+              <div class="scale-pills" role="group" aria-label="Deployment Scale">
+                <button type="button" class="scale-pill" data-scale-id="city" aria-pressed="false">
+                  <span>City / Metro</span><span class="sub">500 km²</span>
+                </button>
+                <button type="button" class="scale-pill" data-scale-id="county_forest" aria-pressed="false">
+                  <span>County / Forest</span><span class="sub">3,500 km²</span>
+                </button>
+                <button type="button" class="scale-pill" data-scale-id="state" aria-pressed="true">
+                  <span>State (CA / CO)</span><span class="sub">150,000 km²</span>
+                </button>
+                <button type="button" class="scale-pill" data-scale-id="region" aria-pressed="false">
+                  <span>Multi-State Region</span><span class="sub">1.2M km²</span>
+                </button>
+                <button type="button" class="scale-pill" data-scale-id="continent" aria-pressed="false">
+                  <span>Continent (CONUS)</span><span class="sub">8.0M km²</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="calc-sliders">
+              <div class="control-row">
+                <label class="control-label" for="calc-lidar-pct">
+                  <span>1m Bare-Earth LiDAR Coverage (z14–15)</span>
+                  <output id="calc-lidar-out" for="calc-lidar-pct">20%</output>
+                </label>
+                <input id="calc-lidar-pct" type="range" min="0" max="100" step="5" value="20">
+              </div>
+
+              <label class="toggle-line">
+                <input id="calc-include-streetzim" type="checkbox" checked>
+                <span>Include StreetZIM Base Pack (OSM vectors, POIs, A* routing, Wiki)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="calc-summary-strip">
+            <div class="calc-stat">
+              <div class="k">NoSignalMaps Archive (<span id="calc-area">150,000 km²</span>)</div>
+              <div class="v blaze" id="calc-terrazim-size">3.88 GB</div>
+            </div>
+            <div class="calc-stat">
+              <div class="k">Savings vs. Stock ATAK</div>
+              <div class="v" id="calc-savings-stock">87.9% smaller (8.3×)</div>
+            </div>
+            <div class="calc-stat">
+              <div class="k">Savings vs. T.REX Bake</div>
+              <div class="v" id="calc-savings-trex">63.3% smaller (2.7×)</div>
+            </div>
+            <div class="calc-stat">
+              <div class="k">Manual Bakes Eliminated</div>
+              <div class="v" id="calc-trex-bakes">125 manual bakes → 1 .zim</div>
+            </div>
+          </div>
+
+          <div id="calc-bars" class="bars-grid" aria-live="polite"></div>
+
+          <p id="calc-breakdown" class="coord-tag"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-band alt" id="bullseye-section">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>PACE Multi-Location Concentric Bullseye vs. Uniform Coverage</h2>
+          <p>
+            Optional 1–4 site PACE profile layered on top of full CONUS/regional <code>.zim</code> + <code>.zim.idx</code> seeds: high-resolution 1m LiDAR &amp; 30–60cm imagery only inside 1–5 mi cores, 10m terrain at 25 mi, and 30m surround out to 100 mi—saving 99%+ vs uniform full-resolution coverage with zero pre-baked hillshade duplication. <a href="storage.html">Explore full Bullseye &amp; two-tier storage model →</a>
+          </p>
+        </div>
+
+        <div id="bullseye-comparator" class="calc-shell">
+          <div class="calc-controls">
+            <div class="control-row">
+              <span class="control-label">Select PACE Locations (1–4 Sites)</span>
+              <div class="pace-pills" role="group" aria-label="PACE Location Count">
+                <button type="button" class="scale-pill" data-pace-count="1" aria-pressed="true">
+                  <span>1 Pin · Primary</span><span class="sub">81,367 km² reach</span>
+                </button>
+                <button type="button" class="scale-pill" data-pace-count="2" aria-pressed="false">
+                  <span>2 Pins · P + Alternate</span><span class="sub">162,734 km² reach</span>
+                </button>
+                <button type="button" class="scale-pill" data-pace-count="3" aria-pressed="false">
+                  <span>3 Pins · P + A + Cont.</span><span class="sub">244,101 km² reach</span>
+                </button>
+                <button type="button" class="scale-pill" data-pace-count="4" aria-pressed="false">
+                  <span>4 Pins · Full PACE</span><span class="sub">325,468 km² reach</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="calc-sliders">
+              <label class="toggle-line">
+                <input id="bullseye-include-imagery" type="checkbox" checked>
+                <span>Include 30–60cm NAIP Imagery (1 mi z18–19 + 5 mi z17)</span>
+              </label>
+              <label class="toggle-line">
+                <input id="bullseye-include-streetzim" type="checkbox" checked>
+                <span>Include Trails / NHD (25 mi) &amp; StreetZIM Vectors (100 mi)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="calc-summary-strip">
+            <div class="calc-stat">
+              <div class="k">PACE Bullseye Pack (<span id="bullseye-area">81,367 km²</span>)</div>
+              <div class="v blaze" id="bullseye-total-size">1.29 GB</div>
+            </div>
+            <div class="calc-stat">
+              <div class="k">Uniform 1m LiDAR + 30cm Imagery</div>
+              <div class="v" id="bullseye-uniform-size">720.40 GB</div>
+            </div>
+            <div class="calc-stat">
+              <div class="k">Storage Saved vs. Uniform</div>
+              <div class="v" id="bullseye-savings">99.82% smaller (559.7×)</div>
+            </div>
+          </div>
+
+          <div id="bullseye-bars" class="bars-grid" aria-live="polite"></div>
+          <div id="bullseye-rings" class="bullseye-rings" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-band">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>5-Scale Recommended Profile Matrix &amp; Savings</h2>
+          <p>
+            Default recommended profiles pack 100% 30m+10m elevation everywhere, add targeted 1m LiDAR (100% city, 50% forest, 20% state, 10% region, 5% CONUS high-priority corridors), and bundle StreetZIM roads &amp; POIs.
+          </p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Scale (Area)</th>
+                <th>NoSignalMaps Terrain Only</th>
+                <th>NoSignalMaps + StreetZIM</th>
+                <th>T.REX Map Server</th>
+                <th>Stock ATAK (MBTiles + DTED-2)</th>
+                <th>Savings vs. Stock ATAK</th>
+                <th>Savings vs. T.REX</th>
+                <th>Project N.O.M.A.D. (/maps)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>City / Metro</strong><br><span class="coord-tag">500 km² · 100% 1m LiDAR</span></td>
+                <td class="num badge-good">28.3 MB</td>
+                <td class="num badge-good">63.3 MB</td>
+                <td class="num">35.2 MB (1 bake)</td>
+                <td class="num">187.9 MB</td>
+                <td class="num badge-good">66.3% smaller (3.0×)<br><span class="coord-tag">84.9% terrain-only</span></td>
+                <td class="num badge-good">19.8% smaller (1.2×)<br><span class="coord-tag">terrain-only vs JPEG</span></td>
+                <td class="num">22.0 MB (no DEM)</td>
+              </tr>
+              <tr>
+                <td><strong>County / National Forest</strong><br><span class="coord-tag">3,500 km² · 50% 1m LiDAR</span></td>
+                <td class="num badge-good">94.9 MB</td>
+                <td class="num badge-good">234.9 MB</td>
+                <td class="num badge-warn">246.7 MB (3 bakes)</td>
+                <td class="num">805.3 MB</td>
+                <td class="num badge-good">70.8% smaller (3.4×)<br><span class="coord-tag">88.2% terrain-only</span></td>
+                <td class="num badge-good">4.8% smaller (1.1×)<br><span class="coord-tag">61.5% terrain-only</span></td>
+                <td class="num">90.0 MB (no DEM)</td>
+              </tr>
+              <tr>
+                <td><strong>US State (CA / CO)</strong><br><span class="coord-tag">150,000 km² · 20% 1m LiDAR</span></td>
+                <td class="num badge-good">1.88 GB</td>
+                <td class="num badge-good">3.88 GB</td>
+                <td class="num badge-warn">10.57 GB (125 bakes)</td>
+                <td class="num">32.04 GB</td>
+                <td class="num badge-good">87.9% smaller (8.3×)<br><span class="coord-tag">94.1% terrain-only</span></td>
+                <td class="num badge-good">63.3% smaller (2.7×)<br><span class="coord-tag">82.3% terrain-only</span></td>
+                <td class="num">1.40 GB (no DEM)</td>
+              </tr>
+              <tr>
+                <td><strong>Multi-State Region</strong><br><span class="coord-tag">1.2M km² · 10% 1m LiDAR</span></td>
+                <td class="num badge-good">10.14 GB</td>
+                <td class="num badge-good">22.14 GB</td>
+                <td class="num badge-warn">84.59 GB (1,000 bakes)</td>
+                <td class="num">256.34 GB</td>
+                <td class="num badge-good">91.4% smaller (11.6×)<br><span class="coord-tag">96.0% terrain-only</span></td>
+                <td class="num badge-good">73.8% smaller (3.8×)<br><span class="coord-tag">88.0% terrain-only</span></td>
+                <td class="num">8.50 GB (no DEM)</td>
+              </tr>
+              <tr>
+                <td><strong>Continent (CONUS)</strong><br><span class="coord-tag">8.0M km² · 5% 1m LiDAR</span></td>
+                <td class="num badge-good">51.59 GB</td>
+                <td class="num badge-good">86.47 GB</td>
+                <td class="num badge-warn">563.94 GB (6,667 bakes)</td>
+                <td class="num">1.71 TB</td>
+                <td class="num badge-good">94.9% smaller (19.8×)<br><span class="coord-tag">97.0% terrain-only</span></td>
+                <td class="num badge-good">84.7% smaller (6.5×)<br><span class="coord-tag">90.9% terrain-only</span></td>
+                <td class="num">24.00 GB (no DEM)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-band alt">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Field Capability Matrix</h2>
+          <p>Why tile format drives field flexibility just as much as disk size.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th>T.REX Map Server (ATAK Bake)</th>
+                <th>Stock ATAK Offline</th>
+                <th>Project N.O.M.A.D. (/maps)</th>
+                <th>StreetZIM</th>
+                <th>NoSignalMaps Framework</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Completely Air-Gapped Export</strong></td>
+                <td class="badge-warn">Online browser required to bake</td>
+                <td class="badge-good">Yes (USB / SD sideload)</td>
+                <td class="badge-good">Yes (LAN / mini-PC)</td>
+                <td class="badge-good">Yes (single .zim)</td>
+                <td class="badge-good">Yes (single .zim + offline ATAK bake)</td>
+              </tr>
+              <tr>
+                <td><strong>Bare-Earth 1m LiDAR</strong></td>
+                <td>Baked visual hillshade only</td>
+                <td>DIY QGIS / GDAL required</td>
+                <td>None</td>
+                <td>30m Copernicus DEM only</td>
+                <td class="badge-good">30m → 10m → 1m USGS 3DEP (0.1m)</td>
+              </tr>
+              <tr>
+                <td><strong>Live Sun / Slope / Elevation Band</strong></td>
+                <td>Frozen at bake time</td>
+                <td>Static raster (30m DTED viewshed)</td>
+                <td>2D vector style only</td>
+                <td>Fixed terrain style</td>
+                <td class="badge-good">Live WebGL GPU per-frame control</td>
+              </tr>
+              <tr>
+                <td><strong>3D Terrain Flyover</strong></td>
+                <td>Online preview only</td>
+                <td class="badge-good">Native 3D (30m DTED-2)</td>
+                <td>2D only</td>
+                <td>30m Copernicus 3D</td>
+                <td class="badge-good">1m bare-earth 3D terrain mesh</td>
+              </tr>
+              <tr>
+                <td><strong>Radio Fresnel / LOS Profiler</strong></td>
+                <td>None</td>
+                <td class="badge-good">Native DTED viewshed</td>
+                <td>None</td>
+                <td>None</td>
+                <td class="badge-good">915 MHz / 146 MHz / Visual offline</td>
+              </tr>
+              <tr>
+                <td><strong>Project N.O.M.A.D. Drop-In</strong></td>
+                <td>No</td>
+                <td>No</td>
+                <td class="badge-good">Native</td>
+                <td class="badge-good">Drop into kiwix/zim</td>
+                <td class="badge-good">Drop into kiwix/zim + PMTiles v3</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>NoSignalMaps Open-Source Framework (nosignalmaps.com) · Values synced with <code>docs/storage_estimates.json</code></span>
+      <span><a href="index.html">Overview</a> · <a href="storage.html">Bullseye Storage</a> · <a href="architecture.html">Architecture</a> · <a href="mesh/">Mesh Node</a></span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

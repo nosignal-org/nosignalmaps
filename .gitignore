@@ -1,0 +1,59 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Node / Viewer
+node_modules/
+viewer/dist/
+viewer/dist-ham/
+viewer/dist-topo/
+viewer/dist-drive/
+apps/mobile-companion/dist/
+
+# Raw downloaded GeoTIFFs and built binary archives
+data/raw/
+data/basemap_cache/
+data/yosemite/*.tif
+dist/*
+!dist/yosemite/
+dist/yosemite/*
+!dist/yosemite/manifest.json
+local_preview/
+
+# Rust / Swift / Mobile build artifacts
+rust/*/target/
+build/
+apps/mobile-companion/ios/NoSignalNative/.build/
+apps/mobile-companion/ios/NoSignalNative/.swiftpm/
+apps/mobile-companion/ios/NoSignalNative/Frameworks/*.xcframework/
+apps/mobile-companion/ios/NoSignalNative/Sources/NoSignalCapacitorPlugin/NoSignalMesh.generated.swift
+apps/mobile-companion/ios/App/App/BundledMaps/*.zim
+apps/mobile-companion/ios/App/App/BundledMaps/*.zim.idx
+apps/mobile-companion/android/.gradle/
+apps/mobile-companion/android/build/
+apps/mobile-companion/android/app/build/
+apps/mobile-companion/android/app/src/main/java/org/nosignalmesh/
+apps/mobile-companion/android/app/src/main/jniLibs/
+apps/mobile-companion/android/local.properties
+
+# Archify review/visual-check scratch
+.archify/*/review-*
+.archify/*/visual-check*
+
+# Local tool reports / caches
+.gcp_reports/
+.impeccable/
+.wrangler/
+
+# Generated Capacitor Android build/sync outputs
+apps/mobile-companion/android/app/capacitor.build.gradle
+apps/mobile-companion/android/app/src/main/assets/
+apps/mobile-companion/android/app/src/main/res/xml/config.xml
+apps/mobile-companion/android/capacitor-cordova-android-plugins/
+apps/mobile-companion/android/capacitor.settings.gradle
+
+# OS / Editor
+.DS_Store

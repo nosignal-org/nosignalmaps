@@ -1,0 +1,280 @@
+name: NoSignalMaps Desktop Release (Tauri v2)
+
+on:
+  push:
+    tags:
+      - "v*"
+      - "desktop-v*"
+  workflow_dispatch:
+    inputs:
+      macos_target:
+        description: "macOS target triple (universal-apple-darwin or aarch64-apple-darwin)"
+        required: false
+        default: "universal-apple-darwin"
+        type: choice
+        options:
+          - universal-apple-darwin
+          - aarch64-apple-darwin
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-desktop:
+    name: Build Desktop (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: macOS
+            os: macos-latest
+            platform: macos
+            bundles: "dmg,app"
+            rust_targets: "aarch64-apple-darwin,x86_64-apple-darwin"
+          - label: Windows
+            os: windows-latest
+            platform: windows
+            bundles: "msi,nsis"
+            rust_targets: "x86_64-pc-windows-msvc"
+          - label: Linux
+            os: ubuntu-22.04
+            platform: linux
+            bundles: "appimage,deb"
+            rust_targets: "x86_64-unknown-linux-gnu"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Tauri v2 dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            libxdo-dev \
+            libfuse2
+
+      - name: Install Rust toolchain & targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - name: Cache Cargo dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust/openmapzim-iroh -> target
+            apps/desktop-tauri/src-tauri -> target
+
+      - name: Build & stage nosignalmesh-node sidecar (macOS)
+        if: matrix.platform == 'macos'
+        run: |
+          set -euo pipefail
+          MACOS_TARGET="${{ github.event.inputs.macos_target || 'universal-apple-darwin' }}"
+          mkdir -p apps/desktop-tauri/src-tauri/binaries
+
+          if [[ "${MACOS_TARGET}" == "universal-apple-darwin" ]]; then
+            for t in aarch64-apple-darwin x86_64-apple-darwin; do
+              cargo build \
+                --manifest-path rust/openmapzim-iroh/Cargo.toml \
+                --locked --release --no-default-features --features server \
+                --bin nosignalmesh-node --target "${t}"
+              bash apps/desktop-tauri/scripts/stage_sidecar.sh \
+                "rust/openmapzim-iroh/target/${t}/release/nosignalmesh-node" "${t}"
+            done
+            lipo -create \
+              "rust/openmapzim-iroh/target/aarch64-apple-darwin/release/nosignalmesh-node" \
+              "rust/openmapzim-iroh/target/x86_64-apple-darwin/release/nosignalmesh-node" \
+              -output "apps/desktop-tauri/src-tauri/binaries/nosignalmesh-node-universal-apple-darwin"
+            chmod +x "apps/desktop-tauri/src-tauri/binaries/nosignalmesh-node-universal-apple-darwin"
+          else
+            cargo build \
+              --manifest-path rust/openmapzim-iroh/Cargo.toml \
+              --locked --release --no-default-features --features server \
+              --bin nosignalmesh-node --target aarch64-apple-darwin
+            bash apps/desktop-tauri/scripts/stage_sidecar.sh \
+              "rust/openmapzim-iroh/target/aarch64-apple-darwin/release/nosignalmesh-node" \
+              "aarch64-apple-darwin"
+          fi
+          ls -lh apps/desktop-tauri/src-tauri/binaries/
+
+      - name: Build & stage nosignalmesh-node sidecar (Linux)
+        if: matrix.platform == 'linux'
+        run: |
+          set -euo pipefail
+          cargo build \
+            --manifest-path rust/openmapzim-iroh/Cargo.toml \
+            --locked --release --no-default-features --features server \
+            --bin nosignalmesh-node --target x86_64-unknown-linux-gnu
+          bash apps/desktop-tauri/scripts/stage_sidecar.sh \
+            "rust/openmapzim-iroh/target/x86_64-unknown-linux-gnu/release/nosignalmesh-node" \
+            "x86_64-unknown-linux-gnu"
+          ls -lh apps/desktop-tauri/src-tauri/binaries/
+
+      - name: Build & stage nosignalmesh-node sidecar (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          # Compile a tiny native Win32 RUSTC_WRAPPER (.exe) to skip linking unused
+          # cdylib/staticlib for openmapzim_iroh without invoking cmd.exe (avoids both
+          # the PE/COFF 65,535 DLL export limit and cmd.exe shift/%*/8191-char bugs).
+          $wrapperSrc = Join-Path $env:RUNNER_TEMP "win_rlib_wrapper.rs"
+          $wrapperExe = Join-Path $env:RUNNER_TEMP "win_rlib_wrapper.exe"
+          @'
+          use std::ffi::OsString;
+          use std::process::{Command, ExitCode};
+
+          fn main() -> ExitCode {
+              let mut args = std::env::args_os();
+              let _self = args.next();
+              let Some(rustc) = args.next() else {
+                  return ExitCode::from(2);
+              };
+              let rest: Vec<OsString> = args.collect();
+              let is_omz = rest.iter().any(|a| a == "openmapzim_iroh");
+              let final_args: Vec<OsString> = if is_omz {
+                  let mut out = Vec::with_capacity(rest.len());
+                  let mut skip_next = false;
+                  for i in 0..rest.len() {
+                      if skip_next {
+                          skip_next = false;
+                          continue;
+                      }
+                      let a = &rest[i];
+                      if a == "--crate-type=cdylib" || a == "--crate-type=staticlib" {
+                          continue;
+                      }
+                      if a == "--crate-type" {
+                          if let Some(next) = rest.get(i + 1) {
+                              if next == "cdylib" || next == "staticlib" {
+                                  skip_next = true;
+                                  continue;
+                              }
+                          }
+                      }
+                      out.push(a.clone());
+                  }
+                  out
+              } else {
+                  rest
+              };
+              match Command::new(rustc).args(&final_args).status() {
+                  Ok(s) => ExitCode::from(s.code().unwrap_or(1) as u8),
+                  Err(e) => {
+                      eprintln!("win_rlib_wrapper failed: {e}");
+                      ExitCode::from(1)
+                  }
+              }
+          }
+          '@ | Set-Content -Path $wrapperSrc -Encoding UTF8
+
+          rustc -O $wrapperSrc -o $wrapperExe
+          $env:RUSTC_WRAPPER = $wrapperExe
+          cargo build `
+            --manifest-path rust/openmapzim-iroh/Cargo.toml `
+            --locked --release --no-default-features --features server `
+            --bin nosignalmesh-node --target x86_64-pc-windows-msvc
+
+          New-Item -ItemType Directory -Force -Path "apps/desktop-tauri/src-tauri/binaries" | Out-Null
+          Copy-Item `
+            "rust/openmapzim-iroh/target/x86_64-pc-windows-msvc/release/nosignalmesh-node.exe" `
+            "apps/desktop-tauri/src-tauri/binaries/nosignalmesh-node-x86_64-pc-windows-msvc.exe" `
+            -Force
+          Get-Item "apps/desktop-tauri/src-tauri/binaries/nosignalmesh-node-x86_64-pc-windows-msvc.exe"
+
+      - name: Run desktop Rust unit tests
+        run: cargo test --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml
+
+      - name: Configure Windows Authenticode signing hook (optional)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE)) {
+            Write-Host "WINDOWS_CERTIFICATE secret not set; building unsigned Windows bundles."
+            exit 0
+          }
+          $tsUrl = if ([string]::IsNullOrWhiteSpace($env:WINDOWS_TIMESTAMP_URL)) { "http://timestamp.digicert.com" } else { $env:WINDOWS_TIMESTAMP_URL }
+          $pfxPath = Join-Path $env:RUNNER_TEMP "nosignalmaps-authenticode.pfx"
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $signCfg = Join-Path $env:RUNNER_TEMP "tauri-win-sign.json"
+          $signCmd = "signtool sign /fd SHA256 /tr `"$tsUrl`" /td SHA256 /f `"$pfxPath`" /p `"$($env:WINDOWS_CERTIFICATE_PASSWORD)`" %1"
+          @{ bundle = @{ windows = @{ signCommand = $signCmd } } } | ConvertTo-Json -Depth 4 | Set-Content -Path $signCfg -Encoding UTF8
+          "TAURI_EXTRA_ARGS=--config `"$signCfg`"" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding UTF8
+
+      - name: Configure macOS signing & notarization hooks (optional)
+        if: matrix.platform == 'macos'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_PATH: ${{ secrets.APPLE_API_KEY_PATH }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${APPLE_CERTIFICATE}" ]]; then
+            echo "APPLE_CERTIFICATE secret not set; building unsigned macOS bundles."
+            exit 0
+          fi
+          for var in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_PATH; do
+            val="${!var:-}"
+            if [[ -n "${val}" ]]; then
+              {
+                echo "${var}<<EOF_APPLE_ENV"
+                printf '%s\n' "${val}"
+                echo "EOF_APPLE_ENV"
+              } >> "${GITHUB_ENV}"
+            fi
+          done
+
+      - name: Build & package Tauri v2 desktop bundles
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/desktop-tauri
+          args: >-
+            --bundles ${{ matrix.bundles }}
+            ${{ matrix.platform == 'macos' && format('--target {0}', github.event.inputs.macos_target || 'universal-apple-darwin') || '' }}
+            ${{ env.TAURI_EXTRA_ARGS || '' }}
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('NoSignalMaps Desktop {0}', github.ref_name) || '' }}
+          releaseBody: "Native Tauri v2 desktop installers bundling `nosignalmesh-node`."
+          releaseDraft: true
+          prerelease: false
+
+      - name: Upload desktop bundle artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nosignalmaps-desktop-${{ matrix.platform }}
+          path: |
+            apps/desktop-tauri/src-tauri/target/**/bundle/dmg/*.dmg
+            apps/desktop-tauri/src-tauri/target/**/bundle/msi/*.msi
+            apps/desktop-tauri/src-tauri/target/**/bundle/nsis/*.exe
+            apps/desktop-tauri/src-tauri/target/**/bundle/deb/*.deb
+            apps/desktop-tauri/src-tauri/target/**/bundle/appimage/*.AppImage
+          if-no-files-found: warn

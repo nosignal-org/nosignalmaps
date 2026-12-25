@@ -1,0 +1,6 @@
+// Copy this file to LocalSigning.xcconfig (gitignored) and pass
+// -xcconfig apps/mobile-companion/ios/App/LocalSigning.xcconfig (or pass
+// NOSIGNAL_DEVELOPMENT_TEAM=<YOUR_10_CHAR_TEAM_ID> directly) to xcodebuild.
+NOSIGNAL_DEVELOPMENT_TEAM = YOUR_APPLE_TEAM_ID
+// Optional: override bundle identifier for personal sideloading
+// PRODUCT_BUNDLE_IDENTIFIER = com.example.nosignalmaps

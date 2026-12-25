@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "terrazim"
+version = "0.1.0"
+description = "NoSignalMaps Forge (legacy alias: terrazim): open-source offline 1m LiDAR & multi-tier terrain ZIM/PMTiles compiler, WebGL relief & 3D field viewer, StreetZIM composer, and ATAK MBTiles exporter for NoSignalMaps & NoSignalMesh"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "GPL-3.0-or-later" }
+authors = [
+    { name = "NoSignalMaps & NoSignalMesh Contributors" }
+]
+keywords = ["nosignalmaps", "nosignalmesh", "lidar", "3dep", "terrain-rgb", "zim", "kiwix", "pmtiles", "atak", "mbtiles", "maplibre", "streetzim"]
+dependencies = [
+    "rasterio>=1.3",
+    "shapely>=2.0",
+    "pyproj>=3.6",
+    "numpy>=1.26",
+    "mercantile>=1.2",
+    "pmtiles>=3.3",
+    "Pillow>=10.0",
+    "requests>=2.31",
+    "libzim>=3.6",
+    "blake3>=0.4",
+    "beautifulsoup4>=4.12",
+    "lxml>=5.0",
+    "click>=8.1",
+    "duckdb>=1.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/nosignal-org/nosignalmaps"
+Repository = "https://github.com/nosignal-org/nosignalmaps"
+Website = "https://nosignalmaps.com"
+Mesh = "https://nosignalmesh.org"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "playwright>=1.45",
+]
+
+[project.scripts]
+terrazim = "terrazim.cli:main"
+nosignalmaps-forge = "terrazim.cli:main"
+nosignalmaps-slicer = "terrazim.mission.server:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["terrazim*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"

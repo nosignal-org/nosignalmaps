@@ -1,0 +1,169 @@
+{
+  "region": "us-ca-yosemite",
+  "generated_at": "2026-12-15T17:14:53.615395+00:00",
+  "bbox": [
+    -119.65,
+    37.7,
+    -119.5,
+    37.78
+  ],
+  "area_km2": 117.3957,
+  "encoding": {
+    "scheme": "mapbox-terrain-rgb",
+    "format": "webp-lossless",
+    "tile_size": 256,
+    "halo_px": 2,
+    "buf_px": 260,
+    "offset_m": -10000.0,
+    "step_m": 0.1
+  },
+  "elev_min_m": 1161.71,
+  "elev_max_m": 3025.88,
+  "sources": [
+    {
+      "id": "cop30",
+      "label": "Copernicus GLO-30 DEM (30m)",
+      "zooms": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N37_00_W120_00_DEM/Copernicus_DSM_COG_10_N37_00_W120_00_DEM.tif",
+      "local_path": "data/yosemite/cop30.tif"
+    },
+    {
+      "id": "usgs10m",
+      "label": "USGS 3DEP 1/3 arc-second (~10m)",
+      "zooms": [
+        12,
+        13
+      ],
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/historical/n38w120/USGS_13_n38w120_20210701.tif",
+      "local_path": "data/yosemite/usgs10m.tif",
+      "present": true
+    },
+    {
+      "id": "usgs1m",
+      "label": "USGS 3DEP 1m Bare-Earth LiDAR (CA_YosemiteNP_2019_D19)",
+      "zooms": [
+        14,
+        15
+      ],
+      "urls": [
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CA_YosemiteNP_2019_D19/TIFF/USGS_1M_11_x26y418_CA_YosemiteNP_2019_D19.tif",
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CA_YosemiteNP_2019_D19/TIFF/USGS_1M_11_x26y419_CA_YosemiteNP_2019_D19.tif"
+      ],
+      "local_path": "data/yosemite/usgs1m.tif",
+      "present": true
+    }
+  ],
+  "tiers": {
+    "terrain-base": {
+      "tile_count": 34,
+      "total_bytes": 1043032,
+      "bytes_per_tile": 30677.41,
+      "bytes_per_km2": 8884.75,
+      "elev_min_m": 1161.71,
+      "elev_max_m": 3024.93,
+      "zooms": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "by_zoom": {
+        "8": {
+          "tile_count": 4,
+          "total_bytes": 2532,
+          "bytes_per_tile": 633.0,
+          "bytes_per_km2": 21.57
+        },
+        "9": {
+          "tile_count": 4,
+          "total_bytes": 8286,
+          "bytes_per_tile": 2071.5,
+          "bytes_per_km2": 70.58
+        },
+        "10": {
+          "tile_count": 4,
+          "total_bytes": 26094,
+          "bytes_per_tile": 6523.5,
+          "bytes_per_km2": 222.27
+        },
+        "11": {
+          "tile_count": 4,
+          "total_bytes": 97022,
+          "bytes_per_tile": 24255.5,
+          "bytes_per_km2": 826.45
+        },
+        "12": {
+          "tile_count": 6,
+          "total_bytes": 275740,
+          "bytes_per_tile": 45956.67,
+          "bytes_per_km2": 2348.81
+        },
+        "13": {
+          "tile_count": 12,
+          "total_bytes": 633358,
+          "bytes_per_tile": 52779.83,
+          "bytes_per_km2": 5395.07
+        }
+      }
+    },
+    "terrain-lidar": {
+      "tile_count": 202,
+      "total_bytes": 6047786,
+      "bytes_per_tile": 29939.53,
+      "bytes_per_km2": 51516.23,
+      "elev_min_m": 1179.94,
+      "elev_max_m": 3025.88,
+      "zooms": [
+        14,
+        15
+      ],
+      "by_zoom": {
+        "14": {
+          "tile_count": 48,
+          "total_bytes": 1864834,
+          "bytes_per_tile": 38850.71,
+          "bytes_per_km2": 15885.02
+        },
+        "15": {
+          "tile_count": 154,
+          "total_bytes": 4182952,
+          "bytes_per_tile": 27162.03,
+          "bytes_per_km2": 35631.21
+        }
+      }
+    },
+    "terrain-30m-compare": {
+      "tile_count": 202,
+      "total_bytes": 4833094,
+      "bytes_per_tile": 23926.21,
+      "bytes_per_km2": 41169.25,
+      "elev_min_m": 1181.13,
+      "elev_max_m": 2985.39,
+      "zooms": [
+        14,
+        15
+      ],
+      "by_zoom": {
+        "14": {
+          "tile_count": 48,
+          "total_bytes": 1655472,
+          "bytes_per_tile": 34489.0,
+          "bytes_per_km2": 14101.64
+        },
+        "15": {
+          "tile_count": 154,
+          "total_bytes": 3177622,
+          "bytes_per_tile": 20633.91,
+          "bytes_per_km2": 27067.61
+        }
+      }
+    }
+  }
+}

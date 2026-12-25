@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'"
+    />
+    <title>NoSignalMaps Topo · Offline 2D Field Sheet</title>
+  </head>
+  <body data-theme="day" data-gloved-mode="false">
+    <div id="topo-app" class="topo-app">
+      <div id="topo-map" class="topo-map" role="application" aria-label="Offline 2D topographic map"></div>
+
+      <!-- Top-left: Ultra-clean floating identity + live MGRS/ELEV + quick jump -->
+      <header class="topo-top-left" aria-label="Map telemetry and search">
+        <div class="topo-pill topo-brand-pill">
+          <svg class="topo-mark" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor" opacity="0.14"/>
+            <path d="M5 16c2.5-5 5-7 7.5-4.5S17 11 19 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M5 12c2.8-3.2 5.2-4.2 7.5-2.2S16.8 9.2 19 6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity="0.65"/>
+            <circle cx="12" cy="17.5" r="1.4" fill="currentColor"/>
+          </svg>
+          <span class="topo-wordmark">TOPO</span>
+          <span class="topo-divider" aria-hidden="true"></span>
+          <button type="button" id="btn-coord-format" data-testid="btn-coord-format" class="topo-fmt-btn" title="Cycle coordinate format (MGRS / DD / DMS / UTM)">MGRS</button>
+          <button type="button" id="btn-copy-mgrs" class="topo-readout-btn" title="Copy coordinates">
+            <span id="hud-mgrs" class="topo-mono">--</span>
+          </button>
+          <span class="topo-divider" aria-hidden="true"></span>
+          <span id="hud-elev" class="topo-mono topo-elev">--</span>
+          <span id="hud-uhd-badge" data-testid="hud-uhd-badge" class="topo-mono topo-uhd-badge" hidden>1m UHD · z17</span>
+        </div>
+
+        <form id="topo-search-form" class="topo-pill topo-search-pill" role="search">
+          <svg class="topo-icon-sm" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/>
+            <path d="M20 20l-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <input
+            id="topo-search-input"
+            type="search"
+            placeholder="lat, lon · region · POI"
+            autocomplete="off"
+            aria-label="Jump to coordinates, region, or POI"
+          />
+          <button type="submit" class="topo-search-go" aria-label="Go">Go</button>
+        </form>
+      </header>
+
+      <!-- Top-right: Minimal action controls (Theme, Quick Layers, Advanced Drawer) -->
+      <nav class="topo-top-right" aria-label="Map controls">
+        <button type="button" id="btn-theme" class="topo-btn topo-pill-btn" aria-label="Cycle theme">
+          <span id="lbl-theme">Paper</span>
+        </button>
+
+        <div class="topo-popover-anchor">
+          <button type="button" id="btn-layers-popover" class="topo-btn topo-pill-btn" aria-expanded="false" aria-controls="layers-popover">
+            Layers
+          </button>
+          <div id="layers-popover" class="topo-popover" hidden>
+            <label class="topo-toggle-row"><input type="checkbox" id="chk-contours" checked /><span>Contours</span></label>
+            <label class="topo-toggle-row"><input type="checkbox" id="chk-woodland" checked /><span>Woodland</span></label>
+            <label class="topo-toggle-row"><input type="checkbox" id="chk-trails" checked /><span>Trails &amp; Roads</span></label>
+            <label class="topo-toggle-row"><input type="checkbox" id="chk-water" checked /><span>Water</span></label>
+            <label class="topo-toggle-row"><input type="checkbox" id="chk-mgrs" checked /><span>MGRS Grid</span></label>
+            <label class="topo-toggle-row"><input type="checkbox" id="chk-imagery" /><span>Satellite</span></label>
+            <label class="topo-toggle-row"><input type="checkbox" id="chk-boundaries" /><span>Public Lands</span></label>
+          </div>
+        </div>
+
+        <button type="button" id="btn-advanced" class="topo-btn topo-pill-btn topo-btn-accent" aria-expanded="false" aria-controls="advanced-drawer">
+          Advanced
+        </button>
+      </nav>
+
+      <!-- Collapsible Advanced Drawer (collapsed by default) -->
+      <aside id="advanced-drawer" class="topo-drawer" hidden aria-label="Advanced cartography and tools">
+        <div class="topo-drawer-head">
+          <h2>Advanced</h2>
+          <button type="button" id="btn-close-advanced" class="topo-icon-btn" aria-label="Close advanced panel">×</button>
+        </div>
+
+        <div class="topo-tabs" role="tablist" aria-label="Advanced tabs">
+          <button type="button" role="tab" class="topo-tab" data-tab="carto" aria-selected="true">Cartography</button>
+          <button type="button" role="tab" class="topo-tab" data-tab="packs" aria-selected="false">Layers</button>
+          <button type="button" role="tab" class="topo-tab" data-tab="tools" aria-selected="false">Tools</button>
+        </div>
+
+        <div class="topo-drawer-body">
+          <!-- Tab 1: Cartography -->
+          <section id="tab-panel-carto" class="topo-tab-panel" role="tabpanel">
+            <div class="topo-field">
+              <span class="topo-label">Elevation Units</span>
+              <div class="topo-seg" role="group" aria-label="Elevation units">
+                <button type="button" id="btn-unit-ft" class="topo-seg-btn active" data-unit="ft">Feet (ft)</button>
+                <button type="button" id="btn-unit-m" class="topo-seg-btn" data-unit="m">Meters (m)</button>
+              </div>
+            </div>
+
+            <div class="topo-field">
+              <label class="topo-label" for="sel-contour-density">Contour Density</label>
+              <select id="sel-contour-density" class="topo-select">
+                <option value="coarse">Coarse (Clean overview)</option>
+                <option value="standard" selected>Standard (USGS quad)</option>
+                <option value="fine">Fine (High relief detail)</option>
+              </select>
+            </div>
+
+            <label class="topo-toggle-row">
+              <input type="checkbox" id="chk-smooth-lidar" checked />
+              <span>Smooth 1m LiDAR contours</span>
+            </label>
+
+            <div class="topo-field">
+              <label class="topo-label" for="rng-hillshade">Hillshade Strength <span id="val-hillshade">65%</span></label>
+              <input id="rng-hillshade" class="topo-range" type="range" min="0" max="100" value="65" />
+            </div>
+
+            <div class="topo-field">
+              <label class="topo-label" for="rng-woodland">Woodland Tint <span id="val-woodland">55%</span></label>
+              <input id="rng-woodland" class="topo-range" type="range" min="0" max="100" value="55" />
+            </div>
+
+            <div class="topo-field">
+              <label class="topo-label" for="rng-imagery">Satellite Opacity <span id="val-imagery">75%</span></label>
+              <input id="rng-imagery" class="topo-range" type="range" min="0" max="100" value="75" />
+            </div>
+
+            <label class="topo-toggle-row">
+              <input type="checkbox" id="chk-gloved" />
+              <span>Gloved touch targets (56 px)</span>
+            </label>
+
+            <div class="topo-legend">
+              <div class="topo-label">Landcover Key</div>
+              <div class="topo-swatch-grid">
+                <span><i class="sw sw-forest"></i>Forest</span>
+                <span><i class="sw sw-shrub"></i>Shrub</span>
+                <span><i class="sw sw-water"></i>Water</span>
+                <span><i class="sw sw-wetland"></i>Wetland</span>
+                <span><i class="sw sw-rock"></i>Rock/Sand</span>
+                <span><i class="sw sw-urban"></i>Built-up</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Tab 2: Layers / Multi-ZIM Packs -->
+          <section id="tab-panel-packs" class="topo-tab-panel" role="tabpanel" hidden>
+            <div class="topo-status-card">
+              <span id="pack-summary">Discovering offline ZIM packs…</span>
+            </div>
+            <label class="topo-toggle-row">
+              <input type="checkbox" id="chk-streetzim" checked />
+              <span>StreetZIM flat roads &amp; buildings</span>
+            </label>
+            <label class="topo-toggle-row">
+              <input type="checkbox" id="chk-footprints" checked />
+              <span>Region coverage outlines</span>
+            </label>
+            <div class="topo-label" style="margin-top: 8px;">Mounted Archives</div>
+            <div id="composer-list" class="topo-pack-list"></div>
+          </section>
+
+          <!-- Tab 3: Tools (Measure & Track I/O) -->
+          <section id="tab-panel-tools" class="topo-tab-panel" role="tabpanel" hidden>
+            <div class="topo-btn-row">
+              <button type="button" id="btn-measure-start" class="topo-btn topo-btn-accent">Start Measure</button>
+              <button type="button" id="btn-measure-clear" class="topo-btn">Clear</button>
+            </div>
+            <div id="measure-stats" class="topo-status-card topo-mono">Tap map points to measure distance &amp; climb.</div>
+            <div id="measure-chart" class="topo-svg-box" aria-label="Measured elevation profile"></div>
+
+            <div class="topo-label" style="margin-top: 12px;">Tracks (GPX / KML / GeoJSON)</div>
+            <div class="topo-btn-row">
+              <label class="topo-btn topo-file-label">
+                Import File
+                <input id="input-track-import" type="file" accept=".gpx,.kml,.geojson,.json" hidden />
+              </label>
+              <button type="button" id="btn-export-gpx" class="topo-btn">Export GPX</button>
+            </div>
+            <div id="track-status" class="topo-status-card">No custom tracks loaded.</div>
+
+            <div class="topo-label" style="margin-top: 12px;">Coordinates</div>
+            <div id="coord-detail" class="topo-status-card topo-mono">--</div>
+            <div class="topo-btn-row" style="margin-top: 6px;">
+              <button type="button" id="btn-tools-coord-format" data-testid="btn-tools-coord-format" class="topo-btn">Format: MGRS</button>
+              <button type="button" id="btn-copy-latlon" class="topo-btn">Copy Coords</button>
+            </div>
+            <button type="button" id="btn-print-sheet" data-testid="btn-print-sheet" class="topo-btn" style="width: 100%; margin-top: 8px;">Print Field Sheet</button>
+          </section>
+        </div>
+      </aside>
+
+      <!-- Bottom-left: Declination badge (ScaleControl sits beside it) -->
+      <div class="topo-bottom-left">
+        <div id="hud-decl" class="topo-pill topo-decl-pill" title="WMM2025 magnetic declination">
+          <svg class="topo-compass-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2l2.6 9h-5.2L12 2z" fill="currentColor"/>
+            <path d="M12 22l-2.6-9h5.2L12 22z" fill="none" stroke="currentColor" stroke-width="1.3"/>
+          </svg>
+          <span id="hud-decl-val" class="topo-mono">--</span>
+        </div>
+      </div>
+
+      <!-- Bottom-right: Compact map navigation controls -->
+      <div class="topo-bottom-right" aria-label="Navigation">
+        <button type="button" id="btn-measure-fab" class="topo-fab" title="Measure distance" aria-pressed="false" aria-label="Measure distance">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17L17 3l4 4L7 21l-4-4zm5-5l2 2m1-5l2 2m-8 4l2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button type="button" id="btn-gps" class="topo-fab" title="Center on GPS" aria-label="Center on GPS">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <button type="button" id="btn-north" class="topo-fab" title="Reset north up" aria-label="Reset north up">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l4 14-4-3-4 3 4-14z" fill="currentColor"/></svg>
+        </button>
+        <div class="topo-zoom-stack">
+          <button type="button" id="btn-zoom-in" class="topo-fab" title="Zoom in" aria-label="Zoom in">+</button>
+          <button type="button" id="btn-zoom-out" class="topo-fab" title="Zoom out" aria-label="Zoom out">−</button>
+        </div>
+      </div>
+
+      <div id="topo-toast" class="topo-toast" role="status" aria-live="polite" hidden></div>
+    </div>
+    <script type="module" src="/src/tools/topo/topo_main.ts"></script>
+  </body>
+</html>

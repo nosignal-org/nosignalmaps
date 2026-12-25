@@ -1,0 +1,39 @@
+# Generic self-hosted iroh-relay DMZ deployment bundle (TLS-ALPN-01 single-container mode).
+# Place this stack on an isolated DMZ VLAN with outbound RFC1918/LAN egress blocked.
+# Keep iroh-relay continuously running (never scale-to-zero) so peer WebSockets remain warm.
+
+services:
+  iroh-relay:
+    image: ${IROH_RELAY_IMAGE:-n0computer/iroh-relay:latest}
+    container_name: openmapzim-iroh-relay
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    mem_limit: 128m
+    pids_limit: 64
+    dns:
+      - 1.1.1.1
+      - 9.9.9.9
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    command:
+      - --config-path=/etc/iroh-relay/relay.toml
+    environment:
+      RUST_LOG: ${IROH_RELAY_LOG_LEVEL:-info}
+      # Optional: set in an untracked .env file when [access].shared_token is configured.
+      IROH_RELAY_ACCESS_TOKEN: ${IROH_RELAY_ACCESS_TOKEN:-}
+    ports:
+      # Localhost-only HTTP/health listener (also used if fronted by Caddy TLS)
+      - "127.0.0.1:3340:3340/tcp"
+      # Built-in Let's Encrypt TLS-ALPN-01 HTTPS/WebSocket relay listener (or bind to an isolated DMZ macvlan)
+      - "443:443/tcp"
+      # QUIC Address Discovery (QAD / STUN) UDP reflection port
+      - "7842:7842/udp"
+    volumes:
+      - ./relay.toml:/etc/iroh-relay/relay.toml:ro
+      - ./certs:/var/lib/iroh-relay/certs:rw

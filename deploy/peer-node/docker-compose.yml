@@ -1,0 +1,77 @@
+services:
+  peer-terrazim-web:
+    image: nginx:1.27-alpine
+    container_name: peer-terrazim-web
+    restart: unless-stopped
+    depends_on:
+      - peer-openmapzim-node
+    ports:
+      - "8121:80"
+    volumes:
+      - ./site:/srv/site:ro
+      - ./downloads:/srv/downloads:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+  peer-openmapzim-node:
+    build:
+      context: .
+      dockerfile: Dockerfile.openmapzim
+    container_name: peer-openmapzim-node
+    restart: unless-stopped
+    depends_on:
+      - peer-openmapzim-iroh
+    ports:
+      - "8123:8093"
+    environment:
+      OPENMAPZIM_PORT: "8093"
+      OPENMAPZIM_STATE_DIR: "/srv/mesh-state"
+      OPENMAPZIM_RELAY_MODE: "default"
+      OPENMAPZIM_NETWORK_MODE: "internet_mesh"
+      OPENMAPZIM_IROH_SIDECAR_URL: "http://peer-openmapzim-iroh:8094"
+      OPENMAPZIM_MAX_STORAGE_MIB: "${OPENMAPZIM_MAX_STORAGE_MIB:-60}"
+    volumes:
+      - ./downloads:/srv/downloads:ro
+      - ./mesh-state:/srv/mesh-state
+
+  peer-openmapzim-iroh:
+    image: ${NOSIGNALMESH_IMAGE:-ghcr.io/nosignal-org/nosignalmesh-node:latest}
+    build:
+      context: ../..
+      dockerfile: deploy/Dockerfile.iroh
+    pull_policy: missing
+    container_name: peer-openmapzim-iroh
+    restart: unless-stopped
+    ports:
+      - "8124:8094"
+      - "11205:11205/udp"
+    environment:
+      OPENMAPZIM_IROH_LISTEN: "0.0.0.0:8094"
+      OPENMAPZIM_QUIC_BIND: "0.0.0.0:11205"
+      OPENMAPZIM_STATE_DIR: "/srv/mesh-state/iroh"
+      OPENMAPZIM_DOWNLOADS_DIR: "/srv/downloads"
+      OPENMAPZIM_RELAY_MODE: "default"
+      OPENMAPZIM_NETWORK_MODE: "internet_mesh"
+      OPENMAPZIM_STRIP_PRIVATE_ADDRS: "true"
+      OPENMAPZIM_MAX_STORAGE_MIB: "${OPENMAPZIM_MAX_STORAGE_MIB:-60}"
+      OPENMAPZIM_SITE_NAME: "${OPENMAPZIM_SITE_NAME:-peer}"
+    volumes:
+      - ./downloads:/srv/downloads
+      - ./mesh-state:/srv/mesh-state
+    command:
+      - --listen
+      - "0.0.0.0:8094"
+      - --quic-bind
+      - "0.0.0.0:11205"
+      - --state-dir
+      - "/srv/mesh-state/iroh"
+      - --downloads-dir
+      - "/srv/downloads"
+      - --relay-mode
+      - "default"
+      - --network-mode
+      - "internet_mesh"
+      - --strip-private-addrs
+      - --max-storage-mib
+      - "${OPENMAPZIM_MAX_STORAGE_MIB:-60}"
+      - --site-name
+      - "${OPENMAPZIM_SITE_NAME:-peer}"

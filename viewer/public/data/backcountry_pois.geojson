@@ -1,0 +1,210 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "El Capitan",
+        "kind": "peak",
+        "elev_m": 2307,
+        "note": "Granite monolith · The Nose"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-119.6377, 37.7341]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Half Dome",
+        "kind": "peak",
+        "elev_m": 2693,
+        "note": "Quartz monzonite dome · Cables route"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-119.5332, 37.7459]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Glacier Point",
+        "kind": "viewpoint",
+        "elev_m": 2199,
+        "note": "Overlook & VHF/Meshtastic vantage"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-119.5728, 37.7279]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Sentinel Dome",
+        "kind": "repeater",
+        "elev_m": 2476,
+        "note": "High-clearance 915 MHz / VHF relay site"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-119.5844, 37.7231]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Yosemite Village",
+        "kind": "trailhead",
+        "elev_m": 1218,
+        "note": "Valley floor basecamp & SAR staging"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-119.5885, 37.7485]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Camp 4",
+        "kind": "camp",
+        "elev_m": 1215,
+        "note": "Walk-in climbing camp"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-119.6025, 37.7416]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Yosemite Falls (Lower)",
+        "kind": "water",
+        "elev_m": 1245,
+        "note": "Seasonal waterfall & footbridge"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-119.5968, 37.7550]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "North Dome",
+        "kind": "peak",
+        "elev_m": 2299,
+        "note": "North rim granite crown"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-119.5594, 37.7596]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Cathedral Rocks",
+        "kind": "peak",
+        "elev_m": 2023,
+        "note": "South rim spires"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-119.6345, 37.7168]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Vernal Fall Footbridge",
+        "kind": "water",
+        "elev_m": 1350,
+        "note": "Mist Trail river crossing"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-119.5476, 37.7285]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Merced River Corridor",
+        "kind": "road",
+        "note": "Southside / Northside Valley Loop"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-119.645, 37.719],
+          [-119.629, 37.723],
+          [-119.612, 37.728],
+          [-119.596, 37.737],
+          [-119.585, 37.743],
+          [-119.569, 37.742],
+          [-119.556, 37.739]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Four Mile Trail",
+        "kind": "trail",
+        "note": "Valley floor to Glacier Point"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-119.6015, 37.7336],
+          [-119.5960, 37.7305],
+          [-119.5890, 37.7286],
+          [-119.5815, 37.7278],
+          [-119.5728, 37.7279]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mist / Half Dome Trail",
+        "kind": "trail",
+        "note": "Happy Isles to Half Dome"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-119.5585, 37.7320],
+          [-119.5476, 37.7285],
+          [-119.5415, 37.7265],
+          [-119.5320, 37.7295],
+          [-119.5285, 37.7390],
+          [-119.5332, 37.7459]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Upper Yosemite Falls Trail",
+        "kind": "trail",
+        "note": "Camp 4 to Yosemite Point"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-119.6025, 37.7416],
+          [-119.6010, 37.7480],
+          [-119.5975, 37.7540],
+          [-119.5955, 37.7595],
+          [-119.5895, 37.7640]
+        ]
+      }
+    }
+  ]
+}

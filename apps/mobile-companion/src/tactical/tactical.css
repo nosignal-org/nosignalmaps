@@ -1,0 +1,540 @@
+/* NoSignalMaps Mobile Tactical Tools (LOS · Viewshed · Route)
+ * Glove-friendly (44px / 56px in body.mode-gloved) · Dark + Red-Light OLED compatible
+ */
+
+/* Embedded Drive UI & POI/Tours mobile bottom-dock clearance (0px in standalone desktop/Kiwix Drive) */
+body.ns-mobile-companion,
+body.ns-mobile-companion .ns-poi-root {
+  --nsd-bottom-clearance: calc(var(--tap-size, 44px) + 28px);
+  --ns-poi-safe-top: var(--safe-top, env(safe-area-inset-top, 0px));
+  --ns-poi-safe-bottom: var(--safe-bottom, env(safe-area-inset-bottom, 0px));
+}
+
+.tactical-rail-fallback {
+  position: fixed;
+  right: calc(var(--safe-right, 0px) + 12px);
+  bottom: calc(var(--safe-bottom, 0px) + var(--tap-size, 44px) + 32px);
+  z-index: 27;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tactical-rail-pill {
+  min-width: var(--tap-size, 44px);
+  min-height: var(--tap-size, 44px);
+  padding: 5px 7px;
+  border-radius: 14px;
+  background: var(--surface, rgba(17, 23, 20, 0.88));
+  backdrop-filter: var(--blur, blur(16px));
+  -webkit-backdrop-filter: var(--blur, blur(16px));
+  border: 1px solid var(--border, rgba(201, 197, 188, 0.22));
+  box-shadow: var(--shadow, 0 8px 28px rgba(0, 0, 0, 0.45));
+  color: var(--text, #f3f1eb);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  position: relative;
+  font-family: inherit;
+}
+
+.tactical-rail-pill-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1;
+}
+
+body.mode-gloved .tactical-rail-pill-label {
+  font-size: 11px;
+}
+
+.tactical-rail-pill.active,
+.tactical-rail-pill[aria-expanded="true"] {
+  border-color: var(--accent, #38c985);
+  background: var(--accent-bg, #15442e);
+  color: var(--accent-text, #e9fff4);
+}
+
+.tactical-rail-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent, #38c985);
+  border: 1.5px solid var(--surface-solid, #141b17);
+  pointer-events: none;
+}
+
+/* Floating compact map-tap pick banner when user taps points on map */
+.tactical-pick-banner {
+  position: fixed;
+  top: calc(var(--safe-top, 0px) + var(--tap-size, 44px) + 18px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 44;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  border-radius: 999px;
+  background: var(--surface-solid, #141b17);
+  border: 1.5px solid var(--accent, #38c985);
+  color: var(--text, #f3f1eb);
+  box-shadow: var(--shadow, 0 8px 28px rgba(0, 0, 0, 0.45));
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.tactical-pick-banner-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 52vw;
+}
+
+.tactical-pick-banner-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--accent, #38c985);
+  background: var(--accent-bg, #15442e);
+  color: var(--accent-text, #e9fff4);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+body.mode-gloved .tactical-pick-banner-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+/* Tactical Bottom Sheet */
+.tactical-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safe-bottom, 0px) + var(--tap-size, 44px) + 18px);
+  z-index: 42;
+  max-height: 62dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-solid, #141b17);
+  border-top: 1px solid var(--border, rgba(201, 197, 188, 0.22));
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.58);
+  color: var(--text, #f3f1eb);
+  overflow: hidden;
+}
+
+@media (min-width: 744px) {
+  .tactical-sheet {
+    left: calc(var(--safe-left, 0px) + 16px);
+    right: auto;
+    bottom: calc(var(--safe-bottom, 0px) + var(--tap-size, 44px) + 28px);
+    width: min(440px, calc(100vw - var(--tap-size, 44px) - 56px));
+    max-height: calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 168px);
+    border-radius: 20px;
+    border: 1px solid var(--border, rgba(201, 197, 188, 0.22));
+  }
+}
+
+.tactical-sheet-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 12px 8px 14px;
+  border-bottom: 1px solid var(--border, rgba(201, 197, 188, 0.22));
+  flex-shrink: 0;
+}
+
+.tactical-sheet-handle {
+  width: 34px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--muted, rgba(243, 241, 235, 0.72));
+  opacity: 0.4;
+  position: absolute;
+  left: 50%;
+  top: 5px;
+  transform: translateX(-50%);
+}
+
+.tactical-tabs {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--surface-elev, #1b241f);
+  border: 1px solid var(--border, rgba(201, 197, 188, 0.22));
+}
+
+.tactical-tab {
+  min-height: var(--tap-size, 44px);
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted, rgba(243, 241, 235, 0.72));
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.tactical-tab.active {
+  background: var(--accent-bg, #15442e);
+  border-color: var(--accent, #38c985);
+  color: var(--accent-text, #e9fff4);
+}
+
+.tactical-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tactical-icon-btn {
+  min-width: var(--tap-size, 44px);
+  min-height: var(--tap-size, 44px);
+  border-radius: 999px;
+  background: var(--surface-elev, #1b241f);
+  border: 1px solid var(--border, rgba(201, 197, 188, 0.22));
+  color: var(--text, #f3f1eb);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+}
+
+.tactical-sheet-body {
+  padding: 12px 14px 16px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13.5px;
+}
+
+.tactical-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tactical-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tactical-row-nowrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.tactical-btn {
+  min-height: var(--tap-size, 44px);
+  padding: 0 12px;
+  border-radius: 11px;
+  background: var(--surface-elev, #1b241f);
+  color: var(--text, #f3f1eb);
+  border: 1px solid var(--border, rgba(201, 197, 188, 0.22));
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.tactical-btn.primary {
+  background: var(--accent-bg, #15442e);
+  border-color: var(--accent, #38c985);
+  color: var(--accent-text, #e9fff4);
+}
+
+.tactical-btn.danger {
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #fca5a5;
+}
+
+.tactical-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tactical-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tactical-chip {
+  min-height: var(--tap-size, 44px);
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--surface-elev, #1b241f);
+  border: 1px solid var(--border, rgba(201, 197, 188, 0.22));
+  color: var(--muted, rgba(243, 241, 235, 0.72));
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  flex: 1;
+  min-width: 68px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tactical-chip.active {
+  background: var(--accent-bg, #15442e);
+  border-color: var(--accent, #38c985);
+  color: var(--accent-text, #e9fff4);
+}
+
+.tactical-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.tactical-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tactical-field label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted, rgba(243, 241, 235, 0.72));
+}
+
+.tactical-input {
+  width: 100%;
+  min-height: var(--tap-size, 44px);
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--surface-elev, #1b241f);
+  border: 1px solid var(--border, rgba(201, 197, 188, 0.22));
+  color: var(--text, #f3f1eb);
+  font-family: var(--font-mono, monospace);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tactical-status-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-elev, #1b241f);
+  border: 1px solid var(--border, rgba(201, 197, 188, 0.22));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tactical-status-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tactical-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: var(--surface-solid, #141b17);
+  border: 1px solid var(--border, rgba(201, 197, 188, 0.22));
+  color: var(--text, #f3f1eb);
+}
+
+.tactical-badge.clear {
+  background: rgba(47, 209, 128, 0.16);
+  border-color: #2fd180;
+  color: #6ee7b7;
+}
+
+.tactical-badge.blocked {
+  background: rgba(239, 83, 80, 0.18);
+  border-color: #ef5350;
+  color: #fca5a5;
+}
+
+.tactical-hint {
+  font-size: 12px;
+  color: var(--muted, rgba(243, 241, 235, 0.72));
+  line-height: 1.35;
+}
+
+.tactical-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.tactical-stat {
+  background: var(--surface-solid, #141b17);
+  border: 1px solid var(--border, rgba(201, 197, 188, 0.22));
+  border-radius: 10px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tactical-stat span {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted, rgba(243, 241, 235, 0.72));
+}
+
+.tactical-stat strong {
+  font-family: var(--font-mono, monospace);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text, #f3f1eb);
+}
+
+.tactical-chart-wrap {
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0b1116;
+  border: 1px solid var(--border, rgba(201, 197, 188, 0.22));
+  padding: 4px;
+}
+
+.tactical-chart-wrap .los-svg {
+  display: block;
+  width: 100%;
+  height: 146px;
+}
+
+.tactical-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap-size, 44px);
+}
+
+.tactical-slider-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent, #38c985);
+  height: 30px;
+}
+
+.tactical-progress-track {
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.tactical-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: var(--accent, #38c985);
+  transition: width 0.12s linear;
+}
+
+/* Red-Light OLED Night Vision Mode Overrides (zero blur, pure #000000 + crimson) */
+body.theme-oled .tactical-rail-pill,
+body.theme-red-light .tactical-rail-pill {
+  background: #0a0000;
+  border-color: rgba(255, 69, 58, 0.5);
+  color: #ff6961;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none;
+}
+
+body.theme-oled .tactical-rail-pill.active,
+body.theme-oled .tactical-rail-pill[aria-expanded="true"],
+body.theme-red-light .tactical-rail-pill.active,
+body.theme-red-light .tactical-rail-pill[aria-expanded="true"] {
+  background: #2d0504;
+  border-color: #ff453a;
+  color: #ff8e87;
+}
+
+body.theme-oled .tactical-rail-dot,
+body.theme-red-light .tactical-rail-dot {
+  background: #ff453a;
+  border-color: #000000;
+}
+
+body.theme-oled .tactical-sheet,
+body.theme-red-light .tactical-sheet {
+  background: #000000;
+  border-color: rgba(255, 69, 58, 0.5);
+  box-shadow: none;
+}
+
+body.theme-oled .tactical-pick-banner,
+body.theme-red-light .tactical-pick-banner {
+  background: #0a0000;
+  border-color: #ff453a;
+  color: #ff8e87;
+  box-shadow: none;
+}
+
+body.theme-oled .tactical-chart-wrap,
+body.theme-red-light .tactical-chart-wrap {
+  background: #000000;
+  border-color: rgba(255, 69, 58, 0.45);
+}
+
+body.theme-oled .tactical-chart-wrap .los-svg,
+body.theme-red-light .tactical-chart-wrap .los-svg {
+  filter: grayscale(1) sepia(1) hue-rotate(-50deg) saturate(5) brightness(0.85);
+}
+
+body.theme-oled .tactical-badge.clear,
+body.theme-red-light .tactical-badge.clear {
+  background: #220505;
+  border-color: #ff6961;
+  color: #ff8e87;
+}
+
+body.theme-oled .tactical-badge.blocked,
+body.theme-red-light .tactical-badge.blocked {
+  background: #3d0707;
+  border-color: #ff453a;
+  color: #ff6961;
+}

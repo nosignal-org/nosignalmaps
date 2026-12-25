@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NoSignalMesh Documentation — Operator Guide &amp; API Reference</title>
+  <meta name="description" content="Offline, air-gapped operator guide, WAN relay &amp; discovery modes, storage/share setup, format-agnostic file &amp; pack tool documentation, CLI flags, API reference, and troubleshooting runbook for NoSignalMesh.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235ec296' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='12 3 20 7.5 20 16.5 12 21 4 16.5 4 7.5 12 3'/%3E%3Ccircle cx='12' cy='12' r='2.2'/%3E%3Cpath d='M12 3v6.8M20 7.5l-6.1 3.4M20 16.5l-6.1-3.4M12 21v-6.8M4 16.5l6.1-3.4M4 7.5l6.1 3.4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="mesh.css?v=20261219c">
+</head>
+<body class="mesh-page">
+  <a class="skip-link" href="#main">Skip to documentation</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand-mark" href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="12 3 20 7.5 20 16.5 12 21 4 16.5 4 7.5 12 3"></polygon>
+          <circle cx="12" cy="12" r="2.2"></circle>
+          <path d="M12 3v6.8M20 7.5l-6.1 3.4M20 16.5l-6.1-3.4M12 21v-6.8M4 16.5l6.1-3.4M4 7.5l6.1 3.4"></path>
+        </svg>
+        <span>NoSignalMesh</span>
+      </a>
+
+      <nav aria-label="Documentation sections">
+        <ul class="nav-links">
+          <li><a href="#quickstart" aria-current="page">Quickstart</a></li>
+          <li><a href="#basic-advanced">Basic &amp; Auto-Tune</a></li>
+          <li><a href="#leaderboard">Leaderboard</a></li>
+          <li><a href="#controls">Controls</a></li>
+          <li><a href="#storage">Storage &amp; Shares</a></li>
+          <li><a href="#pack-tool">Files &amp; Packs</a></li>
+          <li><a href="#api-cli">API &amp; CLI</a></li>
+          <li><a href="#troubleshooting">Troubleshooting</a></li>
+        </ul>
+      </nav>
+
+      <a href="index.html" class="btn btn-secondary btn-compact" data-testid="back-to-console-link">&larr; Console</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="mesh-topbar">
+      <div class="wrap">
+        <div class="operator-title-block">
+          <h1>NoSignalMesh Operator Documentation</h1>
+          <p class="operator-subtitle">
+            Complete offline reference for the single-binary Rust <code>nosignalmesh-node</code> format-agnostic P2P seeder, WAN relay &amp; discovery modes, bandwidth &amp; quota policy controls, SMB/NFS mounted shares, file &amp; pack tool, Prometheus <code>/metrics</code>, and HTTP/QUIC APIs.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="mesh-section" id="quickstart" aria-labelledby="quickstart-heading">
+      <div class="wrap">
+        <div class="mesh-section-head">
+          <h2 id="quickstart-heading">Quickstart &amp; Deployment Modes</h2>
+        </div>
+
+        <div class="docs-grid docs-grid-2">
+          <article class="docs-card">
+            <h3>Single-Container Seeder (Recommended)</h3>
+            <p>Runs P2P transport (<code>:11204/udp</code> QUIC), HTTP API (<code>:8094</code>), embedded <code>redb</code> RRD metrics, and policy enforcement inside one lean binary.</p>
+            <pre class="docs-code"><code>cd deploy/seeder-node
+docker compose -f docker-compose.single.yml up -d
+# Optional air-gapped Kiwix reader on :8090
+docker compose -f docker-compose.single.yml --profile kiwix up -d</code></pre>
+          </article>
+
+          <article class="docs-card">
+            <h3>Air-Gapped LAN &amp; NoSignalDrop Defaults</h3>
+            <ul>
+              <li><code>OPENMAPZIM_RELAY_MODE=disabled</code> keeps traffic off public relays.</li>
+              <li><code>OPENMAPZIM_NETWORK_MODE=lan_mdns</code> discovers local peers over mDNS (<code>airgapped</code> disables all discovery).</li>
+              <li><code>lan_mdns_exempt=true</code> exempts loopback, link-local, and RFC1918 peers from WAN caps, quotas, and peak throttling.</li>
+              <li><code>/nosignalmesh/bwprobe/1</code> stays strictly locked off (<code>HTTP 409</code>).</li>
+            </ul>
+          </article>
+
+          <article class="docs-card">
+            <h3>WAN Relay &amp; Peer Discovery Modes</h3>
+            <ul>
+              <li><strong>Default WAN (<code>relay_mode: default</code>):</strong> Uses <code>iroh 1</code> (<code>presets::N0</code>) with <strong>Number 0's free public relays</strong> (NAT QAD hole-punching + E2E TLS relay fallback, zero port forwards) and <strong><code>iroh.link</code> Pkarr/DNS</strong> to resolve zero-IP <code>EndpointId</code> tickets.</li>
+              <li><strong>Per-Blob Swarm Gossip:</strong> Once a ticket or signed catalog is imported, <code>iroh-gossip</code> (<code>TopicId = blake3_root</code>) discovers additional peers holding that blob (Pkarr resolves peer IDs, not keyword searches).</li>
+              <li><strong>Self-Hosted DMZ Relay:</strong> Set <code>--custom-relay-url</code> (and optional bearer <code>--custom-relay-token</code>, see <code>deploy/relay-dmz/</code>) to remove all dependency on public relays.</li>
+              <li><strong>Air-Gapped / LAN-Only:</strong> <code>--relay-mode disabled</code> + <code>--network-mode lan_mdns</code> (or <code>airgapped</code>) disables all outbound relay and DNS/Pkarr traffic.</li>
+            </ul>
+          </article>
+
+          <article class="docs-card">
+            <h3>Replica / Edge Node &amp; R2 Seed-Gate</h3>
+            <p>Replicas pull verified <code>16 KiB</code> BAO chunks via the 3-tier waterfall: <strong>Iroh Swarm &rarr; R2 Seed-Gate &rarr; Archive.org</strong>. Seed-Gate leasing requires <code>internet_mesh</code> + <code>relay_mode: default</code> and shuts off automatically at <code>10</code> verified seeders.</p>
+            <pre class="docs-code"><code>cd deploy/replica-node
+docker compose --profile seed-bootstrap up -d</code></pre>
+          </article>
+
+          <article class="docs-card">
+            <h3>Operator Console Authentication</h3>
+            <ul>
+              <li><strong>First-Boot Password:</strong> Initial startup creates <code>admin_auth.json</code> (<code>0600</code>) and logs a one-time <code>admin</code> password in <code>docker logs nosignalmesh-node</code> (or override with <code>NOSIGNAL_ADMIN_INIT_PASSWORD</code>).</li>
+              <li><strong>Mandatory Rotation:</strong> First login requires a new <code>&ge; 12</code>-character password before protected routes unlock (<code>403 PASSWORD_CHANGE_REQUIRED</code>).</li>
+              <li><strong>Session &amp; Lockout:</strong> Issues an <code>HttpOnly; SameSite=Strict</code> cookie (<code>nosignalmesh_session</code>, <code>12 h</code> TTL); 5 failed logins trigger a <code>60 s</code> lockout (<code>429 AUTH_LOCKED</code>).</li>
+              <li><strong>Local Dev Opt-Out:</strong> Pass <code>--auth-disabled</code> or set <code>NOSIGNAL_AUTH_DISABLED=1</code> only on isolated dev hosts.</li>
+            </ul>
+          </article>
+
+          <article class="docs-card">
+            <h3>Offline QR Code Sharing</h3>
+            <ul>
+              <li><strong>Node Pairing QR:</strong> Click <strong>QR</strong> next to <code>Local NodeId</code> to encode <code>nosignalmesh://node/&lt;endpoint_id&gt;</code> (with optional <code>?relay=</code>).</li>
+              <li><strong>Blob Ticket vs. Mission QR:</strong> Per-archive QR modal toggles between full peer-verified blob tickets (<code>mode=blob</code>) and compact NoSignalDrop Mission QR payloads (<code>mode=mission</code>).</li>
+              <li><strong>Standalone Endpoints:</strong> Fetch ISO/IEC 18004 SVGs or JSON directly via <code>GET /api/mesh/qr</code> and <code>GET /api/mesh/files/{name}/qr</code> (<code>format=svg|json</code>, <code>size=96..1024</code>).</li>
+            </ul>
+          </article>
+
+          <article class="docs-card">
+            <h3>Prometheus / Grafana Monitoring</h3>
+            <p>Scrape <code>GET /metrics</code> directly with Prometheus, VictoriaMetrics, Vector, or OpenObserve. Import <code>deploy/monitoring/nosignalmesh-dashboard.json</code> into Grafana for pre-built panels.</p>
+            <pre class="docs-code"><code>scrape_configs:
+  - job_name: nosignalmesh
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["nosignalmesh-node:8094"]</code></pre>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="mesh-section alt" id="basic-advanced" aria-labelledby="basic-advanced-heading">
+      <div class="wrap">
+        <div class="mesh-section-head">
+          <h2 id="basic-advanced-heading">Basic &amp; Advanced Views, Speed-Test Auto-Tune</h2>
+        </div>
+
+        <div class="docs-grid docs-grid-2">
+          <article class="docs-card">
+            <h3>Basic vs. Advanced Console Views</h3>
+            <ul>
+              <li><strong>Segmented Switch:</strong> Toggle between <strong>Basic</strong> (default residential setup) and <strong>Advanced</strong> (full telemetry, gauges, RRD charts, workbench forms, Garmin Watch <code>.kmz</code> export, and Seed-Gate audit) inside the top command bar.</li>
+              <li><strong>Persistence &amp; URL Override:</strong> Your choice saves in <code>localStorage['nosignalmesh.view_mode']</code>. Link directly to either view with <code>?view=basic</code> or <code>?view=advanced</code>.</li>
+              <li><strong>Bi-Directional Sync:</strong> Rate caps, LEDBAT settings, and schedules edited in Basic View save atomically to <code>mesh_config.json</code> and immediately update Advanced forms (and vice versa).</li>
+            </ul>
+          </article>
+
+          <article class="docs-card">
+            <h3>3-Burst Speed Test &amp; Manual Fallback</h3>
+            <ul>
+              <li><strong>Active Probe:</strong> Runs 3 sequential <code>POST /api/mesh/bwprobe/run</code> bursts (<code>duration_s: 1.0</code>, <code>bytes: 2097152</code> each) and computes median Upload/Download <code>Mbps</code> and <code>KiB/s</code> (<code>kib_s * 8 / 1024</code>).</li>
+              <li><strong>Auto-Applied Balanced Home Defaults:</strong> Completing a test immediately applies <code>25%</code> up / <code>35%</code> down daytime (<code>07:00–23:00</code>), <code>75%</code> up / <code>75%</code> down overnight (<code>23:00–07:00</code>), and LEDBAT ON (<code>target_rtt_ms: 80</code>, <code>backoff_factor: 0.5</code>).</li>
+              <li><strong>Offline / Locked Fallback:</strong> When probing is locked (<code>airgapped</code>, <code>lan_mdns</code>, <code>metered</code>, or <code>relay_mode: disabled</code> / <code>HTTP 409</code>), Basic View switches cleanly to Manual ISP Speed Entry with quick profiles (Cable 300/20, Fiber 1000/1000, Starlink 120/15, DSL 50/10) and an optional <em>Switch to Internet Mesh &amp; Test</em> helper.</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="mesh-section" id="leaderboard" aria-labelledby="leaderboard-doc-heading">
+      <div class="wrap">
+        <div class="mesh-section-head">
+          <h2 id="leaderboard-doc-heading">Community Seeder Leaderboard (Opt-In Only)</h2>
+        </div>
+
+        <div class="docs-grid docs-grid-2">
+          <article class="docs-card">
+            <h3>Privacy Architecture &amp; 140 B NSR1 Receipt</h3>
+            <ul>
+              <li><strong>Off by Default:</strong> <code>leaderboard_opt_in</code> defaults to <code>false</code> and requires <code>network_mode: internet_mesh</code> plus <code>relay_mode: default</code> before any receipt queues or leaves the node.</li>
+              <li><strong>Isolated Identity:</strong> Uses a separate Ed25519 keypair in <code>leaderboard_key.json</code> to derive a 24-hex <code>seeder_lid</code> (<code>BLAKE3("nosignal-lid-v1:" || pubkey)[:12]</code>) and deterministic callsign — unlinkable to your transport <code>NodeId</code>.</li>
+              <li><strong>Exact Collected Fields (140 B):</strong> <code>magic</code> (4 B <code>"NSR1"</code>), <code>seeder_lid</code> (12 B), <code>downloader_lid</code> (12 B), <code>pack_blake3_root</code> (32 B), <code>verified_bytes</code> (8 B), <code>hour_epoch</code> (8 B), <code>sig_downloader</code> (64 B), plus daily-rotating <code>HMAC-SHA256(daily_salt, ASN)</code>.</li>
+            </ul>
+          </article>
+
+          <article class="docs-card">
+            <h3>Never Collected &amp; Handle Claims</h3>
+            <ul>
+              <li><strong>Strictly Excluded:</strong> Raw IP addresses (IPv4/IPv6), <code>NodeId</code> / <code>EndpointId</code>, LAN/RFC1918 addresses, private tracks or <code>.kmz</code>/<code>.gpx</code> exports, personal info, and any outbound traffic when disabled or in air-gapped/LAN/metered mode.</li>
+              <li><strong>Bounded Queue &amp; Flush:</strong> Holds up to <code>4096</code> receipts in <code>leaderboard_receipts.json</code>. Flush manually from the console or via <code>POST /api/leaderboard/receipts/flush</code>.</li>
+              <li><strong>Claim Public Handle:</strong> Prove ownership of your isolated keypair by signing a server nonce with <code>POST /api/leaderboard/claim-sign</code> (or the CLI <code>claim-sign</code> subcommand).</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="mesh-section alt" id="controls" aria-labelledby="controls-doc-heading">
+      <div class="wrap">
+        <div class="mesh-section-head">
+          <h2 id="controls-doc-heading">Telemetry &amp; Runtime Controls</h2>
+        </div>
+
+        <div class="docs-grid docs-grid-2">
+          <article class="docs-card">
+            <h3>Gauges &amp; RRD Charts</h3>
+            <ul>
+              <li><strong>WAN Quota Peak:</strong> Highest percentage across UTC daily and calendar-month WAN upload/download caps.</li>
+              <li><strong>Storage &amp; Disk:</strong> Used bytes vs. configured budget cap (MiB), or volume capacity when cap is <code>0</code>.</li>
+              <li><strong>Swarm &amp; Seed-Gate:</strong> Average verified seeders vs. saturation cutoff (or connected peer ratio when standby).</li>
+              <li><strong>Network Transfer Activity:</strong> Pure-SVG area chart backed by <code>redb</code> rollups: <code>1m &middot; 24h</code> (1,440 max rows), <code>1h &middot; 90d</code> (2,160 max rows), and <code>1d &middot; All</code>.</li>
+            </ul>
+          </article>
+
+          <article class="docs-card">
+            <h3>Rate Limits, LEDBAT &amp; Schedules</h3>
+            <ul>
+              <li><strong>Token-Bucket Caps:</strong> Global and per-peer limits in <code>KiB/s</code> (<code>0</code> = unlimited; per-peer must be <code>&le;</code> global).</li>
+              <li><strong>LEDBAT RTT Guard:</strong> Passively measures QUIC RTT (<code>p50</code>/<code>p95</code>). When delay rises above target RTT (<code>10–5000 ms</code>), rates multiply down by the AIMD backoff factor.</li>
+              <li><strong>Time-of-Day Schedules:</strong> IANA timezone windows (<code>off_peak</code>, <code>peak</code>, <code>paused</code>) supporting overnight wrap-around (e.g., <code>22:00–06:00</code>). Same-day overlaps return <code>HTTP 422</code>.</li>
+              <li><strong>Priority Queues:</strong> <code>P0</code> safety alerts/revocations always preempt <code>P1</code> interactive <code>.zim.idx</code> pulls and <code>P2</code> background seeding.</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="mesh-section" id="storage" aria-labelledby="storage-doc-heading">
+      <div class="wrap">
+        <div class="mesh-section-head">
+          <h2 id="storage-doc-heading">Storage Location &amp; Mounted SMB / NFS Shares</h2>
+        </div>
+
+        <div class="docs-grid docs-grid-2">
+          <article class="docs-card">
+            <h3>Primary Directory vs. Read-Only Shares</h3>
+            <ul>
+              <li><strong>Primary Download Directory (<code>downloads_dir</code>):</strong> Writable target for browser uploads and swarm pulls using atomic <code>.part &rarr; fsync &rarr; rename</code> writes.</li>
+              <li><strong>Additional Mounted Share Paths (<code>extra_scan_dirs</code>):</strong> Host-bound NFS, SMB/CIFS, or NAS folders scanned read-only. Items are tagged <code>mounted_share</code> with Delete disabled.</li>
+              <li><strong>Security Guards:</strong> Absolute paths only; <code>..</code> traversal and system roots (<code>/etc</code>, <code>/proc</code>, <code>/sys</code>, etc.) return <code>HTTP 422</code>. Persisted atomically to <code>storage_config.json</code>.</li>
+            </ul>
+          </article>
+
+          <article class="docs-card">
+            <h3>Docker Compose NFS / SMB Volume Example</h3>
+            <pre class="docs-code"><code>volumes:
+  maps_nfs:
+    driver_opts:
+      type: nfs
+      o: addr=nas.example.local,ro,nolock,soft
+      device: ":/export/offline-maps"
+services:
+  nosignalmesh-node:
+    volumes:
+      - ./downloads:/srv/downloads
+      - ./mesh-state:/srv/mesh-state
+      - maps_nfs:/mnt/nfs-maps:ro</code></pre>
+            <p class="field-hint">Mount credentials stay strictly at the host/Docker layer and never enter the browser.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="mesh-section alt" id="pack-tool" aria-labelledby="pack-doc-heading">
+      <div class="wrap">
+        <div class="mesh-section-head">
+          <h2 id="pack-doc-heading">Files, Packs &amp; Format-Agnostic Sharing</h2>
+        </div>
+
+        <div class="docs-grid docs-grid-2">
+          <article class="docs-card">
+            <h3>Format-Agnostic Core &amp; Current Console Support</h3>
+            <ul>
+              <li><strong>Format-Agnostic Data Plane (Shipped):</strong> <code>nosignalmesh-node</code> transfers opaque byte streams verified in <code>16 KiB</code> BLAKE3/BAO chunk groups over Iroh QUIC using zero-IP <code>nosignalmesh://blob/&lt;endpoint_id&gt;/&lt;blake3_root&gt;</code> tickets — not limited to <code>.zim</code> maps.</li>
+              <li><strong>Upload Local Files (Shipped):</strong> Drag-and-drop or browse multiple files (<code>.zim</code>, <code>.zim.idx</code>, <code>.mbtiles</code>, <code>.kmz</code>, <code>.zip</code>, <code>.gguf</code>, <code>.pdf</code>) streamed straight to disk with atomic rename and optional overwrite. Automatic BAO indexing, inventory listing, and offline QR tickets currently run on <code>.zim</code> and <code>.zim.idx</code>.</li>
+              <li><strong>Pull Ticket / Catalog (Shipped):</strong> Accepts canonical <code>nosignalmesh://</code> (and legacy <code>openmapzim://</code> / <code>iroh://</code>) ticket URIs or Ed25519-signed bootstrap catalog JSON.</li>
+              <li><strong>Offline QR Sharing (Shipped):</strong> Click <strong>QR</strong> next to <code>Local NodeId</code> for node pairing, or on any indexed archive row to toggle between a full Mesh Blob Ticket (<code>mode=blob</code>) and a compact NoSignalDrop Mission QR (<code>mode=mission</code>).</li>
+            </ul>
+          </article>
+
+          <article class="docs-card">
+            <h3>Inventory Verification, Safe Deletes &amp; Planned Any-File Roadmap</h3>
+            <ul>
+              <li><strong><code>.zim.idx</code> Tiles &amp; Verify Chunks:</strong> Lightweight spatial byte-offset sidecar enables partial bbox/Bullseye slicing; <strong>Verify Chunks</strong> runs non-blocking on-disk BLAKE3 re-hashing outside the policy lock (<code>HTTP 409</code> on bitrot).</li>
+              <li><strong>Inline Inspect &amp; 2-Click Delete:</strong> Opens metadata/bounds/ticket drawer; deleting arms <code>Confirm Delete</code> for 5 seconds and removes companion <code>.zim.idx</code> from primary downloads only (read-only mounted shares stay protected).</li>
+              <li><strong>Planned (Tier 1 Any-File Core):</strong> Replace the 7-extension allowlist with a safety denylist so <em>any</em> file extension auto-indexes into <code>BlobStore</code> with immediate tickets/QR, plus <code>nosignalmesh.item-meta.v1</code> metadata (title, description, category, tags, MIME, opt-in visibility).</li>
+              <li><strong>Planned (Tier 2 Zero-Server Discovery):</strong> Metadata-rich Ed25519-signed community catalogs, opt-in topic <code>iroh-gossip</code> catalog channels, and shared <code>iroh-docs</code> team/club CRDT replicas (see <code>docs/MESH_ANY_FILE_SHARING_PLAN.md</code>).</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="mesh-section" id="api-cli" aria-labelledby="api-doc-heading">
+      <div class="wrap">
+        <div class="mesh-section-head">
+          <h2 id="api-doc-heading">API Endpoints &amp; CLI Reference</h2>
+        </div>
+
+        <div class="table-wrap section-table-gap">
+          <table>
+            <thead>
+              <tr>
+                <th>Group</th>
+                <th>Method &amp; Path</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Authentication</td>
+                <td class="mono">GET /api/mesh/auth/status &middot; POST /api/mesh/auth/{login,change-password,logout}</td>
+                <td>Exempt with <code>/api/mesh/health</code>, <code>/sidecar/health</code>, <code>/metrics</code>, <code>/api/mesh/addr</code>, <code>/sidecar/{addr,bootstrap}</code>, <code>/api/seed-gate/lease</code>, and <code>/api/mesh/blobs/{root}/range</code></td>
+              </tr>
+              <tr>
+                <td>Telemetry</td>
+                <td class="mono">GET /metrics, /api/mesh/{health,summary,stats,inventory,storage,peers,transfers,config,addr,sync/jobs}</td>
+                <td>OpenMetrics scraping &amp; live console snapshots</td>
+              </tr>
+              <tr>
+                <td>Time-Series</td>
+                <td class="mono">GET /api/mesh/timeseries?window=1m|1h|1d&amp;limit=60</td>
+                <td>Embedded <code>redb</code> RRD rollup buckets</td>
+              </tr>
+              <tr>
+                <td>Storage &amp; Files</td>
+                <td class="mono">GET/PUT /api/mesh/storage/config</td>
+                <td>Primary path, read-only shares, budget cap (MiB)</td>
+              </tr>
+              <tr>
+                <td>Pack Upload</td>
+                <td class="mono">POST /api/mesh/files/upload?overwrite=1</td>
+                <td>Raw body + <code>X-Filename</code> header</td>
+              </tr>
+              <tr>
+                <td>QR Codes</td>
+                <td class="mono">GET /api/mesh/qr?format=svg|json&amp;size=240 &middot; GET /api/mesh/files/{name}/qr?mode=blob|mission&amp;format=svg|json&amp;size=240</td>
+                <td>Offline ISO/IEC 18004 SVG/JSON QR codes (Versions 1&ndash;15, <code>size</code> 96&ndash;1024)</td>
+              </tr>
+              <tr>
+                <td>Inspect / Delete</td>
+                <td class="mono">GET /api/mesh/files/{name}/inspect &middot; DELETE /api/mesh/files/{name}?delete_idx=1</td>
+                <td>Delete requires <code>X-Confirm-Delete: true</code>; primary folder only</td>
+              </tr>
+              <tr>
+                <td>Import / Pull</td>
+                <td class="mono">POST /api/mesh/blobs/import-dir &middot; POST /api/mesh/bootstrap/import</td>
+                <td>Rescan directories or start ticket/catalog pull</td>
+              </tr>
+              <tr>
+                <td>Controls</td>
+                <td class="mono">PUT /api/mesh/config/{rate-limits,quotas,schedules,policy}</td>
+                <td>Atomic <code>mesh_config.json</code> updates; strict <code>422</code>/<code>409</code> guards</td>
+              </tr>
+              <tr>
+                <td>Seed-Gate</td>
+                <td class="mono">GET /api/seed-gate/status &middot; POST /api/seed-gate/lease</td>
+                <td>Ed25519 + <code>16 KiB</code> BAO proof-of-seeding lease gate</td>
+              </tr>
+              <tr>
+                <td>BYO Cloud</td>
+                <td class="mono">POST /api/remote/{idx/inspect,slice/estimate,slice/pull}</td>
+                <td><code>HTTP 206</code> slicing from S3/R2/B2, Google Drive (<code>drive.file</code>), OneDrive</td>
+              </tr>
+              <tr>
+                <td>Leaderboard</td>
+                <td class="mono">GET /api/leaderboard/status &middot; POST /api/leaderboard/{receipt,receipts/flush,claim-sign}</td>
+                <td>Opt-in only (<code>leaderboard_opt_in = false</code> default)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="docs-card">
+          <h3>Common CLI Flags &amp; Environment Variables</h3>
+          <pre class="docs-code"><code>nosignalmesh-node \
+  --listen 0.0.0.0:8094 \
+  --quic-bind 0.0.0.0:11204 \
+  --state-dir /srv/mesh-state \
+  --downloads-dir /srv/downloads \
+  --relay-mode disabled \
+  --network-mode lan_mdns \
+  --max-storage-mib 0
+
+# Sign an opt-in leaderboard handle claim locally
+nosignalmesh-node claim-sign &lt;nonce&gt; --handle "trail_relay" --state-dir /srv/mesh-state --json
+
+# Optional local-dev auth override env vars
+NOSIGNAL_ADMIN_INIT_PASSWORD=&lt;initial-secret&gt;   # first boot only (&ge; 8 chars)
+NOSIGNAL_AUTH_DISABLED=false                     # or --auth-disabled for local dev</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="mesh-section alt" id="troubleshooting" aria-labelledby="ts-doc-heading">
+      <div class="wrap">
+        <div class="mesh-section-head">
+          <h2 id="ts-doc-heading">Troubleshooting Runbook</h2>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Error / Symptom</th>
+                <th>Cause</th>
+                <th>Resolution</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">HTTP 401 AUTH_REQUIRED</td>
+                <td>Missing or expired <code>nosignalmesh_session</code> cookie / bearer token.</td>
+                <td>Sign in via <code>POST /api/mesh/auth/login</code> or the console sign-in modal.</td>
+              </tr>
+              <tr>
+                <td class="mono">HTTP 403 PASSWORD_CHANGE_REQUIRED</td>
+                <td>One-time first-boot <code>admin</code> password has not been rotated yet.</td>
+                <td>Set a new <code>&ge; 12</code>-character password via the modal or <code>POST /api/mesh/auth/change-password</code>.</td>
+              </tr>
+              <tr>
+                <td class="mono">HTTP 422 PASSWORD_TOO_SHORT / PASSWORD_UNCHANGED</td>
+                <td>New password is under 12 chars or matches current password.</td>
+                <td>Choose a unique password of at least 12 characters.</td>
+              </tr>
+              <tr>
+                <td class="mono">HTTP 429 AUTH_LOCKED</td>
+                <td>5 consecutive failed login attempts from the same IP.</td>
+                <td>Wait for the <code>60 s</code> lockout window (<code>retry_after_s</code>) to expire.</td>
+              </tr>
+              <tr>
+                <td class="mono">HTTP 409 BWPROBE_FORBIDDEN_IN_MODE</td>
+                <td>Active probe locked in restricted mode.</td>
+                <td>Only allowed when <code>relay_mode: default</code> AND <code>network_mode: internet_mesh</code>.</td>
+              </tr>
+              <tr>
+                <td class="mono">HTTP 403 STORAGE_READ_ONLY / READ_ONLY_SHARE</td>
+                <td>Folder not writable or file lives on a mounted share.</td>
+                <td>Fix bind-mount permissions on <code>downloads_dir</code>; manage share files on your NAS.</td>
+              </tr>
+              <tr>
+                <td class="mono">HTTP 409 FILE_EXISTS</td>
+                <td>Upload filename already exists in primary downloads.</td>
+                <td>Enable <em>Overwrite existing files</em> or pass <code>?overwrite=1</code>.</td>
+              </tr>
+              <tr>
+                <td class="mono">HTTP 429 QUOTA_EXHAUSTED</td>
+                <td>Daily or monthly WAN quota limit reached.</td>
+                <td>Wait for UTC rollover, increase quota, or reset counters on save.</td>
+              </tr>
+              <tr>
+                <td class="mono">HTTP 507 ENOSPC / STORAGE_BUDGET_EXCEEDED</td>
+                <td>Disk full or budget cap reached.</td>
+                <td>Remove unused primary packs or raise volume size / budget cap.</td>
+              </tr>
+              <tr>
+                <td>Peers fail to connect over WAN</td>
+                <td>UDP <code>11204</code> blocked or relay disabled.</td>
+                <td>Forward UDP <code>11204</code> or enable <code>relay_mode: default</code> / custom relay URL.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>NoSignalMesh Documentation &middot; Self-contained offline docs &middot; nosignalmesh.org</span>
+      <span><a href="index.html">Operator Console</a> &middot; <a href="../index.html">NoSignalMaps</a> &middot; <a href="../architecture.html">Architecture</a></span>
+    </div>
+  </footer>
+</body>
+</html>

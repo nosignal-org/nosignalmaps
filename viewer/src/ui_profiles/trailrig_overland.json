@@ -1,0 +1,58 @@
+{
+  "schema": "openmapzim.ui-profile.v1",
+  "id": "trailrig-overland",
+  "name": "TrailRig Overland",
+  "version": "1.0.0",
+  "description": "Gloved dash-mount interface with pitch/roll inclinometer, MVUM filters, convoy pins, RF LOS shortcut, and true OLED Red-Light mode.",
+  "author": "NoSignalMaps",
+  "display": {
+    "defaultTheme": "red-light",
+    "oledMode": true,
+    "batterySaver": false,
+    "disableBackdropBlur": true
+  },
+  "touch": {
+    "glovedMode": true,
+    "minTargetPx": 56
+  },
+  "tokens": {
+    "accent": "#f87171",
+    "accentContrast": "#000000",
+    "bgPanel": "#000000",
+    "bgElevated": "#000000",
+    "border": "#b91c1c",
+    "textPrimary": "#fca5a5",
+    "textMuted": "#f87171",
+    "radiusPx": 10,
+    "fontScale": 1.05
+  },
+  "palettes": {
+    "trailDifficulty": {
+      "easy": "#22c55e",
+      "moderate": "#38bdf8",
+      "hard": "#ef4444",
+      "extreme": "#e2e8f0"
+    },
+    "slopeHazard": {
+      "low": "#22c55e",
+      "moderate": "#f59e0b",
+      "elevated": "#f97316",
+      "high": "#ef4444",
+      "extreme": "#dc2626"
+    }
+  },
+  "widgets": [
+    "inclinometer",
+    "mvum_chips",
+    "convoy_toggle",
+    "rf_los_shortcut",
+    "oled_red_light"
+  ],
+  "defaults": {
+    "landMode": "topo_sun",
+    "mvumFilter": "all",
+    "castShadows": false,
+    "convoyPinsVisible": false,
+    "trailCardExpanded": false
+  }
+}

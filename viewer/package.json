@@ -1,0 +1,33 @@
+{
+  "name": "nosignalmaps-viewer",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/nosignal-org/nosignalmaps",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nosignal-org/nosignalmaps.git"
+  },
+  "description": "NoSignalMaps air-gapped 3D LiDAR & Multi-ZIM WebGL field viewer (< 1.5 MB)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "build:ham": "vite build --config vite.ham.config.ts",
+    "build:topo": "vite build --config vite.topo.config.ts",
+    "build:drive": "vite build --config vite.drive.config.ts",
+    "test": "node tests/run_uhd_tests.mjs",
+    "test:atak": "node tests/run_atak_tests.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "maplibre-contour": "^0.2.0",
+    "maplibre-gl": "^5.24.2"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}

@@ -1,0 +1,20 @@
+# Replace relay.example.org with your public relay hostname before deploying.
+# TLS terminates here for HTTP/WebSocket relay upgrades on 3340/tcp.
+# Note: 7842/udp (QUIC Address Discovery / STUN) is served directly by iroh-relay, not Caddy.
+
+relay.example.org {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+
+	# Relay WebSocket upgrade & HTTP endpoints (/relay, /ping, /healthz)
+	reverse_proxy iroh-relay:3340 {
+		header_up Host {host}
+		header_up X-Real-IP {remote_host}
+		flush_interval -1
+	}
+}

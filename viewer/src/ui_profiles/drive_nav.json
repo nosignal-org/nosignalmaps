@@ -1,0 +1,41 @@
+{
+  "schema": "openmapzim.ui-profile.v1",
+  "id": "drive",
+  "name": "Drive Turn-by-Turn",
+  "version": "1.0.0",
+  "description": "Automotive offline turn-by-turn navigation interface composing multi-state StreetZIM vectors, SZCI v3 routing, CONUS highways, and Overture addresses with gloved controls and Red-Light OLED mode.",
+  "author": "NoSignalMaps",
+  "display": {
+    "defaultTheme": "day",
+    "oledMode": true,
+    "batterySaver": true,
+    "disableBackdropBlur": true
+  },
+  "touch": {
+    "glovedMode": true,
+    "minTargetPx": 56
+  },
+  "tokens": {
+    "accent": "#0284c7",
+    "accentContrast": "#ffffff",
+    "bgPanel": "#f8fafc",
+    "bgElevated": "#ffffff",
+    "border": "#cbd5e1",
+    "textPrimary": "#0f172a",
+    "textMuted": "#475569",
+    "radiusPx": 14,
+    "fontScale": 1.05
+  },
+  "widgets": [
+    "oled_red_light",
+    "oled_battery_saver",
+    "cache_pill"
+  ],
+  "defaults": {
+    "landMode": "topo_sun",
+    "mvumFilter": "all",
+    "castShadows": false,
+    "convoyPinsVisible": false,
+    "trailCardExpanded": false
+  }
+}

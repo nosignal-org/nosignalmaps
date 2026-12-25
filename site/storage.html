@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PACE Bullseye &amp; Two-Tier Storage — NoSignalMaps</title>
+  <meta name="description" content="Optional 1–4 PACE multi-location concentric Bullseye pack slicer layered over immutable CONUS/regional .zim + .zim.idx seeds, saving 99%+ vs uniform full-resolution coverage.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e06d3b' stroke-width='2'%3E%3Cpath d='M3 19l6-11 5 7 3-4 4 8H3z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand-mark" href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 19l6-11 5 7 3-4 4 8H3z"></path>
+          <path d="M9 8l2 3 2-1.5"></path>
+        </svg>
+        <span>NoSignalMaps</span>
+      </a>
+
+      <nav aria-label="Primary navigation">
+        <ul class="nav-links">
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="compare.html">Storage &amp; Compare</a></li>
+          <li><a href="storage.html" aria-current="page">Bullseye Storage</a></li>
+          <li><a href="architecture.html">Architecture</a></li>
+          <li><a href="demo/">Live Demo</a></li>
+          <li><a href="mesh/">Mesh Node</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-pill">PACE Concentric Bullseye</div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="section-band">
+      <div class="wrap">
+        <div class="section-head">
+          <h1>PACE Multi-Location Bullseye vs. Uniform Storage</h1>
+          <p>
+            Full CONUS and regional <code>.zim</code> + <code>.zim.idx</code> seed archives stay intact on self-hosted NAS nodes, homelabs, and Project N.O.M.A.D. For phones, limited SD cards, and tactical EUDs, the optional <strong>PACE Bullseye</strong> profile extracts only concentric 1 / 5 / 25 / 100 mi rings around 1–4 sites (Primary, Alternate, Contingency, Emergency) with zero pre-baked hillshade duplication.
+          </p>
+        </div>
+
+        <div id="bullseye-comparator" class="calc-shell">
+          <div class="calc-controls">
+            <div class="control-row">
+              <span class="control-label">Select PACE Locations (1–4 Sites)</span>
+              <div class="pace-pills" role="group" aria-label="PACE Location Count">
+                <button type="button" class="scale-pill" data-pace-count="1" aria-pressed="true">
+                  <span>1 Pin · Primary</span><span class="sub">81,367 km² reach</span>
+                </button>
+                <button type="button" class="scale-pill" data-pace-count="2" aria-pressed="false">
+                  <span>2 Pins · P + Alternate</span><span class="sub">162,734 km² reach</span>
+                </button>
+                <button type="button" class="scale-pill" data-pace-count="3" aria-pressed="false">
+                  <span>3 Pins · P + A + Cont.</span><span class="sub">244,101 km² reach</span>
+                </button>
+                <button type="button" class="scale-pill" data-pace-count="4" aria-pressed="false">
+                  <span>4 Pins · Full PACE</span><span class="sub">325,468 km² reach</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="calc-sliders">
+              <label class="toggle-line">
+                <input id="bullseye-include-imagery" type="checkbox" checked>
+                <span>Include 30–60cm NAIP Imagery (1 mi z18–19 + 5 mi z17)</span>
+              </label>
+              <label class="toggle-line">
+                <input id="bullseye-include-streetzim" type="checkbox" checked>
+                <span>Include Trails / NHD (25 mi) &amp; StreetZIM Vectors (100 mi)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="calc-summary-strip">
+            <div class="calc-stat">
+              <div class="k">PACE Bullseye Pack (<span id="bullseye-area">81,367 km²</span>)</div>
+              <div class="v blaze" id="bullseye-total-size">1.29 GB</div>
+            </div>
+            <div class="calc-stat">
+              <div class="k">Uniform 1m LiDAR + 30cm Imagery</div>
+              <div class="v" id="bullseye-uniform-size">720.40 GB</div>
+            </div>
+            <div class="calc-stat">
+              <div class="k">Storage Saved vs. Uniform</div>
+              <div class="v" id="bullseye-savings">99.82% smaller (559.7×)</div>
+            </div>
+          </div>
+
+          <div id="bullseye-bars" class="bars-grid" aria-live="polite"></div>
+          <div id="bullseye-rings" class="bullseye-rings" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-band alt">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>1–4 PACE Pin Storage Matrix</h2>
+          <p>
+            Calibrated from Yosemite Valley Terrain-RGB WebP sizes (<code>z8–15</code>), NAIP WebP <code>q=75</code> orthoimagery, and Archive.org StreetZIM density—without storing 30 cm imagery across 80,000+ km².
+          </p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>PACE Configuration</th>
+                <th>Terrain-Only Bullseye</th>
+                <th>Terrain + 30–60cm Inner Imagery</th>
+                <th>Full PACE (Terrain + Imagery + StreetZIM)</th>
+                <th>Uniform 1m LiDAR + 30cm Imagery</th>
+                <th>Savings vs. Uniform</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1 Pin · Primary</strong><br><span class="coord-tag">81,367 km² reach</span></td>
+                <td class="num badge-good">32.7 MB</td>
+                <td class="num badge-good">184.2 MB</td>
+                <td class="num badge-good">1.29 GB</td>
+                <td class="num">720.40 GB</td>
+                <td class="num badge-good">99.82% smaller (559.7×)</td>
+              </tr>
+              <tr>
+                <td><strong>2 Pins · P + Alternate</strong><br><span class="coord-tag">162,734 km² reach</span></td>
+                <td class="num badge-good">65.3 MB</td>
+                <td class="num badge-good">368.3 MB</td>
+                <td class="num badge-good">2.57 GB</td>
+                <td class="num">1.44 TB</td>
+                <td class="num badge-good">99.82% smaller (559.7×)</td>
+              </tr>
+              <tr>
+                <td><strong>3 Pins · P + A + Contingency</strong><br><span class="coord-tag">244,101 km² reach</span></td>
+                <td class="num badge-good">98.0 MB</td>
+                <td class="num badge-good">552.5 MB</td>
+                <td class="num badge-good">3.86 GB</td>
+                <td class="num">2.16 TB</td>
+                <td class="num badge-good">99.82% smaller (559.7×)</td>
+              </tr>
+              <tr>
+                <td><strong>4 Pins · Full PACE</strong><br><span class="coord-tag">325,468 km² reach</span></td>
+                <td class="num badge-good">130.6 MB</td>
+                <td class="num badge-good">736.6 MB</td>
+                <td class="num badge-good">5.15 GB</td>
+                <td class="num">2.88 TB</td>
+                <td class="num badge-good">99.82% smaller (559.7×)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-band">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Zero-Duplication Extraction Workflow</h2>
+          <p>
+            Slice concentric PACE rings directly from local or HTTP-Range <code>.zim</code> + <code>.zim.idx</code> seed archives, with optional online NAIP UHD top-up for the 1–5 mi cores.
+          </p>
+        </div>
+
+        <div class="cmd-grid">
+          <div class="cmd-card">
+            <div class="cmd-head">
+              <h3>Extract 4-Pin PACE Bullseye from Seed .zim</h3>
+              <button class="copy-btn" type="button" data-copy-target="cmd-bullseye-cli">Copy</button>
+            </div>
+            <pre id="cmd-bullseye-cli">nosignalmaps-forge build-bullseye \
+  --pin -119.63,37.735,primary,"Home Base" \
+  --pin -119.55,37.745,alternate,"Staging" \
+  --pin -119.58,37.765,contingency,"Camp" \
+  --pin -119.52,37.720,emergency,"Rally" \
+  --seed-zim dist/terrazim_us-ca-yosemite.zim \
+  --data-only -o dist/pace_bullseye.zim</pre>
+          </div>
+
+          <div class="cmd-card">
+            <div class="cmd-head">
+              <h3>Two-Tier Seed Architecture</h3>
+              <a class="btn btn-secondary" href="compare.html">5-Scale Matrix →</a>
+            </div>
+            <p>
+              Homelab &amp; NOMAD nodes keep full regional <code>.zim</code> + <code>.zim.idx</code> seeds immutable for swarm replication. Phones &amp; EUDs pull only overlapping <code>1 / 5 / 25 / 100 mi</code> rings, deduplicated by <code>(tier, z, x, y)</code>, with live WebGL relief and zero duplicate hillshade rasters inside <code>.zim</code>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>NoSignalMaps Open-Source Framework (nosignalmaps.com) · Synced with <code>terrazim/storage/estimator.py</code></span>
+      <span><a href="index.html">Overview</a> · <a href="compare.html">Storage &amp; Compare</a> · <a href="architecture.html">Architecture</a> · <a href="mesh/">Mesh Node</a></span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

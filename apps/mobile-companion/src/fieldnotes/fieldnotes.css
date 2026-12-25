@@ -1,0 +1,418 @@
+/* ============================================================================
+ * FieldNotes v2.0 Client UI — Mobile Companion Drawer & Controls
+ * Glove-friendly (44px / 56px in body.mode-gloved), Dark & Red-Light OLED safe
+ * ========================================================================== */
+
+.fn-root {
+  --fn-bg: #111513;
+  --fn-surface: #181f1b;
+  --fn-elev: #202924;
+  --fn-fg: #f3f1eb;
+  --fn-muted: rgba(243, 241, 235, 0.72);
+  --fn-border: rgba(201, 197, 188, 0.24);
+  --fn-accent: var(--accent, #38c985);
+  --fn-accent-bg: var(--accent-bg, #15442e);
+  --fn-accent-text: var(--accent-text, #e9fff4);
+  --fn-danger: #ef4444;
+  --fn-warn: #f59e0b;
+  --fn-info: #38bdf8;
+  --fn-tap: var(--tap-size, 44px);
+  --fn-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+body.theme-oled .fn-root,
+body.theme-red-light .fn-root {
+  --fn-bg: #000000;
+  --fn-surface: #0a0000;
+  --fn-elev: #160404;
+  --fn-fg: #ff6961;
+  --fn-muted: #cc443d;
+  --fn-border: rgba(255, 69, 58, 0.5);
+  --fn-accent: #ff453a;
+  --fn-accent-bg: #2d0504;
+  --fn-accent-text: #ff8e87;
+  --fn-danger: #ff3b30;
+  --fn-warn: #ff6961;
+  --fn-info: #ff6961;
+}
+
+body.theme-oled .fn-root *,
+body.theme-red-light .fn-root * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+.fn-rail-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.fn-rail-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent, #38c985);
+  color: #0b110d;
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--surface-solid, #141b17);
+}
+
+body.theme-oled .fn-rail-badge,
+body.theme-red-light .fn-rail-badge {
+  background: #ff453a;
+  color: #000000;
+  border-color: #000000;
+}
+
+.fn-drawer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safe-bottom, 0px) + var(--fn-tap) + 18px);
+  z-index: 42;
+  max-height: 72dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--fn-bg);
+  color: var(--fn-fg);
+  border-top: 1px solid var(--fn-border);
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+}
+
+.fn-drawer[hidden] {
+  display: none !important;
+}
+
+.fn-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--fn-border);
+  background: var(--fn-surface);
+  flex-shrink: 0;
+}
+
+.fn-header-left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fn-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fn-key-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--fn-muted);
+  font-family: var(--fn-mono);
+  font-size: 11px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.fn-key-btn:hover {
+  color: var(--fn-accent);
+}
+
+.fn-close-btn {
+  min-width: var(--fn-tap);
+  min-height: var(--fn-tap);
+  border-radius: 999px;
+  background: var(--fn-elev);
+  border: 1px solid var(--fn-border);
+  color: var(--fn-fg);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.fn-body {
+  padding: 10px 12px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.fn-toolbar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fn-btn {
+  min-height: var(--fn-tap);
+  padding: 0 12px;
+  border-radius: 11px;
+  background: var(--fn-elev);
+  color: var(--fn-fg);
+  border: 1px solid var(--fn-border);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.fn-btn.primary {
+  background: var(--fn-accent-bg);
+  border-color: var(--fn-accent);
+  color: var(--fn-accent-text);
+}
+
+.fn-btn.danger {
+  border-color: var(--fn-danger);
+  color: var(--fn-danger);
+}
+
+.fn-btn.compact {
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+body.mode-gloved .fn-btn.compact {
+  min-height: var(--fn-tap);
+  font-size: 13px;
+}
+
+.fn-status {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--fn-surface);
+  border: 1px solid var(--fn-border);
+  font-size: 12px;
+  color: var(--fn-muted);
+}
+
+.fn-status.ok {
+  border-color: var(--fn-accent);
+  color: var(--fn-fg);
+}
+
+.fn-status.err {
+  border-color: var(--fn-danger);
+  color: var(--fn-danger);
+}
+
+.fn-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--fn-surface);
+  border: 1px solid var(--fn-border);
+}
+
+.fn-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fn-muted);
+}
+
+.fn-input,
+.fn-textarea,
+.fn-select {
+  width: 100%;
+  min-height: var(--fn-tap);
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--fn-bg);
+  border: 1px solid var(--fn-border);
+  color: var(--fn-fg);
+  font-size: 14px;
+  font-family: inherit;
+}
+
+.fn-textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.fn-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+
+.fn-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fn-chip {
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--fn-elev);
+  border: 1px solid var(--fn-border);
+  color: var(--fn-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+body.mode-gloved .fn-chip {
+  min-height: var(--fn-tap);
+  font-size: 13px;
+}
+
+.fn-chip.active {
+  background: var(--fn-accent-bg);
+  border-color: var(--fn-accent);
+  color: var(--fn-accent-text);
+}
+
+.fn-notice {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid var(--fn-warn);
+  color: var(--fn-fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+body.theme-oled .fn-notice,
+body.theme-red-light .fn-notice {
+  background: #220404;
+}
+
+.fn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fn-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: var(--fn-surface);
+  border: 1px solid var(--fn-border);
+}
+
+.fn-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fn-card-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--fn-fg);
+  word-break: break-word;
+}
+
+.fn-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.fn-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--fn-elev);
+  border: 1px solid var(--fn-border);
+  color: var(--fn-fg);
+}
+
+.fn-badge.sev-4,
+.fn-badge.sev-5 {
+  border-color: var(--fn-danger);
+  color: var(--fn-danger);
+}
+
+.fn-badge.sev-3 {
+  border-color: var(--fn-warn);
+  color: var(--fn-warn);
+}
+
+.fn-badge.verified {
+  border-color: var(--fn-accent);
+  color: var(--fn-accent);
+}
+
+.fn-card-body {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fn-fg);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.fn-card-meta {
+  font-family: var(--fn-mono);
+  font-size: 11px;
+  color: var(--fn-muted);
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fn-card-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.fn-empty {
+  text-align: center;
+  padding: 20px 12px;
+  color: var(--fn-muted);
+  font-size: 13px;
+}

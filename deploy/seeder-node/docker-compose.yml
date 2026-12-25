@@ -1,0 +1,131 @@
+services:
+  terrazim-web:
+    image: nginx:1.27-alpine
+    container_name: terrazim-web
+    restart: unless-stopped
+    depends_on:
+      - terrazim-slicer
+      - openmapzim-node
+    ports:
+      - "8091:80"
+    volumes:
+      - ./site:/srv/site:ro
+      - ./demo:/srv/demo:ro
+      - ./pisgah:/srv/pisgah:ro
+      - ./zion:/srv/zion:ro
+      - ./bryce:/srv/bryce:ro
+      - ./trails:/srv/trails:ro
+      - ./imagery:/srv/imagery:ro
+      - ./downloads:/srv/downloads:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+  openmapzim-node:
+    build:
+      context: .
+      dockerfile: Dockerfile.openmapzim
+    container_name: openmapzim-node
+    restart: unless-stopped
+    depends_on:
+      - openmapzim-iroh
+    ports:
+      - "8093:8093"
+    environment:
+      OPENMAPZIM_PORT: "8093"
+      OPENMAPZIM_STATE_DIR: "/srv/mesh-state"
+      OPENMAPZIM_RELAY_MODE: "${OPENMAPZIM_RELAY_MODE:-default}"
+      OPENMAPZIM_NETWORK_MODE: "${OPENMAPZIM_NETWORK_MODE:-internet_mesh}"
+      OPENMAPZIM_IROH_SIDECAR_URL: "${OPENMAPZIM_IROH_SIDECAR_URL:-http://openmapzim-iroh:8094}"
+      OPENMAPZIM_MAX_STORAGE_MIB: "${OPENMAPZIM_MAX_STORAGE_MIB:-0}"
+      TAK_SERVER_URL: "${TAK_SERVER_URL:-}"
+    volumes:
+      - ./downloads:/srv/downloads:ro
+      - ./demo:/srv/demo:ro
+      - ./pisgah:/srv/pisgah:ro
+      - ./zion:/srv/zion:ro
+      - ./bryce:/srv/bryce:ro
+      - ./slicer-cache:/srv/cache:ro
+      - ./mesh-state:/srv/mesh-state
+
+  openmapzim-iroh:
+    image: ${NOSIGNALMESH_IMAGE:-ghcr.io/nosignal-org/nosignalmesh-node:latest}
+    build:
+      context: ../..
+      dockerfile: deploy/Dockerfile.iroh
+    pull_policy: missing
+    container_name: openmapzim-iroh
+    restart: unless-stopped
+    ports:
+      - "8094:8094"
+      - "11204:11204/udp"
+    environment:
+      OPENMAPZIM_IROH_LISTEN: "0.0.0.0:8094"
+      OPENMAPZIM_QUIC_BIND: "0.0.0.0:11204"
+      OPENMAPZIM_STATE_DIR: "/srv/mesh-state/iroh"
+      OPENMAPZIM_DOWNLOADS_DIR: "/srv/downloads"
+      OPENMAPZIM_RELAY_MODE: "${OPENMAPZIM_RELAY_MODE:-default}"
+      OPENMAPZIM_NETWORK_MODE: "${OPENMAPZIM_NETWORK_MODE:-internet_mesh}"
+      OPENMAPZIM_STRIP_PRIVATE_ADDRS: "${OPENMAPZIM_STRIP_PRIVATE_ADDRS:-true}"
+      OPENMAPZIM_MAX_STORAGE_MIB: "${OPENMAPZIM_MAX_STORAGE_MIB:-0}"
+      OPENMAPZIM_SITE_NAME: "${OPENMAPZIM_SITE_NAME:-seeder}"
+    volumes:
+      - ./downloads:/srv/downloads
+      - ./mesh-state:/srv/mesh-state
+    command:
+      - --listen
+      - "0.0.0.0:8094"
+      - --quic-bind
+      - "0.0.0.0:11204"
+      - --state-dir
+      - "/srv/mesh-state/iroh"
+      - --downloads-dir
+      - "/srv/downloads"
+      - --relay-mode
+      - "${OPENMAPZIM_RELAY_MODE:-default}"
+      - --network-mode
+      - "${OPENMAPZIM_NETWORK_MODE:-internet_mesh}"
+      - --strip-private-addrs
+      - --max-storage-mib
+      - "${OPENMAPZIM_MAX_STORAGE_MIB:-0}"
+      - --site-name
+      - "${OPENMAPZIM_SITE_NAME:-seeder}"
+
+  terrazim-slicer:
+    build:
+      context: .
+      dockerfile: Dockerfile.slicer
+    container_name: terrazim-slicer
+    restart: unless-stopped
+    depends_on:
+      - openmapzim-node
+    environment:
+      OPENMAPZIM_NODE_URL: "http://openmapzim-node:8093"
+      TAK_SERVER_URL: "${TAK_SERVER_URL:-}"
+    volumes:
+      - ./demo:/srv/demo:ro
+      - ./pisgah:/srv/pisgah:ro
+      - ./zion:/srv/zion:ro
+      - ./bryce:/srv/bryce:ro
+      - ./downloads:/srv/downloads:ro
+      - ./slicer-cache:/srv/cache
+
+  terrazim-kiwix:
+    image: ghcr.io/kiwix/kiwix-serve:3.8.1
+    container_name: terrazim-kiwix
+    restart: unless-stopped
+    ports:
+      - "8090:8080"
+    volumes:
+      - ./downloads:/data:ro
+    command:
+      - /data/openmapzim_viewer.zim
+      - /data/openmapzim_world_base.zim
+      - /data/terrazim_us-ca-yosemite.zim
+      - /data/terrazim_us-nc-pisgah.zim
+      - /data/terrazim_trails_us-nc-pisgah.zim
+      - /data/terrazim_imagery_us-nc-pisgah.zim
+      - /data/terrazim_us-ut-zion.zim
+      - /data/terrazim_trails_us-ut-zion.zim
+      - /data/terrazim_imagery_us-ut-zion.zim
+      - /data/terrazim_us-ut-bryce.zim
+      - /data/terrazim_trails_us-ut-bryce.zim
+      - /data/terrazim_imagery_us-ut-bryce.zim

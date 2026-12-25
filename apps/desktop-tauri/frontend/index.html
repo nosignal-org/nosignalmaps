@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NoSignalMaps</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">NoSignalMaps</span>
+      <span id="status-pill" class="status-pill status-starting" title="Local nosignalmesh-node status">
+        <span class="dot"></span>
+        <span id="status-text">Starting local node…</span>
+      </span>
+    </div>
+
+    <nav class="nav-tabs" aria-label="Workspace view">
+      <button id="tab-mesh" class="tab-btn active" type="button">Mesh Console</button>
+      <button id="tab-library" class="tab-btn" type="button">
+        Maps &amp; ZIMs <span id="archive-count" class="count-badge">0</span>
+      </button>
+    </nav>
+
+    <div class="actions">
+      <button id="btn-import" class="btn btn-accent" type="button" title="Import a .zim archive into the local node">
+        Import .zim
+      </button>
+      <button id="btn-folder" class="btn" type="button" title="Open the local ZIM folder">
+        ZIM Folder
+      </button>
+      <button id="btn-restart" class="btn" type="button" title="Restart local nosignalmesh-node">
+        Restart
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Startup / Error overlay -->
+    <section id="boot-view" class="panel-center">
+      <div class="boot-card">
+        <div class="boot-header">
+          <div id="boot-spinner" class="spinner" aria-hidden="true"></div>
+          <div>
+            <h1 id="boot-title">Starting NoSignalMesh Node</h1>
+            <p id="boot-subtitle" class="muted">
+              Binding loopback HTTP server and polling <code>/api/mesh/health</code>…
+            </p>
+          </div>
+        </div>
+        <dl class="meta-grid">
+          <dt>Loopback Endpoint</dt>
+          <dd id="meta-endpoint" class="mono">http://127.0.0.1:8094</dd>
+          <dt>Binary Source</dt>
+          <dd id="meta-binary" class="mono">Resolving…</dd>
+          <dt>ZIM Directory</dt>
+          <dd id="meta-zim-dir" class="mono">—</dd>
+          <dt>Node Log</dt>
+          <dd id="meta-log-path" class="mono">—</dd>
+        </dl>
+        <div id="boot-error" class="error-box hidden" role="alert"></div>
+        <div class="boot-actions">
+          <button id="btn-boot-restart" class="btn btn-accent" type="button">Retry / Restart Node</button>
+          <button id="btn-boot-folder" class="btn" type="button">Open ZIM Folder</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Embedded NoSignalMesh Console (/mesh/) -->
+    <section id="mesh-view" class="mesh-view hidden">
+      <iframe
+        id="mesh-frame"
+        title="NoSignalMesh Operator Console"
+        sandbox="allow-same-origin allow-scripts allow-forms allow-downloads allow-popups"
+      ></iframe>
+    </section>
+
+    <!-- Local ZIM Archives & Map Viewers (/content/<id>/index.html) -->
+    <section id="library-view" class="library-view hidden">
+      <div class="library-inner">
+        <div class="library-header">
+          <div>
+            <h2>Offline Maps &amp; ZIM Archives</h2>
+            <p class="muted">
+              Served strictly on loopback (<span id="lib-base-url" class="mono">http://127.0.0.1:8094</span>).
+              Drop <code>.zim</code> files anywhere on this window to import.
+            </p>
+          </div>
+          <div class="library-header-actions">
+            <button id="btn-open-mesh-win" class="btn" type="button">Open Mesh in Window</button>
+            <button id="btn-refresh-lib" class="btn" type="button">Refresh</button>
+          </div>
+        </div>
+
+        <div id="archive-list" class="archive-grid"></div>
+
+        <div id="empty-library" class="empty-drop hidden">
+          <p class="empty-title">No local .zim archives yet</p>
+          <p class="muted">
+            Drag and drop any NoSignalMaps or Kiwix <code>.zim</code> file into this window,
+            click <strong>Import .zim</strong>, or sync packs via the <strong>Mesh Console</strong>.
+          </p>
+          <button id="btn-empty-import" class="btn btn-accent" type="button">Choose .zim File…</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Global drag-and-drop overlay -->
+  <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+    <div class="drop-box">
+      <div class="drop-title">Drop .zim Archive to Import</div>
+      <div class="muted">Copied atomically into your local NoSignalMaps ZIM library</div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

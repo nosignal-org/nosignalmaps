@@ -1,0 +1,19 @@
+{
+  "name": "nosignalmesh-leaderboard-worker",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/nosignal-org/nosignalmaps",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nosignal-org/nosignalmaps.git"
+  },
+  "type": "module",
+  "description": "Serverless Cloudflare Worker + D1 + R2 Parquet blueprint for privacy-preserving NoSignalMesh seeder telemetry.",
+  "scripts": {
+    "check": "../../viewer/node_modules/.bin/tsc --noEmit -p tsconfig.json",
+    "test": "node --test test/worker.test.mjs"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

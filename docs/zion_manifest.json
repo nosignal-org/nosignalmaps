@@ -1,0 +1,207 @@
+{
+  "region": "us-ut-zion",
+  "title": "Zion Canyon & Angels Landing, UT",
+  "generated_at": "2026-12-16T04:27:59.479502+00:00",
+  "bbox": [
+    -113.02,
+    37.18,
+    -112.88,
+    37.31
+  ],
+  "area_km2": 179.2141,
+  "encoding": {
+    "scheme": "mapbox-terrain-rgb",
+    "format": "webp-lossless",
+    "tile_size": 256,
+    "halo_px": 2,
+    "buf_px": 260,
+    "offset_m": -10000.0,
+    "step_m": 0.1
+  },
+  "elev_min_m": 1131.89,
+  "elev_max_m": 2428.68,
+  "wall_clock_seconds": 130.092,
+  "tiles_per_second": 5.37,
+  "peak_scratch_bytes": 155548094,
+  "chunks_processed": 4,
+  "skipped_flat_lidar_tiles": 0,
+  "workers": 16,
+  "chunk_deg": 0.1,
+  "selective_lidar_slope_deg": 0.0,
+  "pmtiles_path": "/out/us-ut-zion/terrazim_us-ut-zion_terrain.pmtiles",
+  "pmtiles_bytes": 14463921,
+  "pois_path": "/out/us-ut-zion/data/backcountry_pois.geojson",
+  "hydrography": {
+    "path": "/out/us-ut-zion/data/hydrography.geojson",
+    "bytes": 159877,
+    "feature_count": 166,
+    "flowline_count": 158,
+    "waterbody_count": 8,
+    "named_waterways_count": 13
+  },
+  "map_config_path": "/out/us-ut-zion/map-config.json",
+  "zim_path": "/out/terrazim_us_ut_zion.zim",
+  "zim_bytes": 36962062,
+  "sources": {
+    "counts": {
+      "cop30": 2,
+      "usgs10m": 2,
+      "usgs1m": 9
+    },
+    "cop30_urls": [
+      "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N37_00_W114_00_DEM/Copernicus_DSM_COG_10_N37_00_W114_00_DEM.tif",
+      "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N37_00_W113_00_DEM/Copernicus_DSM_COG_10_N37_00_W113_00_DEM.tif"
+    ],
+    "usgs10m_urls": [
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/historical/n38w113/USGS_13_n38w113_20240614.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/historical/n38w114/USGS_13_n38w114_20240614.tif"
+    ],
+    "usgs1m_urls": [
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x32y412_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x33y412_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideKane_2020_A20/TIFF/USGS_1M_12_x33y414_UT_StatewideKane_2020_A20.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_ZionNP_QL1_2016/TIFF/USGS_one_meter_x32y412_UT_ZionNP_QL1_2016.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_ZionNP_QL1_2016/TIFF/USGS_one_meter_x32y413_UT_ZionNP_QL1_2016.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_WashingtonCo_2016/TIFF/USGS_one_meter_x32y414_UT_WashingtonCo_2016.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_WashingtonCo_2016/TIFF/USGS_one_meter_x33y412_UT_WashingtonCo_2016.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_ZionNP_QL2_2016/TIFF/USGS_one_meter_x33y413_UT_ZionNP_QL2_2016.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_WashingtonCo_2016/TIFF/USGS_one_meter_x33y414_UT_WashingtonCo_2016.tif"
+    ]
+  },
+  "tiers": {
+    "terrain-base": {
+      "tile_count": 31,
+      "total_bytes": 1860044,
+      "bytes_per_tile": 60001.42,
+      "bytes_per_km2": 10378.9,
+      "elev_min_m": 1131.89,
+      "elev_max_m": 2428.68,
+      "zooms": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "by_zoom": {
+        "8": {
+          "tile_count": 1,
+          "total_bytes": 2882,
+          "bytes_per_tile": 2882.0,
+          "bytes_per_km2": 16.08
+        },
+        "9": {
+          "tile_count": 1,
+          "total_bytes": 9114,
+          "bytes_per_tile": 9114.0,
+          "bytes_per_km2": 50.86
+        },
+        "10": {
+          "tile_count": 1,
+          "total_bytes": 31482,
+          "bytes_per_tile": 31482.0,
+          "bytes_per_km2": 175.67
+        },
+        "11": {
+          "tile_count": 2,
+          "total_bytes": 103820,
+          "bytes_per_tile": 51910.0,
+          "bytes_per_km2": 579.31
+        },
+        "12": {
+          "tile_count": 6,
+          "total_bytes": 418908,
+          "bytes_per_tile": 69818.0,
+          "bytes_per_km2": 2337.47
+        },
+        "13": {
+          "tile_count": 20,
+          "total_bytes": 1293838,
+          "bytes_per_tile": 64691.9,
+          "bytes_per_km2": 7219.51
+        }
+      }
+    },
+    "terrain-lidar": {
+      "tile_count": 334,
+      "total_bytes": 12602506,
+      "bytes_per_tile": 37732.05,
+      "bytes_per_km2": 70320.97,
+      "elev_min_m": 1158.9,
+      "elev_max_m": 2378.8,
+      "zooms": [
+        14,
+        15,
+        16,
+        17
+      ],
+      "by_zoom": {
+        "14": {
+          "tile_count": 56,
+          "total_bytes": 2972094,
+          "bytes_per_tile": 53073.11,
+          "bytes_per_km2": 16584.05
+        },
+        "15": {
+          "tile_count": 224,
+          "total_bytes": 8541458,
+          "bytes_per_tile": 38131.51,
+          "bytes_per_km2": 47660.65
+        },
+        "16": {
+          "tile_count": 12,
+          "total_bytes": 335002,
+          "bytes_per_tile": 27916.83,
+          "bytes_per_km2": 1869.28
+        },
+        "17": {
+          "tile_count": 42,
+          "total_bytes": 753952,
+          "bytes_per_tile": 17951.24,
+          "bytes_per_km2": 4206.99
+        }
+      }
+    },
+    "terrain-30m-compare": {
+      "tile_count": 334,
+      "total_bytes": 7621860,
+      "bytes_per_tile": 22819.94,
+      "bytes_per_km2": 42529.36,
+      "elev_min_m": 1161.37,
+      "elev_max_m": 2319.46,
+      "zooms": [
+        14,
+        15,
+        16,
+        17
+      ],
+      "by_zoom": {
+        "14": {
+          "tile_count": 56,
+          "total_bytes": 2061160,
+          "bytes_per_tile": 36806.43,
+          "bytes_per_km2": 11501.11
+        },
+        "15": {
+          "tile_count": 224,
+          "total_bytes": 4790558,
+          "bytes_per_tile": 21386.42,
+          "bytes_per_km2": 26730.93
+        },
+        "16": {
+          "tile_count": 12,
+          "total_bytes": 209044,
+          "bytes_per_tile": 17420.33,
+          "bytes_per_km2": 1166.45
+        },
+        "17": {
+          "tile_count": 42,
+          "total_bytes": 561098,
+          "bytes_per_tile": 13359.48,
+          "bytes_per_km2": 3130.88
+        }
+      }
+    }
+  }
+}

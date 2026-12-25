@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HAM-UI Field Workbench — Interactive Prototype</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* Theme overrides strictly scoped to [data-ham-theme]; default "day" uses host semantic tokens */
+    [data-ham-theme="dim"] {
+      --ham-bg: #0c1219;
+      --ham-card: #121b26;
+      --ham-surface: #182433;
+      --ham-border: #28384c;
+      --ham-fg: #d7e2ee;
+      --ham-muted: #8ea3b8;
+      --ham-accent: #38bdf8;
+      --ham-good: #34d399;
+      --ham-warn: #fbbf24;
+      --ham-bad: #f87171;
+    }
+    [data-ham-theme="oled"] {
+      --ham-bg: #000000;
+      --ham-card: #080101;
+      --ham-surface: #120303;
+      --ham-border: #5a1515;
+      --ham-fg: #ff5c5c;
+      --ham-muted: #c93d3d;
+      --ham-accent: #ff2e2e;
+      --ham-good: #ff7a59;
+      --ham-warn: #ff4500;
+      --ham-bad: #ff1e1e;
+    }
+    [data-ham-theme="oled"] *,
+    [data-ham-theme="oled"] *::before,
+    [data-ham-theme="oled"] *::after {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      box-shadow: none !important;
+    }
+
+    .ham-shell {
+      background-color: var(--ham-bg, var(--background));
+      color: var(--ham-fg, var(--foreground));
+    }
+    .ham-card {
+      background-color: var(--ham-card, var(--card));
+      border-color: var(--ham-border, var(--border));
+    }
+    .ham-surface {
+      background-color: var(--ham-surface, var(--content));
+      border-color: var(--ham-border, var(--border));
+    }
+    .ham-muted {
+      color: var(--ham-muted, var(--muted-foreground));
+    }
+    .ham-border {
+      border-color: var(--ham-border, var(--border));
+    }
+    .ham-accent-bg {
+      background-color: var(--ham-accent, var(--primary));
+      color: #000000;
+    }
+    [data-ham-theme="day"] .ham-accent-bg {
+      color: var(--primary-foreground);
+    }
+    .ham-accent-text {
+      color: var(--ham-accent, var(--primary));
+    }
+    .ham-good { color: var(--ham-good, var(--success)); }
+    .ham-warn { color: var(--ham-warn, var(--warning)); }
+    .ham-bad  { color: var(--ham-bad, var(--error)); }
+
+    .ham-control {
+      min-height: 44px;
+      border-color: var(--ham-border, var(--border));
+      background-color: var(--ham-surface, var(--content));
+      color: var(--ham-fg, var(--foreground));
+    }
+    .ham-tab {
+      min-height: 44px;
+      color: var(--ham-muted, var(--muted-foreground));
+      border-bottom: 2px solid transparent;
+    }
+    .ham-tab[aria-selected="true"] {
+      color: var(--ham-accent, var(--primary));
+      border-bottom-color: var(--ham-accent, var(--primary));
+    }
+    [data-gloved="true"] .ham-control,
+    [data-gloved="true"] .ham-tab,
+    [data-gloved="true"] .ham-btn {
+      min-height: 56px !important;
+      padding-left: 14px !important;
+      padding-right: 14px !important;
+    }
+    [data-gloved="true"] .ham-btn-sq {
+      min-width: 56px !important;
+      min-height: 56px !important;
+    }
+    .ham-btn {
+      min-height: 44px;
+    }
+    input[type="range"].ham-slider {
+      accent-color: var(--ham-accent, var(--primary));
+      min-height: 32px;
+    }
+    [data-gloved="true"] input[type="range"].ham-slider {
+      min-height: 44px;
+    }
+    .tabular { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div id="hamRoot" data-ham-theme="dim" data-gloved="false" class="ham-shell w-full p-2 sm:p-3 space-y-2.5">
+
+    <!-- Top RF Telemetry Strip -->
+    <header class="ham-card border rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded font-mono text-xs font-bold border ham-border ham-surface ham-accent-text">RF</span>
+          <div class="leading-tight">
+            <div class="text-sm font-semibold tracking-tight">HAM-UI <span class="text-xs font-normal ham-muted">openmapzim_ui_ham.zim · 1.4 MB</span></div>
+            <div class="text-xs ham-muted flex items-center gap-1.5">
+              <span class="inline-block w-2 h-2 rounded-full bg-emerald-500" id="statusDot"></span>
+              <span>Air-Gapped · SQLite 1.2 ms · Data 2d</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs font-mono tabular">
+          <span class="ham-surface border rounded px-2 py-1">Grid: <strong id="hudGrid">DN31uq42</strong></span>
+          <span class="ham-surface border rounded px-2 py-1">Elev: <strong id="hudElev">1,842 m</strong></span>
+          <span class="ham-surface border rounded px-2 py-1">WMM25: <strong>+11.2° E</strong></span>
+          <span class="ham-surface border rounded px-2 py-1">Edge: <strong id="hudEdge">N 310 m</strong></span>
+          <span class="ham-surface border rounded px-2 py-1">Band: <strong id="hudBand" class="ham-accent-text">146.0 MHz</strong></span>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+        <div class="inline-flex rounded border ham-border overflow-hidden text-xs" role="group" aria-label="Color Theme">
+          <button type="button" data-theme-btn="day" class="ham-btn px-2.5 font-medium transition-colors">Day</button>
+          <button type="button" data-theme-btn="dim" class="ham-btn px-2.5 font-medium border-l ham-border transition-colors">Dim</button>
+          <button type="button" data-theme-btn="oled" class="ham-btn px-2.5 font-medium border-l ham-border transition-colors">Red OLED</button>
+        </div>
+        <button type="button" id="glovedToggle" class="ham-btn border ham-border ham-surface rounded px-3 text-xs font-medium" aria-pressed="false">
+          Gloved 56px: OFF
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workbench Grid: Docked Rail + Terrain Canvas -->
+    <div class="grid grid-cols-1 lg:grid-cols-[410px_1fr] gap-2.5 items-start">
+
+      <!-- Left Rail (5-Tab RF Workbench) -->
+      <aside class="ham-card border rounded-lg overflow-hidden order-2 lg:order-1">
+        <!-- Scrollable Tab Strip -->
+        <nav class="flex overflow-x-auto whitespace-nowrap border-b ham-border text-xs font-medium px-1" role="tablist" aria-label="HAM-UI Tools">
+          <button type="button" role="tab" data-tab="rf" aria-selected="true" class="ham-tab px-3 shrink-0">RF Path</button>
+          <button type="button" role="tab" data-tab="horizon" aria-selected="false" class="ham-tab px-3 shrink-0">Horizon &amp; HF</button>
+          <button type="button" role="tab" data-tab="grids" aria-selected="false" class="ham-tab px-3 shrink-0">Grids &amp; Parks</button>
+          <button type="button" role="tab" data-tab="stations" aria-selected="false" class="ham-tab px-3 shrink-0">Stations</button>
+          <button type="button" role="tab" data-tab="foxhunt" aria-selected="false" class="ham-tab px-3 shrink-0">Foxhunt &amp; I/O</button>
+        </nav>
+
+        <div class="p-3 space-y-3 text-xs">
+
+          <!-- TAB 1: RF Path & Relay -->
+          <section data-panel="rf" class="space-y-3">
+            <div class="grid grid-cols-2 gap-2">
+              <label class="space-y-1 col-span-2">
+                <span class="ham-muted font-medium">Band / Frequency Preset</span>
+                <select id="bandSelect" class="ham-control w-full border rounded px-2.5 text-xs font-mono">
+                  <option value="50.1">6m SSB/CW — 50.1 MHz</option>
+                  <option value="146.0" selected>2m FM/Simplex — 146.0 MHz</option>
+                  <option value="162.5">NOAA Weather — 162.5 MHz</option>
+                  <option value="222.0">1.25m Amateur — 222.0 MHz</option>
+                  <option value="440.0">70cm UHF — 440.0 MHz</option>
+                  <option value="915.0">33cm / LoRa — 915.0 MHz</option>
+                  <option value="1296.0">23cm Microwave — 1296.0 MHz</option>
+                  <option value="2412.0">AREDN 2.4 GHz — 2412.0 MHz</option>
+                  <option value="5800.0">AREDN 5.8 GHz — 5800.0 MHz</option>
+                  <option value="10368.0">3cm Weak-Sig — 10368.0 MHz</option>
+                </select>
+              </label>
+
+              <label class="space-y-1">
+                <div class="flex justify-between"><span class="ham-muted">TX AGL</span><span id="txAglVal" class="font-mono tabular">6 m</span></div>
+                <input id="txAgl" type="range" min="1" max="40" value="6" class="ham-slider w-full" />
+              </label>
+              <label class="space-y-1">
+                <div class="flex justify-between"><span class="ham-muted">RX AGL</span><span id="rxAglVal" class="font-mono tabular">10 m</span></div>
+                <input id="rxAgl" type="range" min="1" max="40" value="10" class="ham-slider w-full" />
+              </label>
+              <label class="space-y-1 col-span-2">
+                <div class="flex justify-between"><span class="ham-muted">TX Power (5 dBi ant, -1.5 dB coax)</span><span id="txPwrVal" class="font-mono tabular">5 W (37.0 dBm)</span></div>
+                <input id="txPwr" type="range" min="0.5" max="50" step="0.5" value="5" class="ham-slider w-full" />
+              </label>
+            </div>
+
+            <!-- Computed RF KPIs -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2 font-mono tabular">
+              <div class="ham-surface border rounded p-2">
+                <div class="ham-muted">Path / FSPL</div>
+                <div id="kpiFspl" class="text-sm font-semibold mt-0.5">--</div>
+              </div>
+              <div class="ham-surface border rounded p-2">
+                <div class="ham-muted">Knife-Edge (P.526)</div>
+                <div id="kpiDiff" class="text-sm font-semibold mt-0.5">--</div>
+              </div>
+              <div class="ham-surface border rounded p-2">
+                <div class="ham-muted">F1 Clearance</div>
+                <div id="kpiFresnel" class="text-sm font-semibold mt-0.5">--</div>
+              </div>
+              <div class="ham-surface border rounded p-2">
+                <div class="ham-muted">Fade Margin</div>
+                <div id="kpiMargin" class="text-sm font-semibold mt-0.5">--</div>
+              </div>
+            </div>
+
+            <!-- Live SVG Terrain + 1st Fresnel Ellipsoid Profile -->
+            <div class="ham-surface border rounded p-2 space-y-1">
+              <div class="flex items-center justify-between">
+                <span class="font-medium">Terrain Profile &amp; 60% 1st Fresnel Zone</span>
+                <span id="linkBadge" class="px-1.5 py-0.5 rounded font-mono text-xs font-semibold border ham-border">--</span>
+              </div>
+              <svg id="profileSvg" viewBox="0 0 360 128" class="w-full h-auto block" role="img" aria-label="RF Path Elevation and Fresnel Profile"></svg>
+            </div>
+
+            <!-- Overlay Toggles -->
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="toggleViewshed" class="ham-btn border ham-border ham-surface rounded px-2 text-xs font-medium" aria-pressed="true">
+                360° Viewshed: ON
+              </button>
+              <button type="button" id="toggleRelay" class="ham-btn border ham-border ham-surface rounded px-2 text-xs font-medium" aria-pressed="false">
+                Relay A↔B: OFF
+              </button>
+            </div>
+            <p class="ham-muted leading-snug">Click map to move <strong class="ham-accent-text">A (QTH)</strong> or switch placement mode on the map bar to move <strong class="ham-warn">B (Target)</strong>. Dual-Site Relay highlights ridges visible to both A and B simultaneously.</p>
+          </section>
+
+          <!-- TAB 2: Horizon & HF -->
+          <section data-panel="horizon" class="space-y-3 hidden">
+            <div class="ham-surface border rounded p-2 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="font-medium">360° Polar Horizon Mask (from QTH)</span>
+                <span id="horizonSummary" class="font-mono tabular ham-muted">--</span>
+              </div>
+              <div class="flex justify-center">
+                <svg id="horizonSvg" viewBox="0 0 240 240" class="w-56 h-56 block" role="img" aria-label="360 Degree Polar Horizon Mask"></svg>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 font-mono tabular">
+              <div class="ham-surface border rounded p-2">
+                <div class="ham-muted">Short Path (A→B)</div>
+                <div id="gcShort" class="text-sm font-semibold mt-0.5">--</div>
+              </div>
+              <div class="ham-surface border rounded p-2">
+                <div class="ham-muted">Long Path (A→B)</div>
+                <div id="gcLong" class="text-sm font-semibold mt-0.5">--</div>
+              </div>
+            </div>
+
+            <label class="block space-y-1">
+              <div class="flex justify-between">
+                <span class="ham-muted">Greyline / Solar Terminator (UTC)</span>
+                <span id="utcLabel" class="font-mono tabular">14:00 UTC</span>
+              </div>
+              <input id="utcSlider" type="range" min="0" max="23.5" step="0.5" value="14" class="ham-slider w-full" />
+            </label>
+            <div class="flex items-center gap-2">
+              <button type="button" id="toggleGreyline" class="ham-btn flex-1 border ham-border ham-surface rounded px-2 text-xs font-medium" aria-pressed="true">
+                Greyline Band: ON
+              </button>
+              <button type="button" id="toggleM3" class="ham-btn flex-1 border ham-border ham-surface rounded px-2 text-xs font-medium" aria-pressed="false">
+                FCC M3 Soil: OFF
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="exportHfta" class="ham-btn border ham-border ham-surface rounded px-2 text-xs font-medium">
+                Export HFTA .PRO
+              </button>
+              <button type="button" id="exportGpredict" class="ham-btn border ham-border ham-surface rounded px-2 text-xs font-medium">
+                Export Gpredict .hrz
+              </button>
+            </div>
+            <pre id="exportPreview" class="ham-surface border rounded p-2 font-mono text-xs overflow-x-auto max-h-24 hidden"></pre>
+          </section>
+
+          <!-- TAB 3: Grids & Parks -->
+          <section data-panel="grids" class="space-y-3 hidden">
+            <div class="space-y-1.5">
+              <div class="ham-muted font-medium">Maidenhead Grid Overlay Precision</div>
+              <div class="grid grid-cols-4 gap-1.5 text-xs font-mono" role="group" aria-label="Maidenhead Precision">
+                <button type="button" data-grid-lvl="0" class="ham-btn border ham-border ham-surface rounded">OFF</button>
+                <button type="button" data-grid-lvl="4" class="ham-btn border ham-border ham-surface rounded">4-ch</button>
+                <button type="button" data-grid-lvl="6" class="ham-btn border ham-border ham-surface rounded">6-ch</button>
+                <button type="button" data-grid-lvl="8" class="ham-btn border ham-border ham-accent-bg rounded font-semibold">8-ch</button>
+              </div>
+            </div>
+
+            <div class="ham-surface border rounded p-2.5 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-medium">Rover Edge &amp; 4-Corner Distance</span>
+                <span id="jitterBadge" class="px-1.5 py-0.5 rounded font-mono text-xs border ham-border">OK</span>
+              </div>
+              <div id="gridCompass" class="grid grid-cols-2 gap-1.5 font-mono tabular text-xs"></div>
+            </div>
+
+            <div class="ham-surface border rounded p-2.5 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-medium">SOTA 25m Activation Zone (1m LiDAR)</span>
+                <button type="button" id="toggleSotaAz" class="ham-btn border ham-border ham-surface rounded px-2.5 text-xs" aria-pressed="true">ON</button>
+              </div>
+              <div id="sotaStats" class="font-mono tabular ham-muted leading-relaxed">--</div>
+            </div>
+
+            <div class="ham-surface border rounded p-2.5 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="font-medium">POTA ↔ Public Lands Cross-Link</span>
+                <span class="px-1.5 py-0.5 rounded border ham-border ham-good font-mono text-xs">Verified Polygon</span>
+              </div>
+              <div class="font-mono text-xs">US-4518 · Ridge Creek Nat'l Forest (USFS)</div>
+              <div class="ham-muted text-xs leading-snug">Source: BLM SMA / USGS PAD-US (public domain). Parks lacking polygon match show <span class="ham-warn font-mono">Point-Only</span> warning.</div>
+            </div>
+          </section>
+
+          <!-- TAB 4: Stations & Lookup -->
+          <section data-panel="stations" class="space-y-3 hidden">
+            <div class="flex items-center justify-between">
+              <span class="font-medium">Reachable from QTH (Sorted by Margin)</span>
+              <span id="reachCount" class="font-mono ham-muted">--</span>
+            </div>
+            <div id="stationList" class="space-y-1.5 max-h-56 overflow-y-auto pr-0.5"></div>
+
+            <div class="border-t ham-border pt-2.5 space-y-1.5">
+              <label class="block space-y-1">
+                <span class="font-medium">Offline FCC ULS Lookup <span class="ham-muted font-normal">(FTS5 · Sample)</span></span>
+                <input id="ulsInput" type="search" placeholder="Search callsign, name, or city (e.g. K7, W1AW)…" class="ham-control w-full border rounded px-2.5 text-xs font-mono" />
+              </label>
+              <div id="ulsResults" class="space-y-1 max-h-36 overflow-y-auto"></div>
+            </div>
+          </section>
+
+          <!-- TAB 5: Foxhunt & I/O -->
+          <section data-panel="foxhunt" class="space-y-3 hidden">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium">ARDF / Foxhunt Bearings</span>
+              <button type="button" id="toggleFoxhunt" class="ham-btn border ham-border ham-surface rounded px-2.5 text-xs" aria-pressed="false">
+                Heatmap: OFF
+              </button>
+            </div>
+
+            <div id="bearingList" class="space-y-1.5 font-mono tabular text-xs"></div>
+
+            <label class="block space-y-1">
+              <div class="flex justify-between">
+                <span class="ham-muted">Beamwidth (±deg half-angle)</span>
+                <span id="bwVal" class="font-mono tabular">±8°</span>
+              </div>
+              <input id="bwSlider" type="range" min="3" max="20" step="1" value="8" class="ham-slider w-full" />
+            </label>
+
+            <button type="button" id="toggleTerrainMask" class="ham-btn w-full border ham-border ham-surface rounded px-3 text-xs font-medium" aria-pressed="true">
+              Terrain-Mask Multipath Filter: ON
+            </button>
+
+            <div class="border-t ham-border pt-2.5 space-y-2">
+              <div class="font-medium">BYO CHIRP CSV Import / Export <span class="ham-muted font-normal">(Local Only)</span></div>
+              <textarea id="chirpBox" rows="2" class="ham-control w-full border rounded p-2 font-mono text-xs" placeholder="Paste CSV row: Name,FreqMHz,Offset,Tone,Mode,xNorm,yNorm">CAMP_SIMPLEX,146.580,0,0,FM,0.72,0.34</textarea>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="importChirp" class="ham-btn border ham-border ham-accent-bg rounded px-2 text-xs font-semibold">
+                  Import Local BYO
+                </button>
+                <button type="button" id="exportChirp" class="ham-btn border ham-border ham-surface rounded px-2 text-xs font-medium">
+                  Export CHIRP CSV
+                </button>
+              </div>
+              <div id="ioStatus" class="ham-muted text-xs font-mono"></div>
+            </div>
+          </section>
+
+        </div>
+      </aside>
+
+      <!-- Right Interactive Terrain Canvas -->
+      <main class="ham-card border rounded-lg overflow-hidden order-1 lg:order-2 flex flex-col">
+        <!-- Map Action Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b ham-border text-xs">
+          <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Click Placement Mode">
+            <span class="ham-muted mr-1">Tap map sets:</span>
+            <button type="button" data-place="A" class="ham-btn border ham-border ham-accent-bg rounded px-2.5 font-semibold">Pin A (QTH)</button>
+            <button type="button" data-place="B" class="ham-btn border ham-border ham-surface rounded px-2.5 font-medium">Pin B (Target)</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 font-mono text-xs ham-muted tabular">
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500/80 inline-block"></span>Visible</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400/90 inline-block"></span>Relay A∩B</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-cyan-400/90 inline-block"></span>SOTA 25m AZ</span>
+            <span>Synthetic 1m DEM · 12×9 km</span>
+          </div>
+        </div>
+
+        <div class="relative w-full">
+          <canvas id="mapCanvas" width="800" height="540" class="w-full h-auto block cursor-crosshair select-none"></canvas>
+        </div>
+
+        <!-- Bottom Quick Caption Bar -->
+        <div class="px-3 py-2 border-t ham-border flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular ham-muted">
+          <span id="mapHoverReadout">Hover map for cursor grid, elevation &amp; bearing</span>
+          <span>Declarative Profile: <strong class="ham-accent-text">openmapzim.ui-profile.v1</strong> · iOS/Android SQLite Parity</span>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    // ---------------------------------------------------------
+    // 1. Deterministic Synthetic DEM (12 km x 9 km mountain terrain)
+    // ---------------------------------------------------------
+    const GW = 160, GH = 120;
+    const MAP_W_M = 12000, MAP_H_M = 9000;
+    const BASE_LON = -113.10, BASE_LAT = 37.20;
+    const LON_SPAN = 0.135, LAT_SPAN = 0.081;
+    const WMM_DECL_DEG = 11.2; // East positive
+    const C_LIGHT = 299792458;
+    const R_EFF = 8494667; // 4/3 Earth curvature radius (m)
+
+    const dem = new Float32Array(GW * GH);
+    let peakX = 0, peakY = 0, peakElev = -1e9;
+
+    function buildDem() {
+      for (let y = 0; y < GH; y++) {
+        const ny = y / (GH - 1);
+        for (let x = 0; x < GW; x++) {
+          const nx = x / (GW - 1);
+          // Broad valley floor + central north-south ridge + prominent SOTA peak + secondary spurs
+          const valley = 1220 + 260 * Math.abs(nx - 0.52);
+          const ridge = 560 * Math.exp(-Math.pow((nx - 0.49 - 0.05 * Math.sin(ny * 5.1)) / 0.10, 2));
+          const sotaPeak = 920 * Math.exp(-(Math.pow((nx - 0.30) / 0.13, 2) + Math.pow((ny - 0.28) / 0.14, 2)));
+          const eastPeak = 740 * Math.exp(-(Math.pow((nx - 0.80) / 0.16, 2) + Math.pow((ny - 0.35) / 0.17, 2)));
+          const southKnob = 430 * Math.exp(-(Math.pow((nx - 0.62) / 0.12, 2) + Math.pow((ny - 0.78) / 0.13, 2)));
+          const texture =
+            42 * Math.sin(nx * 19.0 + ny * 9.0) * Math.cos(ny * 17.0 - nx * 6.0) +
+            22 * Math.sin(nx * 39.0 - ny * 27.0);
+          const e = valley + ridge + sotaPeak + eastPeak + southKnob + texture;
+          dem[y * GW + x] = e;
+          if (e > peakElev) {
+            peakElev = e; peakX = x; peakY = y;
+          }
+        }
+      }
+    }
+    buildDem();
+
+    function sampleElev(nx, ny) {
+      const fx = Math.max(0, Math.min(GW - 1, nx * (GW - 1)));
+      const fy = Math.max(0, Math.min(GH - 1, ny * (GH - 1)));
+      const x0 = Math.floor(fx), y0 = Math.floor(fy);
+      const x1 = Math.min(GW - 1, x0 + 1), y1 = Math.min(GH - 1, y0 + 1);
+      const tx = fx - x0, ty = fy - y0;
+      const a = dem[y0 * GW + x0] * (1 - tx) + dem[y0 * GW + x1] * tx;
+      const b = dem[y1 * GW + x0] * (1 - tx) + dem[y1 * GW + x1] * tx;
+      return a * (1 - ty) + b * ty;
+    }
+
+    function toLonLat(nx, ny) {
+      return [BASE_LON + nx * LON_SPAN, BASE_LAT + (1 - ny) * LAT_SPAN];
+    }
+    function distMeters(ax, ay, bx, by) {
+      const dx = (bx - ax) * MAP_W_M;
+      const dy = (by - ay) * MAP_H_M;
+      return Math.hypot(dx, dy);
+    }
+    function bearingTrueDeg(ax, ay, bx, by) {
+      const dx = (bx - ax) * MAP_W_M;
+      const dy = -(by - ay) * MAP_H_M; // north up
+      let deg = (Math.atan2(dx, dy) * 180) / Math.PI;
+      if (deg < 0) deg += 360;
+      return deg;
+    }
+    function toMagDeg(trueDeg) {
+      return (trueDeg - WMM_DECL_DEG + 360) % 360;
+    }
+
+    // ---------------------------------------------------------
+    // 2. Maidenhead Encoder & Edge Distance
+    // ---------------------------------------------------------
+    function toMaidenhead(lat, lon, len = 8) {
+      let lo = lon + 180, la = lat + 90;
+      const A = 'ABCDEFGHIJKLMNOPQRSTUVWX';
+      const f1 = A[Math.floor(lo / 20)], f2 = A[Math.floor(la / 10)];
+      lo %= 20; la %= 10;
+      const s1 = Math.floor(lo / 2), s2 = Math.floor(la / 1);
+      lo %= 2; la %= 1;
+      const u1 = A[Math.floor(lo * 12)].toLowerCase();
+      const u2 = A[Math.floor(la * 24)].toLowerCase();
+      lo = (lo * 12) % 1; la = (la * 24) % 1;
+      const e1 = Math.floor(lo * 10), e2 = Math.floor(la * 10);
+      return (f1 + f2 + s1 + s2 + u1 + u2 + e1 + e2).slice(0, len);
+    }
+
+    function gridEdgesMeters(lat, lon, level) {
+      // Cell sizes in degrees
+      const dLon = level === 4 ? 2 : level === 6 ? 2 / 24 : 2 / 240;
+      const dLat = level === 4 ? 1 : level === 6 ? 1 / 24 : 1 / 240;
+      const lonIn = ((lon + 180) % dLon + dLon) % dLon;
+      const latIn = ((lat + 90) % dLat + dLat) % dLat;
+      const mPerLat = 111132.92;
+      const mPerLon = 111412.84 * Math.cos((lat * Math.PI) / 180);
+      const westM = lonIn * mPerLon;
+      const eastM = (dLon - lonIn) * mPerLon;
+      const southM = latIn * mPerLat;
+      const northM = (dLat - latIn) * mPerLat;
+      const cornerM = Math.hypot(Math.min(westM, eastM), Math.min(northM, southM));
+      return { northM, southM, eastM, westM, cornerM };
+    }
+
+    // ---------------------------------------------------------
+    // 3. RF Physics: FSPL, 4/3 Earth, 1st Fresnel, ITU-R P.526 Knife-Edge
+    // ---------------------------------------------------------
+    function knifeEdgeLossDb(v) {
+      if (v <= -0.78) return 0;
+      const t = v - 0.1;
+      return Math.max(0, 6.9 + 20 * Math.log10(Math.sqrt(t * t + 1) + t));
+    }
+
+    function evalPath(ax, ay, bx, by, freqMhz, txAgl, rxAgl, txWatts) {
+      const steps = 72;
+      const totalD = Math.max(10, distMeters(ax, ay, bx, by));
+      const lam = C_LIGHT / (freqMhz * 1e6);
+      const eA = sampleElev(ax, ay) + txAgl;
+      const eB = sampleElev(bx, by) + rxAgl;
+
+      let maxV = -99, minClrRatio = 99, maxDiffLoss = 0;
+      const samples = [];
+      for (let i = 0; i <= steps; i++) {
+        const f = i / steps;
+        const x = ax + (bx - ax) * f;
+        const y = ay + (by - ay) * f;
+        const d1 = f * totalD;
+        const d2 = totalD - d1;
+        const bulge = (d1 * d2) / (2 * R_EFF);
+        const terr = sampleElev(x, y) + bulge;
+        const los = eA + (eB - eA) * f;
+        const f1 = (d1 > 0 && d2 > 0) ? Math.sqrt((lam * d1 * d2) / totalD) : 0;
+        const hObs = terr - los; // >0 means terrain pierces LOS chord
+        if (i > 0 && i < steps && f1 > 0) {
+          const v = hObs * Math.sqrt((2 * totalD) / (lam * d1 * d2));
+          if (v > maxV) maxV = v;
+          const clr = (los - terr) / f1; // >=0.6 is 60% clear
+          if (clr < minClrRatio) minClrRatio = clr;
+        }
+        samples.push({ f, d: d1, terr: terr - bulge, bulge, terrAdj: terr, los, f1 });
+      }
+      maxDiffLoss = knifeEdgeLossDb(maxV);
+      const fspl = 32.44 + 20 * Math.log10(totalD / 1000) + 20 * Math.log10(freqMhz);
+      const txDbm = 10 * Math.log10(txWatts * 1000);
+      const rxSens = freqMhz >= 900 ? -112 : -118;
+      const rxDbm = txDbm - 1.5 + 5 + 5 - 1.5 - (fspl + maxDiffLoss);
+      const margin = rxDbm - rxSens;
+      const status = minClrRatio >= 0.6 ? 'CLEAR' : (maxDiffLoss <= 16 && margin > 6 ? 'DIFFRACTION' : 'BLOCKED');
+      return { totalD, fspl, maxDiffLoss, minClrRatio, rxDbm, margin, status, samples, maxV };
+    }
+
+    // Simple 2D Viewshed mask at low-res grid for crisp instant redraws
+    function computeViewshedMask(ox, oy, obsAgl) {
+      const mask = new Uint8Array(GW * GH);
+      const obsElev = sampleElev(ox, oy) + obsAgl;
+      for (let y = 0; y < GH; y++) {
+        const ny = y / (GH - 1);
+        for (let x = 0; x < GW; x++) {
+          const nx = x / (GW - 1);
+          const dist = distMeters(ox, oy, nx, ny);
+          if (dist < 100) { mask[y * GW + x] = 1; continue; }
+          const tgtElev = dem[y * GW + x] + 2;
+          const n = Math.min(48, Math.max(8, Math.round(dist / 220)));
+          let blocked = false;
+          for (let i = 1; i < n; i++) {
+            const f = i / n;
+            const d1 = f * dist, d2 = dist - d1;
+            const bulge = (d1 * d2) / (2 * R_EFF);
+            const t = sampleElev(ox + (nx - ox) * f, oy + (ny - oy) * f) + bulge;
+            const chord = obsElev + (tgtElev - obsElev) * f;
+            if (t > chord) { blocked = true; break; }
+          }
+          if (!blocked) mask[y * GW + x] = 1;
+        }
+      }
+      return mask;
+    }
+
+    // SOTA 25m Activation Zone BFS flood-fill
+    function computeSotaAz() {
+      const floor = peakElev - 25.0;
+      const visited = new Uint8Array(GW * GH);
+      const stack = [[peakX, peakY]];
+      let count = 0;
+      while (stack.length) {
+        const [cx, cy] = stack.pop();
+        const idx = cy * GW + cx;
+        if (visited[idx]) continue;
+        if (dem[idx] < floor) continue;
+        visited[idx] = 1;
+        count++;
+        if (cx > 0) stack.push([cx - 1, cy]);
+        if (cx < GW - 1) stack.push([cx + 1, cy]);
+        if (cy > 0) stack.push([cx, cy - 1]);
+        if (cy < GH - 1) stack.push([cx, cy + 1]);
+      }
+      const cellAreaM2 = (MAP_W_M / GW) * (MAP_H_M / GH);
+      return { visited, floor, count, areaM2: count * cellAreaM2 };
+    }
+    const sotaAz = computeSotaAz();
+
+    // ---------------------------------------------------------
+    // 4. Sample Stations & FCC ULS Directory
+    // ---------------------------------------------------------
+    let stations = [
+      { id: 'W7RPT-2', kind: 'RPT', name: 'Red Peak Repeater', freq: '146.940 - 100.0', mode: 'FM', x: 0.78, y: 0.36, agl: 25 },
+      { id: 'W1AW-10', kind: 'WLK', name: 'Valley EOC Winlink', freq: '145.050', mode: 'VARA FM', x: 0.62, y: 0.77, agl: 15 },
+      { id: 'K7SOTA',  kind: 'SOTA', name: 'W7U/WI-042 (10pt)', freq: '146.520', mode: 'SOTA', x: peakX / (GW - 1), y: peakY / (GH - 1), agl: 2 },
+      { id: 'KHB36',   kind: 'NWR', name: 'NOAA Weather NWR', freq: '162.475', mode: 'SAME', x: 0.84, y: 0.22, agl: 45 },
+      { id: 'N7MSH',   kind: 'MESH', name: 'Ridge AREDN Relay', freq: '5800.0', mode: 'AREDN', x: 0.50, y: 0.24, agl: 12 },
+      { id: 'US-4518', kind: 'POTA', name: 'Ridge Creek NF', freq: '14.074 / 7.200', mode: 'POTA', x: 0.19, y: 0.69, agl: 4 },
+    ];
+
+    const ulsDb = [
+      { call: 'W1AW', name: 'ARRL HQ STATION', cls: 'Club', qth: 'Newington, CT · FN31' },
+      { call: 'K7SOTA', name: 'J. CARTER', cls: 'Extra', qth: 'Salt Lake, UT · DN40' },
+      { call: 'W7RPT', name: 'MOUNTAIN ARC', cls: 'Club', qth: 'Cedar City, UT · DM37' },
+      { call: 'N0RVR', name: 'M. DELGADO', cls: 'General', qth: 'Denver, CO · DM79' },
+      { call: 'KD7TST', name: 'A. NGUYEN', cls: 'Extra', qth: 'Boise, ID · DN13' },
+      { call: 'K1TEST', name: 'SAMPLE OPERATOR', cls: 'Tech', qth: 'Portland, ME · FN43' },
+      { call: 'W4EMCM', name: 'PIEDMONT AUXCOMM', cls: 'Club', qth: 'Asheville, NC · EM85' },
+    ];
+
+    // Hidden fox transmitter + 3 observer bearings (true degrees computed dynamically with slight realistic error)
+    const foxTrue = { x: 0.68, y: 0.58 };
+    const foxObservers = [
+      { id: 'O1', label: 'Trailhead (O1)', x: 0.16, y: 0.56, errDeg: 3.0 },
+      { id: 'O2', label: 'North Ridge (O2)', x: 0.52, y: 0.18, errDeg: -2.5 },
+      { id: 'O3', label: 'South Draw (O3)', x: 0.36, y: 0.86, errDeg: 1.5 },
+    ].map(o => ({ ...o, brgTrue: (bearingTrueDeg(o.x, o.y, foxTrue.x, foxTrue.y) + o.errDeg + 360) % 360 }));
+
+    // ---------------------------------------------------------
+    // 5. Application State
+    // ---------------------------------------------------------
+    const state = {
+      theme: 'dim',
+      gloved: false,
+      activeTab: 'rf',
+      placeMode: 'A',
+      pinA: { x: 0.24, y: 0.44 },
+      pinB: { x: 0.78, y: 0.36 },
+      freqMhz: 146.0,
+      txAgl: 6,
+      rxAgl: 10,
+      txWatts: 5,
+      showViewshed: true,
+      showRelay: false,
+      showGreyline: true,
+      showM3: false,
+      utcHour: 14,
+      gridLevel: 8,
+      showSotaAz: true,
+      showFoxhunt: false,
+      beamwidth: 8,
+      terrainMask: true,
+      vsA: null,
+      vsB: null,
+      vsObs: foxObservers.map(o => computeViewshedMask(o.x, o.y, 2)),
+    };
+
+    // Recompute Viewsheds when A/B move
+    function refreshViewsheds() {
+      state.vsA = computeViewshedMask(state.pinA.x, state.pinA.y, state.txAgl);
+      state.vsB = computeViewshedMask(state.pinB.x, state.pinB.y, state.rxAgl);
+    }
+    refreshViewsheds();
+
+    // ---------------------------------------------------------
+    // 6. Canvas Renderer (Terrain + Overlays + Pins)
+    // ---------------------------------------------------------
+    const canvas = document.getElementById('mapCanvas');
+    const ctx = canvas.getContext('2d');
+    const offscreen = document.createElement('canvas');
+    offscreen.width = GW; offscreen.height = GH;
+    const offCtx = offscreen.getContext('2d');
+
+    function hypsoRgb(elev, theme, hostLight) {
+      const t = Math.max(0, Math.min(1, (elev - 1200) / 1400));
+      if (theme === 'oled') {
+        // Pure dark crimson-on-black OLED relief
+        const r = Math.round(18 + t * 145);
+        return [r, Math.round(t * 14), Math.round(t * 12)];
+      }
+      if (theme === 'day' && hostLight) {
+        if (t < 0.35) return [185 + t * 40, 212 + t * 10, 170 - t * 25];
+        if (t < 0.72) return [198 + (t - 0.35) * 45, 195 - (t - 0.35) * 40, 152 - (t - 0.35) * 20];
+        return [218 + (t - 0.72) * 32, 215 + (t - 0.72) * 32, 212 + (t - 0.72) * 32];
+      }
+      // Dark/Dim night topographic slate
+      if (t < 0.35) return [32 + t * 35, 58 + t * 55, 52 + t * 30];
+      if (t < 0.72) return [52 + (t - 0.35) * 90, 68 + (t - 0.35) * 65, 64 + (t - 0.35) * 40];
+      return [110 + (t - 0.72) * 90, 114 + (t - 0.72) * 85, 120 + (t - 0.72) * 80];
+    }
+
+    function drawMap() {
+      const hostLight = document.documentElement.classList.contains('light');
+      const img = offCtx.createImageData(GW, GH);
+      const data = img.data;
+
+      // Foxhunt likelihood cache
+      let foxMax = 1e-6;
+      const foxField = state.showFoxhunt ? new Float32Array(GW * GH) : null;
+      if (foxField) {
+        const sigma = state.beamwidth / 2;
+        for (let y = 0; y < GH; y++) {
+          const ny = y / (GH - 1);
+          for (let x = 0; x < GW; x++) {
+            const nx = x / (GW - 1);
+            let sum = 0;
+            for (let i = 0; i < foxObservers.length; i++) {
+              const o = foxObservers[i];
+              const b = bearingTrueDeg(o.x, o.y, nx, ny);
+              let diff = Math.abs(b - o.brgTrue);
+              if (diff > 180) diff = 360 - diff;
+              let w = Math.exp(-0.5 * (diff / sigma) * (diff / sigma));
+              if (state.terrainMask && !state.vsObs[i][y * GW + x]) w *= 0.12;
+              sum += w;
+            }
+            const val = sum / foxObservers.length;
+            foxField[y * GW + x] = val;
+            if (val > foxMax) foxMax = val;
+          }
+        }
+      }
+
+      for (let y = 0; y < GH; y++) {
+        const ny = y / (GH - 1);
+        for (let x = 0; x < GW; x++) {
+          const idx = y * GW + x;
+          const e = dem[idx];
+          const ex = dem[y * GW + Math.min(GW - 1, x + 1)] - dem[y * GW + Math.max(0, x - 1)];
+          const ey = dem[Math.min(GH - 1, y + 1) * GW + x] - dem[Math.max(0, y - 1) * GW + x];
+          // NW sun hillshade
+          const shade = Math.max(0.42, Math.min(1.38, 0.92 - (ex * 0.0085 + ey * 0.0085)));
+          let [r, g, b] = hypsoRgb(e, state.theme, hostLight);
+          r *= shade; g *= shade; b *= shade;
+
+          // Subtle 100m contour lines
+          const rem = e % 100;
+          if (rem < 5 || rem > 95) {
+            r *= 0.80; g *= 0.80; b *= 0.80;
+          }
+
+          // Optional FCC M3 Soil conductivity zones (synthetic bands)
+          if (state.showM3) {
+            const nx = x / (GW - 1);
+            if (nx < 0.35) { r = r * 0.72 + 18; g = g * 0.72 + 75; b = b * 0.72 + 95; }
+            else if (nx > 0.65) { r = r * 0.72 + 95; g = g * 0.72 + 65; b = b * 0.72 + 12; }
+            else { r = r * 0.72 + 40; g = g * 0.72 + 85; b = b * 0.72 + 30; }
+          }
+
+          // Viewshed & Dual-Site Relay A∩B
+          if (state.showRelay && state.vsA && state.vsB) {
+            const vA = state.vsA[idx], vB = state.vsB[idx];
+            if (vA && vB) {
+              // Mutual visibility ridge highlight
+              r = state.theme === 'oled' ? Math.min(255, r + 150) : r * 0.35 + 245 * 0.65;
+              g = state.theme === 'oled' ? Math.min(255, g + 55)  : g * 0.35 + 195 * 0.65;
+              b = state.theme === 'oled' ? b * 0.3 : b * 0.35 + 32 * 0.65;
+            } else if (vA) {
+              r = r * 0.75 + 20 * 0.25; g = g * 0.75 + 180 * 0.25; b = b * 0.75 + 120 * 0.25;
+            } else if (vB) {
+              r = r * 0.75 + 56 * 0.25; g = g * 0.75 + 150 * 0.25; b = b * 0.75 + 245 * 0.25;
+            }
+          } else if (state.showViewshed && state.vsA && state.vsA[idx]) {
+            if (state.theme === 'oled') {
+              r = Math.min(255, r + 62);
+            } else {
+              r = r * 0.66 + 34 * 0.34;
+              g = g * 0.66 + 197 * 0.34;
+              b = b * 0.66 + 94 * 0.34;
+            }
+          }
+
+          // SOTA 25m Activation Zone flood fill
+          if (state.showSotaAz && sotaAz.visited[idx]) {
+            if (state.theme === 'oled') {
+              r = 255; g = 45; b = 45;
+            } else {
+              r = r * 0.30 + 34 * 0.70;
+              g = g * 0.30 + 211 * 0.70;
+              b = b * 0.30 + 238 * 0.70;
+            }
+          }
+
+          // Foxhunt Gaussian likelihood heatmap
+          if (foxField) {
+            const v = foxField[idx] / foxMax;
+            if (v > 0.36) {
+              const a = Math.min(0.85, (v - 0.36) / 0.64);
+              r = r * (1 - a) + 255 * a;
+              g = g * (1 - a) + (v > 0.78 ? 60 : 190) * a;
+              b = b * (1 - a) + 25 * a;
+            }
+          }
+
+          // Greyline solar terminator ribbon
+          if (state.showGreyline) {
+            const termX = ((state.utcHour / 24) * 1.6 - 0.3) % 1.2;
+            const nx = x / (GW - 1);
+            const curve = termX + 0.14 * Math.sin((ny - 0.5) * 3.14);
+            const distT = nx - curve;
+            if (distT > 0) {
+              const dark = distT < 0.08 ? 0.68 : 0.44;
+              r *= dark; g *= dark; b *= (state.theme === 'oled' ? dark : Math.min(1, dark * 1.16));
+            }
+          }
+
+          const o = idx * 4;
+          data[o] = Math.max(0, Math.min(255, r));
+          data[o + 1] = Math.max(0, Math.min(255, g));
+          data[o + 2] = Math.max(0, Math.min(255, b));
+          data[o + 3] = 255;
+        }
+      }
+      offCtx.putImageData(img, 0, 0);
+
+      const W = canvas.width, H = canvas.height;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(offscreen, 0, 0, W, H);
+
+      // Maidenhead Grid lines
+      if (state.gridLevel > 0) {
+        const divX = state.gridLevel === 4 ? 1 : state.gridLevel === 6 ? 2 : 6;
+        const divY = state.gridLevel === 4 ? 1 : state.gridLevel === 6 ? 2 : 5;
+        ctx.save();
+        ctx.strokeStyle = state.theme === 'oled' ? 'rgba(255,80,80,0.45)' : 'rgba(255,255,255,0.28)';
+        ctx.lineWidth = state.gridLevel === 8 ? 1 : 1.5;
+        ctx.setLineDash([4, 4]);
+        for (let i = 1; i < divX; i++) {
+          const px = (i / divX) * W;
+          ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+        }
+        for (let j = 1; j < divY; j++) {
+          const py = (j / divY) * H;
+          ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.font = '12px monospace';
+        ctx.fillStyle = state.theme === 'oled' ? 'rgba(255,110,110,0.85)' : 'rgba(255,255,255,0.72)';
+        const [tlLon, tlLat] = toLonLat(0.06, 0.08);
+        ctx.fillText(toMaidenhead(tlLat, tlLon, state.gridLevel), 10, 18);
+        if (state.gridLevel >= 6) {
+          const [brLon, brLat] = toLonLat(0.86, 0.90);
+          ctx.fillText(toMaidenhead(brLat, brLon, state.gridLevel), W - 78, H - 10);
+        }
+        ctx.restore();
+      }
+
+      // Draw RF Path Line A -> B
+      const ax = state.pinA.x * W, ay = state.pinA.y * H;
+      const bx = state.pinB.x * W, by = state.pinB.y * H;
+      const path = evalPath(state.pinA.x, state.pinA.y, state.pinB.x, state.pinB.y, state.freqMhz, state.txAgl, state.rxAgl, state.txWatts);
+      ctx.save();
+      ctx.strokeStyle = state.theme === 'oled'
+        ? '#ff4d4d'
+        : path.status === 'CLEAR' ? '#22c55e' : path.status === 'DIFFRACTION' ? '#fbbf24' : '#ef4444';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash(path.status === 'BLOCKED' ? [7, 5] : []);
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+      ctx.restore();
+
+      // Foxhunt Bearing Rays
+      if (state.showFoxhunt) {
+        foxObservers.forEach(o => {
+          const ox = o.x * W, oy = o.y * H;
+          const rad = ((o.brgTrue - 90) * Math.PI) / 180;
+          ctx.save();
+          ctx.strokeStyle = state.theme === 'oled' ? 'rgba(255,130,130,0.8)' : 'rgba(251,191,36,0.85)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(ox, oy);
+          ctx.lineTo(ox + Math.cos(rad) * 760, oy + Math.sin(rad) * 760);
+          ctx.stroke();
+          ctx.fillStyle = state.theme === 'oled' ? '#ff2e2e' : '#fbbf24';
+          ctx.beginPath(); ctx.arc(ox, oy, 6, 0, Math.PI * 2); ctx.fill();
+          ctx.font = 'bold 12px monospace';
+          ctx.fillText(o.id, ox + 9, oy + 4);
+          ctx.restore();
+        });
+      }
+
+      // Stations markers
+      ctx.save();
+      ctx.font = '12px monospace';
+      stations.forEach(s => {
+        const sx = s.x * W, sy = s.y * H;
+        ctx.fillStyle = state.theme === 'oled' ? '#000000' : 'rgba(10,16,24,0.88)';
+        ctx.strokeStyle = state.theme === 'oled' ? '#ff5c5c' : s.byo ? '#e879f9' : '#38bdf8';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = state.theme === 'oled' ? '#ff6b6b' : '#f8fafc';
+        ctx.fillText(s.id, sx + 9, sy - 6);
+      });
+      ctx.restore();
+
+      // Pin A (QTH) & Pin B (Target)
+      function drawPin(px, py, label, color) {
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(px, py, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 12px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, px, py + 0.5);
+        ctx.restore();
+      }
+      drawPin(bx, by, 'B', state.theme === 'oled' ? '#ff8080' : '#fbbf24');
+      drawPin(ax, ay, 'A', state.theme === 'oled' ? '#ff2e2e' : '#22c55e');
+
+      return path;
+    }
+
+    // ---------------------------------------------------------
+    // 7. SVG Renderers: Fresnel Profile & 360° Polar Horizon Mask
+    // ---------------------------------------------------------
+    function drawProfileSvg(path) {
+      const svg = document.getElementById('profileSvg');
+      const W = 360, H = 128, padL = 32, padR = 8, padT = 10, padB = 20;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      let minE = 1e9, maxE = -1e9;
+      path.samples.forEach(s => {
+        minE = Math.min(minE, s.terrAdj, s.los - s.f1 * 0.8);
+        maxE = Math.max(maxE, s.terrAdj, s.los + s.f1 * 0.8);
+      });
+      minE -= 40; maxE += 40;
+      const sx = f => padL + f * plotW;
+      const sy = e => padT + plotH - ((e - minE) / Math.max(1, maxE - minE)) * plotH;
+
+      const terrPts = [`${sx(0)},${padT + plotH}`]
+        .concat(path.samples.map(s => `${sx(s.f).toFixed(1)},${sy(s.terrAdj).toFixed(1)}`))
+        .concat([`${sx(1)},${padT + plotH}`]).join(' ');
+
+      const fUpper = path.samples.map(s => `${sx(s.f).toFixed(1)},${sy(s.los + s.f1 * 0.6).toFixed(1)}`);
+      const fLower = path.samples.slice().reverse().map(s => `${sx(s.f).toFixed(1)},${sy(s.los - s.f1 * 0.6).toFixed(1)}`);
+      const fPoly = fUpper.concat(fLower).join(' ');
+
+      const oled = state.theme === 'oled';
+      const strokeMain = oled ? '#ff4d4d' : path.status === 'CLEAR' ? '#22c55e' : path.status === 'DIFFRACTION' ? '#fbbf24' : '#ef4444';
+      const terrFill = oled ? 'rgba(180,25,25,0.45)' : 'rgba(100,116,139,0.5)';
+      const fFill = oled ? 'rgba(255,60,60,0.18)' : 'rgba(56,189,248,0.20)';
+      const labelCol = oled ? '#ff6666' : 'currentColor';
+
+      svg.innerHTML = `
+        <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="${labelCol}" stroke-opacity="0.3" />
+        <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="${labelCol}" stroke-opacity="0.3" />
+        <polygon points="${fPoly}" fill="${fFill}" stroke="${oled ? '#ff4d4d' : '#38bdf8'}" stroke-opacity="0.45" stroke-width="0.8" />
+        <polygon points="${terrPts}" fill="${terrFill}" />
+        <line x1="${sx(0)}" y1="${sy(path.samples[0].los)}" x2="${sx(1)}" y2="${sy(path.samples[path.samples.length - 1].los)}" stroke="${strokeMain}" stroke-width="2" />
+        <text x="2" y="${padT + 10}" font-size="12" font-family="monospace" fill="${labelCol}">${Math.round(maxE)}</text>
+        <text x="2" y="${padT + plotH}" font-size="12" font-family="monospace" fill="${labelCol}">${Math.round(minE)}</text>
+        <text x="${padL}" y="${H - 3}" font-size="12" font-family="monospace" fill="${labelCol}">0 km</text>
+        <text x="${W - padR}" y="${H - 3}" font-size="12" font-family="monospace" text-anchor="end" fill="${labelCol}">${(path.totalD / 1000).toFixed(2)} km</text>
+      `;
+    }
+
+    function computeHorizonSamples() {
+      const obsElev = sampleElev(state.pinA.x, state.pinA.y) + state.txAgl;
+      const out = [];
+      for (let az = 0; az < 360; az += 5) {
+        const rad = ((az - 90) * Math.PI) / 180;
+        const dx = Math.cos(rad) / MAP_W_M;
+        const dy = Math.sin(rad) / MAP_H_M;
+        let maxAng = -2;
+        for (let d = 180; d <= 5500; d += 180) {
+          const tx = state.pinA.x + dx * d;
+          const ty = state.pinA.y + dy * d;
+          if (tx < 0 || tx > 1 || ty < 0 || ty > 1) break;
+          const bulge = (d * d) / (2 * R_EFF);
+          const e = sampleElev(tx, ty) - bulge;
+          const ang = (Math.atan2(e - obsElev, d) * 180) / Math.PI;
+          if (ang > maxAng) maxAng = ang;
+        }
+        out.push({ az, elev: Math.max(0, maxAng) });
+      }
+      return out;
+    }
+
+    function drawHorizonSvg() {
+      const samples = computeHorizonSamples();
+      const svg = document.getElementById('horizonSvg');
+      const cx = 120, cy = 120, R = 88;
+      const oled = state.theme === 'oled';
+      const stroke = oled ? '#ff4d4d' : '#38bdf8';
+      const fill = oled ? 'rgba(255,46,46,0.28)' : 'rgba(56,189,248,0.25)';
+      const col = oled ? '#ff6b6b' : 'currentColor';
+
+      let maxA = 0, maxAz = 0;
+      const pts = samples.map(s => {
+        if (s.elev > maxA) { maxA = s.elev; maxAz = s.az; }
+        const r = R * (1 - Math.min(35, s.elev) / 38);
+        const rad = ((s.az - 90) * Math.PI) / 180;
+        return `${(cx + Math.cos(rad) * r).toFixed(1)},${(cy + Math.sin(rad) * r).toFixed(1)}`;
+      }).join(' ');
+
+      svg.innerHTML = `
+        <circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${col}" stroke-opacity="0.3" />
+        <circle cx="${cx}" cy="${cy}" r="${(R * 0.6).toFixed(1)}" fill="none" stroke="${col}" stroke-opacity="0.25" stroke-dasharray="3,3" />
+        <circle cx="${cx}" cy="${cy}" r="${(R * 0.2).toFixed(1)}" fill="none" stroke="${col}" stroke-opacity="0.2" stroke-dasharray="3,3" />
+        <polygon points="${pts}" fill="${fill}" stroke="${stroke}" stroke-width="2" />
+        <text x="${cx}" y="18" text-anchor="middle" font-size="12" font-family="monospace" fill="${col}">N 0°</text>
+        <text x="${cx}" y="232" text-anchor="middle" font-size="12" font-family="monospace" fill="${col}">S 180°</text>
+        <text x="12" y="${cy + 4}" font-size="12" font-family="monospace" fill="${col}">W</text>
+        <text x="218" y="${cy + 4}" font-size="12" font-family="monospace" fill="${col}">E</text>
+        <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="12" font-family="monospace" fill="${col}">Max ${maxA.toFixed(1)}°</text>
+      `;
+      document.getElementById('horizonSummary').textContent = `Limiting: ${maxA.toFixed(1)}° @ ${String(maxAz).padStart(3, '0')}°`;
+      return samples;
+    }
+
+    // ---------------------------------------------------------
+    // 8. UI Sync & Lists
+    // ---------------------------------------------------------
+    function renderAll() {
+      const path = drawMap();
+      drawProfileSvg(path);
+      drawHorizonSvg();
+
+      // Header telemetry
+      const [lonA, latA] = toLonLat(state.pinA.x, state.pinA.y);
+      const gridLevel = state.gridLevel || 8;
+      const edges = gridEdgesMeters(latA, lonA, gridLevel);
+      document.getElementById('hudGrid').textContent = toMaidenhead(latA, lonA, 8);
+      document.getElementById('hudElev').textContent = `${Math.round(sampleElev(state.pinA.x, state.pinA.y)).toLocaleString()} m`;
+      const minEdge = [
+        ['N', edges.northM], ['S', edges.southM], ['E', edges.eastM], ['W', edges.westM]
+      ].sort((a, b) => a[1] - b[1])[0];
+      document.getElementById('hudEdge').textContent = `${minEdge[0]} ${minEdge[1] >= 1000 ? (minEdge[1] / 1000).toFixed(2) + ' km' : Math.round(minEdge[1]) + ' m'}`;
+      document.getElementById('hudBand').textContent = `${state.freqMhz} MHz`;
+
+      // RF KPIs
+      document.getElementById('kpiFspl').textContent = `${(path.totalD / 1000).toFixed(2)} km · ${path.fspl.toFixed(1)} dB`;
+      document.getElementById('kpiDiff').textContent = `${path.maxDiffLoss.toFixed(1)} dB`;
+      document.getElementById('kpiFresnel').textContent = `${Math.round(path.minClrRatio * 100)}% F1`;
+      document.getElementById('kpiMargin').textContent = `${path.margin >= 0 ? '+' : ''}${path.margin.toFixed(1)} dB`;
+      const badge = document.getElementById('linkBadge');
+      badge.textContent = path.status;
+      badge.className = 'px-1.5 py-0.5 rounded font-mono text-xs font-semibold border ham-border ' +
+        (path.status === 'CLEAR' ? 'ham-good' : path.status === 'DIFFRACTION' ? 'ham-warn' : 'ham-bad');
+
+      // Great Circle
+      const spT = bearingTrueDeg(state.pinA.x, state.pinA.y, state.pinB.x, state.pinB.y);
+      const lpT = (spT + 180) % 360;
+      document.getElementById('gcShort').textContent = `${spT.toFixed(0)}°T / ${toMagDeg(spT).toFixed(0)}°M`;
+      document.getElementById('gcLong').textContent = `${lpT.toFixed(0)}°T / ${toMagDeg(lpT).toFixed(0)}°M`;
+
+      // Grids & SOTA
+      const fmtM = m => m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`;
+      document.getElementById('gridCompass').innerHTML = `
+        <div class="ham-card border rounded px-2 py-1">N: <strong>${fmtM(edges.northM)}</strong></div>
+        <div class="ham-card border rounded px-2 py-1">S: <strong>${fmtM(edges.southM)}</strong></div>
+        <div class="ham-card border rounded px-2 py-1">E: <strong>${fmtM(edges.eastM)}</strong></div>
+        <div class="ham-card border rounded px-2 py-1">W: <strong>${fmtM(edges.westM)}</strong></div>
+        <div class="col-span-2 ham-card border rounded px-2 py-1">Nearest 4-Corner: <strong>${fmtM(edges.cornerM)}</strong></div>
+      `;
+      const jBadge = document.getElementById('jitterBadge');
+      if (minEdge[1] < 60) {
+        jBadge.textContent = 'JITTER WARN ±50m';
+        jBadge.className = 'px-1.5 py-0.5 rounded font-mono text-xs border ham-border ham-warn';
+      } else {
+        jBadge.textContent = 'INSIDE';
+        jBadge.className = 'px-1.5 py-0.5 rounded font-mono text-xs border ham-border ham-good';
+      }
+      document.getElementById('sotaStats').textContent =
+        `Peak: ${Math.round(peakElev)} m · AZ Floor: ${Math.round(sotaAz.floor)} m (-25 m) · Area: ${(sotaAz.areaM2 / 10000).toFixed(1)} ha`;
+
+      // Reachable Stations table
+      const ranked = stations.map(s => {
+        const r = evalPath(state.pinA.x, state.pinA.y, s.x, s.y, state.freqMhz, state.txAgl, s.agl || 5, state.txWatts);
+        const bt = bearingTrueDeg(state.pinA.x, state.pinA.y, s.x, s.y);
+        return { ...s, margin: r.margin, status: r.status, distKm: r.totalD / 1000, bt };
+      }).sort((a, b) => b.margin - a.margin);
+      document.getElementById('reachCount').textContent = `${ranked.filter(r => r.status !== 'BLOCKED').length}/${ranked.length} open`;
+      document.getElementById('stationList').innerHTML = ranked.map(s => `
+        <button type="button" data-plot-st="${s.id}" class="ham-btn w-full text-left ham-surface border rounded px-2.5 py-1.5 flex items-center justify-between gap-2 hover:opacity-90">
+          <div class="min-w-0">
+            <div class="font-mono font-semibold truncate">${s.id} <span class="font-normal ham-muted">${s.byo ? '[BYO]' : '[' + s.kind + ']'}</span></div>
+            <div class="ham-muted truncate">${s.name} · ${s.freq}</div>
+          </div>
+          <div class="text-right font-mono tabular shrink-0">
+            <div class="${s.status === 'CLEAR' ? 'ham-good' : s.status === 'DIFFRACTION' ? 'ham-warn' : 'ham-bad'} font-semibold">${s.status}</div>
+            <div class="ham-muted">${s.distKm.toFixed(1)}km ${Math.round(toMagDeg(s.bt))}°M</div>
+          </div>
+        </button>
+      `).join('');
+
+      document.querySelectorAll('[data-plot-st]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const st = stations.find(x => x.id === btn.dataset.plotSt);
+          if (!st) return;
+          state.pinB = { x: st.x, y: st.y };
+          state.rxAgl = st.agl || 5;
+          document.getElementById('rxAgl').value = state.rxAgl;
+          document.getElementById('rxAglVal').textContent = `${state.rxAgl} m`;
+          refreshViewsheds();
+          renderAll();
+        });
+      });
+
+      // Foxhunt bearings
+      document.getElementById('bearingList').innerHTML = foxObservers.map(o => `
+        <div class="ham-surface border rounded px-2.5 py-1.5 flex items-center justify-between">
+          <span>${o.label}</span>
+          <span>${o.brgTrue.toFixed(0)}°T / ${toMagDeg(o.brgTrue).toFixed(0)}°M</span>
+        </div>
+      `).join('');
+    }
+
+    function renderUls() {
+      const q = document.getElementById('ulsInput').value.trim().toLowerCase();
+      const hits = ulsDb.filter(r =>
+        !q || r.call.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.qth.toLowerCase().includes(q)
+      ).slice(0, 5);
+      document.getElementById('ulsResults').innerHTML = hits.length
+        ? hits.map(r => `
+          <div class="ham-surface border rounded px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs font-mono">
+            <span><strong>${r.call}</strong> <span class="ham-muted">${r.name}</span></span>
+            <span class="ham-muted shrink-0">${r.cls} · ${r.qth.split('·')[1] || ''}</span>
+          </div>`).join('')
+        : `<div class="ham-muted font-mono text-xs px-1">No local matches in sample index.</div>`;
+    }
+
+    // ---------------------------------------------------------
+    // 9. Event Wiring
+    // ---------------------------------------------------------
+    const root = document.getElementById('hamRoot');
+
+    function setTheme(t) {
+      state.theme = t;
+      root.dataset.hamTheme = t;
+      document.querySelectorAll('[data-theme-btn]').forEach(b => {
+        const active = b.dataset.themeBtn === t;
+        b.classList.toggle('ham-accent-bg', active);
+        b.classList.toggle('ham-surface', !active);
+      });
+      renderAll();
+    }
+    document.querySelectorAll('[data-theme-btn]').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.themeBtn)));
+
+    document.getElementById('glovedToggle').addEventListener('click', (e) => {
+      state.gloved = !state.gloved;
+      root.dataset.gloved = String(state.gloved);
+      e.currentTarget.setAttribute('aria-pressed', String(state.gloved));
+      e.currentTarget.textContent = `Gloved 56px: ${state.gloved ? 'ON' : 'OFF'}`;
+    });
+
+    document.querySelectorAll('[data-tab]').forEach(tab => {
+      tab.addEventListener('click', () => {
+        state.activeTab = tab.dataset.tab;
+        document.querySelectorAll('[data-tab]').forEach(t => t.setAttribute('aria-selected', String(t === tab)));
+        document.querySelectorAll('[data-panel]').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== state.activeTab));
+      });
+    });
+
+    document.querySelectorAll('[data-place]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.placeMode = btn.dataset.place;
+        document.querySelectorAll('[data-place]').forEach(b => {
+          const active = b === btn;
+          b.classList.toggle('ham-accent-bg', active);
+          b.classList.toggle('font-semibold', active);
+          b.classList.toggle('ham-surface', !active);
+        });
+      });
+    });
+
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const nx = Math.max(0.02, Math.min(0.98, (e.clientX - rect.left) / rect.width));
+      const ny = Math.max(0.02, Math.min(0.98, (e.clientY - rect.top) / rect.height));
+      if (state.placeMode === 'A') state.pinA = { x: nx, y: ny };
+      else state.pinB = { x: nx, y: ny };
+      refreshViewsheds();
+      renderAll();
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      const [lon, lat] = toLonLat(nx, ny);
+      const bt = bearingTrueDeg(state.pinA.x, state.pinA.y, nx, ny);
+      const dKm = distMeters(state.pinA.x, state.pinA.y, nx, ny) / 1000;
+      document.getElementById('mapHoverReadout').textContent =
+        `${toMaidenhead(lat, lon, 8)} · ${Math.round(sampleElev(nx, ny))} m · ${dKm.toFixed(2)} km @ ${bt.toFixed(0)}°T (${toMagDeg(bt).toFixed(0)}°M)`;
+    });
+
+    document.getElementById('bandSelect').addEventListener('change', (e) => { state.freqMhz = Number(e.target.value); renderAll(); });
+    document.getElementById('txAgl').addEventListener('input', (e) => { state.txAgl = Number(e.target.value); document.getElementById('txAglVal').textContent = `${state.txAgl} m`; refreshViewsheds(); renderAll(); });
+    document.getElementById('rxAgl').addEventListener('input', (e) => { state.rxAgl = Number(e.target.value); document.getElementById('rxAglVal').textContent = `${state.rxAgl} m`; refreshViewsheds(); renderAll(); });
+    document.getElementById('txPwr').addEventListener('input', (e) => {
+      state.txWatts = Number(e.target.value);
+      document.getElementById('txPwrVal').textContent = `${state.txWatts} W (${(10 * Math.log10(state.txWatts * 1000)).toFixed(1)} dBm)`;
+      renderAll();
+    });
+
+    function wireToggle(id, key, label) {
+      const btn = document.getElementById(id);
+      btn.addEventListener('click', () => {
+        state[key] = !state[key];
+        btn.setAttribute('aria-pressed', String(state[key]));
+        btn.textContent = label ? `${label}: ${state[key] ? 'ON' : 'OFF'}` : (state[key] ? 'ON' : 'OFF');
+        renderAll();
+      });
+    }
+    wireToggle('toggleViewshed', 'showViewshed', '360° Viewshed');
+    wireToggle('toggleRelay', 'showRelay', 'Relay A↔B');
+    wireToggle('toggleGreyline', 'showGreyline', 'Greyline Band');
+    wireToggle('toggleM3', 'showM3', 'FCC M3 Soil');
+    wireToggle('toggleSotaAz', 'showSotaAz', '');
+    wireToggle('toggleFoxhunt', 'showFoxhunt', 'Heatmap');
+    wireToggle('toggleTerrainMask', 'terrainMask', 'Terrain-Mask Multipath Filter');
+
+    document.getElementById('utcSlider').addEventListener('input', (e) => {
+      state.utcHour = Number(e.target.value);
+      const hh = Math.floor(state.utcHour), mm = state.utcHour % 1 ? '30' : '00';
+      document.getElementById('utcLabel').textContent = `${String(hh).padStart(2, '0')}:${mm} UTC`;
+      drawMap();
+    });
+
+    document.querySelectorAll('[data-grid-lvl]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.gridLevel = Number(btn.dataset.gridLvl);
+        document.querySelectorAll('[data-grid-lvl]').forEach(b => {
+          const active = b === btn;
+          b.classList.toggle('ham-accent-bg', active);
+          b.classList.toggle('font-semibold', active);
+          b.classList.toggle('ham-surface', !active);
+        });
+        renderAll();
+      });
+    });
+
+    document.getElementById('bwSlider').addEventListener('input', (e) => {
+      state.beamwidth = Number(e.target.value);
+      document.getElementById('bwVal').textContent = `±${state.beamwidth}°`;
+      if (state.showFoxhunt) drawMap();
+    });
+
+    document.getElementById('ulsInput').addEventListener('input', renderUls);
+
+    // Exporters
+    function downloadText(filename, text) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+
+    document.getElementById('exportHfta').addEventListener('click', () => {
+      const p = evalPath(state.pinA.x, state.pinA.y, state.pinB.x, state.pinB.y, state.freqMhz, state.txAgl, state.rxAgl, state.txWatts);
+      const lines = p.samples.slice(0, 12).map(s => `${(s.d * 3.28084).toFixed(0)} ${(s.terr * 3.28084).toFixed(1)}`).join('\n');
+      const full = p.samples.map(s => `${(s.d * 3.28084).toFixed(0)} ${(s.terr * 3.28084).toFixed(1)}`).join('\n') + '\n';
+      const pre = document.getElementById('exportPreview');
+      pre.classList.remove('hidden');
+      pre.textContent = `# HFTA .PRO Preview (ft dist, ft elev)\n${lines}\n...`;
+      downloadText('qth_radial.PRO', full);
+    });
+
+    document.getElementById('exportGpredict').addEventListener('click', () => {
+      const h = computeHorizonSamples();
+      const body = '# Azimuth(deg) MinElev(deg)\n' + h.map(s => `${s.az} ${s.elev.toFixed(1)}`).join('\n') + '\n';
+      const pre = document.getElementById('exportPreview');
+      pre.classList.remove('hidden');
+      pre.textContent = body.split('\n').slice(0, 10).join('\n') + '\n...';
+      downloadText('qth_horizon.hrz', body);
+    });
+
+    document.getElementById('importChirp').addEventListener('click', () => {
+      const raw = document.getElementById('chirpBox').value.trim();
+      const status = document.getElementById('ioStatus');
+      if (!raw) { status.textContent = 'Enter a CSV line first.'; return; }
+      const parts = raw.split(',').map(s => s.trim());
+      if (parts.length < 7) { status.textContent = 'Need 7 comma fields: Name,Freq,Offset,Tone,Mode,xNorm,yNorm'; return; }
+      const id = parts[0].slice(0, 10);
+      const x = Math.max(0.05, Math.min(0.95, Number(parts[5]) || 0.5));
+      const y = Math.max(0.05, Math.min(0.95, Number(parts[6]) || 0.5));
+      stations = stations.filter(s => s.id !== id).concat([{
+        id, kind: 'BYO', name: 'Local BYO Channel', freq: parts[1], mode: parts[4] || 'FM', x, y, agl: 10, byo: true
+      }]);
+      status.textContent = `Imported local-only "${id}" (never synced outbound).`;
+      renderAll();
+    });
+
+    document.getElementById('exportChirp').addEventListener('click', () => {
+      const header = 'Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,Mode';
+      const rows = stations.map((s, i) => `${i + 1},${s.id},${s.freq.split(' ')[0]},,0.000,,100.0,100.0,023,NN,${s.mode}`);
+      const csv = [header, ...rows].join('\n') + '\n';
+      downloadText('hamzim_reachable_chirp.csv', csv);
+      document.getElementById('ioStatus').textContent = `Exported ${stations.length} channels to CHIRP CSV.`;
+    });
+
+    // Live host theme sync
+    window.addEventListener('themechange', () => {
+      if (state.theme === 'day') drawMap();
+    });
+
+    setTheme('dim');
+    renderUls();
+  })();
+  </script>
+</body>
+</html>

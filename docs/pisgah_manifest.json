@@ -1,0 +1,180 @@
+{
+  "region": "us-nc-pisgah",
+  "title": "Pisgah National Forest & Looking Glass Rock, NC",
+  "generated_at": "2026-12-15T23:31:48.587278+00:00",
+  "bbox": [
+    -82.9,
+    35.22,
+    -82.68,
+    35.38
+  ],
+  "area_km2": 355.2017,
+  "encoding": {
+    "scheme": "mapbox-terrain-rgb",
+    "format": "webp-lossless",
+    "tile_size": 256,
+    "halo_px": 2,
+    "buf_px": 260,
+    "offset_m": -10000.0,
+    "step_m": 0.1
+  },
+  "elev_min_m": 631.14,
+  "elev_max_m": 1893.33,
+  "wall_clock_seconds": 447.307,
+  "tiles_per_second": 2.29,
+  "peak_scratch_bytes": 726722462,
+  "chunks_processed": 4,
+  "skipped_flat_lidar_tiles": 0,
+  "workers": 16,
+  "chunk_deg": 0.12,
+  "selective_lidar_slope_deg": 0.0,
+  "pmtiles_path": "/out/us-nc-pisgah/terrazim_us-nc-pisgah_terrain.pmtiles",
+  "pmtiles_bytes": 18516511,
+  "pois_path": "/out/us-nc-pisgah/data/backcountry_pois.geojson",
+  "map_config_path": "/out/us-nc-pisgah/map-config.json",
+  "zim_path": "/out/terrazim_us_nc_pisgah.zim",
+  "zim_bytes": 48085035,
+  "sources": {
+    "counts": {
+      "cop30": 1,
+      "usgs10m": 1,
+      "usgs1m": 12
+    },
+    "cop30_urls": [
+      "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N35_00_W083_00_DEM/Copernicus_DSM_COG_10_N35_00_W083_00_DEM.tif"
+    ],
+    "usgs10m_urls": [
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n36w083/USGS_13_n36w083.tif"
+    ],
+    "usgs1m_urls": [
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NC_Phase5_2018_A18/TIFF/USGS_1M_17_x32y389_NC_Phase5_2018_A18.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NC_Phase5_2018_A18/TIFF/USGS_1M_17_x32y390_NC_Phase5_2018_A18.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NC_Phase5_2018_A18/TIFF/USGS_1M_17_x32y391_NC_Phase5_2018_A18.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NC_Phase5_2018_A18/TIFF/USGS_1M_17_x32y392_NC_Phase5_2018_A18.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NC_Phase5_2018_A18/TIFF/USGS_1M_17_x33y389_NC_Phase5_2018_A18.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NC_Phase5_2018_A18/TIFF/USGS_1M_17_x33y390_NC_Phase5_2018_A18.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NC_Phase5_2018_A18/TIFF/USGS_1M_17_x33y391_NC_Phase5_2018_A18.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NC_Phase5_2018_A18/TIFF/USGS_1M_17_x33y392_NC_Phase5_2018_A18.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NC_Phase5_2018_A18/TIFF/USGS_1M_17_x34y389_NC_Phase5_2018_A18.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NC_Phase5_2018_A18/TIFF/USGS_1M_17_x34y390_NC_Phase5_2018_A18.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NC_Phase5_2018_A18/TIFF/USGS_1M_17_x34y391_NC_Phase5_2018_A18.tif",
+      "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NC_Phase5_2018_A18/TIFF/USGS_1M_17_x34y392_NC_Phase5_2018_A18.tif"
+    ]
+  },
+  "tiers": {
+    "terrain-base": {
+      "tile_count": 49,
+      "total_bytes": 2733276,
+      "bytes_per_tile": 55781.14,
+      "bytes_per_km2": 7695.0,
+      "elev_min_m": 631.14,
+      "elev_max_m": 1893.04,
+      "zooms": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "by_zoom": {
+        "8": {
+          "tile_count": 1,
+          "total_bytes": 3942,
+          "bytes_per_tile": 3942.0,
+          "bytes_per_km2": 11.1
+        },
+        "9": {
+          "tile_count": 1,
+          "total_bytes": 13966,
+          "bytes_per_tile": 13966.0,
+          "bytes_per_km2": 39.32
+        },
+        "10": {
+          "tile_count": 1,
+          "total_bytes": 52544,
+          "bytes_per_tile": 52544.0,
+          "bytes_per_km2": 147.93
+        },
+        "11": {
+          "tile_count": 4,
+          "total_bytes": 192316,
+          "bytes_per_tile": 48079.0,
+          "bytes_per_km2": 541.43
+        },
+        "12": {
+          "tile_count": 12,
+          "total_bytes": 755078,
+          "bytes_per_tile": 62923.17,
+          "bytes_per_km2": 2125.77
+        },
+        "13": {
+          "tile_count": 30,
+          "total_bytes": 1715430,
+          "bytes_per_tile": 57181.0,
+          "bytes_per_km2": 4829.45
+        }
+      }
+    },
+    "terrain-lidar": {
+      "tile_count": 488,
+      "total_bytes": 15781474,
+      "bytes_per_tile": 32339.09,
+      "bytes_per_km2": 44429.61,
+      "elev_min_m": 632.7,
+      "elev_max_m": 1893.33,
+      "zooms": [
+        14,
+        15
+      ],
+      "by_zoom": {
+        "14": {
+          "tile_count": 110,
+          "total_bytes": 4650074,
+          "bytes_per_tile": 42273.4,
+          "bytes_per_km2": 13091.36
+        },
+        "15": {
+          "tile_count": 378,
+          "total_bytes": 11131400,
+          "bytes_per_tile": 29448.15,
+          "bytes_per_km2": 31338.25
+        }
+      }
+    },
+    "terrain-30m-compare": {
+      "tile_count": 488,
+      "total_bytes": 10487466,
+      "bytes_per_tile": 21490.71,
+      "bytes_per_km2": 29525.38,
+      "elev_min_m": 632.59,
+      "elev_max_m": 1891.85,
+      "zooms": [
+        14,
+        15
+      ],
+      "by_zoom": {
+        "14": {
+          "tile_count": 110,
+          "total_bytes": 3481014,
+          "bytes_per_tile": 31645.58,
+          "bytes_per_km2": 9800.11
+        },
+        "15": {
+          "tile_count": 378,
+          "total_bytes": 7006452,
+          "bytes_per_tile": 18535.59,
+          "bytes_per_km2": 19725.28
+        }
+      }
+    }
+  },
+  "hydrography": {
+    "path": "/out/us-nc-pisgah/data/hydrography.geojson",
+    "bytes": 1471664,
+    "feature_count": 2218,
+    "flowline_count": 2153,
+    "waterbody_count": 65,
+    "named_waterways_count": 123
+  }
+}

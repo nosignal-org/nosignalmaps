@@ -1,0 +1,309 @@
+{
+  "type": "FeatureCollection",
+  "name": "yosemite_backcountry_pois",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -119.6377,
+          37.7341
+        ]
+      },
+      "properties": {
+        "name": "El Capitan",
+        "category": "summit_wall",
+        "elev_m": 2307.0,
+        "mgrs": "11SKB6756379589",
+        "notes": "914m vertical granite monolith on north side of Yosemite Valley; classic big-wall landmark."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -119.5332,
+          37.7459
+        ]
+      },
+      "properties": {
+        "name": "Half Dome",
+        "category": "summit",
+        "elev_m": 2694.0,
+        "mgrs": "11SKB7680880644",
+        "notes": "Iconic granodiorite dome at eastern valley head; cables route and primary LOS benchmark."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -119.5973,
+          37.7568
+        ]
+      },
+      "properties": {
+        "name": "Upper Yosemite Falls",
+        "category": "waterfall_crest",
+        "elev_m": 1978.0,
+        "mgrs": "11SKB7119382009",
+        "notes": "Brink of Upper Yosemite Fall (435m drop) overlooking Yosemite Village and Sentinel Rock."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -119.5897,
+          37.7486
+        ]
+      },
+      "properties": {
+        "name": "Yosemite Village",
+        "category": "basecamp_hub",
+        "elev_m": 1216.0,
+        "mgrs": "11SKB7183881080",
+        "notes": "Valley floor visitor center, SAR cache, and primary staging hub."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -119.6025,
+          37.7418
+        ]
+      },
+      "properties": {
+        "name": "Camp 4",
+        "category": "campground",
+        "elev_m": 1218.0,
+        "mgrs": "11SKB7068980357",
+        "notes": "Historic climbers' walk-in camp below Columbia Boulder and Yosemite Falls."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -119.5734,
+          37.7276
+        ]
+      },
+      "properties": {
+        "name": "Glacier Point",
+        "category": "overlook",
+        "elev_m": 2199.0,
+        "mgrs": "11SKB7321078710",
+        "notes": "South rim overlook ~975m above Curry Village with unobstructed LOS across Half Dome and Valley."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -119.5844,
+          37.7229
+        ]
+      },
+      "properties": {
+        "name": "Sentinel Dome",
+        "category": "summit",
+        "elev_m": 2476.0,
+        "mgrs": "11SKB7222678215",
+        "notes": "360-degree granite dome on south rim; prime VHF/UHF/GMRS line-of-sight vantage."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -119.5493,
+          37.7487
+        ]
+      },
+      "properties": {
+        "name": "Mirror Lake",
+        "category": "water_feature",
+        "elev_m": 1248.0,
+        "mgrs": "11SKB7539880993",
+        "notes": "Tenaya Canyon seasonal lake nestled directly beneath Half Dome's northwest face."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -119.615,
+          37.7225
+        ]
+      },
+      "properties": {
+        "name": "Merced River Flat Camp Bench",
+        "category": "bivouac_zone",
+        "elev_m": 1198.0,
+        "mgrs": "11SKB6952778246",
+        "notes": "Low-slope (<5 deg) alluvial bench along Merced River corridor suitable for field staging."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -119.584,
+          37.7232
+        ]
+      },
+      "properties": {
+        "name": "Sentinel Dome GMRS/SAR Repeater",
+        "category": "comms_repeater",
+        "elev_m": 2472.0,
+        "mgrs": "11SKB7226278248",
+        "notes": "Sample tactical GMRS Ch 18 / 462.625 MHz (+5 MHz) & 2m ham LOS relay covering Valley floor."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -119.5738,
+          37.7279
+        ]
+      },
+      "properties": {
+        "name": "Glacier Point VHF Relay",
+        "category": "comms_repeater",
+        "elev_m": 2196.0,
+        "mgrs": "11SKB7317678744",
+        "notes": "Sample secondary VHF/LoRa Meshtastic node covering Tenaya Canyon and Half Dome approach."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -119.615,
+            37.7225
+          ],
+          [
+            -119.6025,
+            37.7418
+          ],
+          [
+            -119.5897,
+            37.7486
+          ],
+          [
+            -119.5493,
+            37.7487
+          ]
+        ]
+      },
+      "properties": {
+        "name": "Merced River Valley Floor Corridor",
+        "category": "trail",
+        "elev_m": 1208.0,
+        "mgrs": "11SKB7183881080",
+        "notes": "Low-grade valley floor connector from Merced River Bench via Camp 4 to Yosemite Village and Mirror Lake."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -119.6015,
+            37.734
+          ],
+          [
+            -119.591,
+            37.731
+          ],
+          [
+            -119.5844,
+            37.7229
+          ],
+          [
+            -119.5734,
+            37.7276
+          ]
+        ]
+      },
+      "properties": {
+        "name": "Four Mile Trail (Valley to Glacier Point)",
+        "category": "trail",
+        "elev_m": 1705.0,
+        "mgrs": "11SKB7222678215",
+        "notes": "Steep south-wall switchback corridor climbing 975m from Merced River corridor to Glacier Point & Sentinel Dome."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -119.6025,
+            37.7418
+          ],
+          [
+            -119.6002,
+            37.7495
+          ],
+          [
+            -119.5973,
+            37.7568
+          ]
+        ]
+      },
+      "properties": {
+        "name": "Upper Yosemite Falls Trail",
+        "category": "trail",
+        "elev_m": 1620.0,
+        "mgrs": "11SKB7091581206",
+        "notes": "Exposed south-facing granite switchbacks ascending from Camp 4 to Upper Yosemite Falls crest."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -119.5493,
+            37.7487
+          ],
+          [
+            -119.5415,
+            37.7468
+          ],
+          [
+            -119.5332,
+            37.7459
+          ]
+        ]
+      },
+      "properties": {
+        "name": "Mist / Half Dome Approach Segment",
+        "category": "trail",
+        "elev_m": 1950.0,
+        "mgrs": "11SKB7608080764",
+        "notes": "Eastern canyon approach linking Mirror Lake basin toward Half Dome sub-dome and summit cables."
+      }
+    }
+  ]
+}

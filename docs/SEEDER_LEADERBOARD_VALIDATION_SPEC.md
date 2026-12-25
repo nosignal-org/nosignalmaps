@@ -1,0 +1,36 @@
+# NoSignalMesh — Seeder Leaderboard Validation Specification (`LB-01`–`LB-14`)
+
+- **Document Status:** Canonical Test & Acceptance Gate (`nosignalmesh.leaderboard.v1`)
+- **Companion Docs:** [Technical Specification (`SEEDER_LEADERBOARD_SPEC.md`)](SEEDER_LEADERBOARD_SPEC.md) · [Brand Architecture (`BRAND_ARCHITECTURE.md`)](BRAND_ARCHITECTURE.md) · [Seed-Gate Validation (`SEED_GATE_VALIDATION_SPEC.md`)](SEED_GATE_VALIDATION_SPEC.md)
+
+---
+
+## 1. Automated Verification Gates
+
+| Gate | Command | Pass Criteria |
+| :--- | :--- | :--- |
+| **G1 — Worker TypeScript Check** | `cd deploy/leaderboard-worker && npm run check` | Exits `0` via `../../viewer/node_modules/.bin/tsc --noEmit -p tsconfig.json` with zero `deploy/leaderboard-worker/node_modules/` present. |
+| **G2 — Worker Offline Unit & D1/Crypto Suite** | `cd deploy/leaderboard-worker && node --test test/worker.test.mjs` | `100%` pass under Node 22 (`node:sqlite` + real WebCrypto Ed25519 + pure-TS BLAKE3-256), zero network calls. |
+| **G3 — Anti-Cheat Audit & Sink Validator** | `.venv/bin/python scripts/leaderboard_audit.py --smoke` | Exits `0`, validates `pipeline_sink.json` (`parquet`, `dt`/`hr` Hive partitions, zero PII), and executes exact `audit.sql` queries. |
+| **G4 — Rust Edge Seeder & Hygiene Suite** | `cd rust/openmapzim-iroh && cargo test --offline` and `.venv/bin/pytest tests/test_seeder_leaderboard.py tests/test_public_repo_hygiene.py tests/test_branding_consistency.py -v` | `100%` pass offline; zero `arrow`/`parquet`/`polars`/`duckdb`/`vector` crates in `nosignalmesh-node`; zero hygiene or branding violations. |
+
+---
+
+## 2. Validation Test Matrix (`LB-01`–`LB-14`)
+
+| Test ID | Scenario | Setup & Executed Actions | Pass Assertions |
+| :--- | :--- | :--- | :--- |
+| **`LB-01`** | **Default opt-out & legacy `PolicyConfig` compatibility** | Deserialize a persisted `mesh_config.json` lacking `leaderboard_opt_in`; start `nosignalmesh-node` with default settings. | `leaderboard_opt_in` defaults to `false`; deserialization succeeds; zero outbound leaderboard HTTP requests occur and no `seeder_lid` is exposed to peers. |
+| **`LB-02`** | **Isolated `leaderboard_keypair` & `BLAKE3` LID/callsign** | Initialize `LeaderboardIdentity::load_or_create` alongside `node_key.json` (`EndpointId`) and `private_sync_key.json`. | `leaderboard_pubkey` is strictly distinct from both `EndpointId` and `private_sync_key`; `lid` matches `BLAKE3("nosignal-lid-v1:" \|\| leaderboard_pubkey)[:12]` across Rust, Python, and Worker TS. |
+| **`LB-03`** | **Air-gap / LAN / Metered mode suppression** | Enable `leaderboard_opt_in = true`, then test `Airgapped`, `LanMdns`, `Metered`, and `RelayMode::Disabled`. | `is_leaderboard_active()` returns `false` in all four restricted modes; `/nosignalmesh/receipt/1` refuses receipt attestation and zero outbound telemetry is emitted. |
+| **`LB-04`** | **`140 B` `NSR1` binary frame & Ed25519 verification** | Construct a `140`-byte `NSR1` receipt (`16 KiB`-aligned `verified_bytes`), submit valid frame, then submit flipped payload byte and flipped signature byte to `POST /v1/receipts/batch`. | Valid frame returns `accepted: 1`; payload tamper and signature tamper fail verification (`invalid_signature` / `unaligned_bao_milestone`) and are never credited. |
+| **`LB-05`** | **Preserved `/nosignalmesh/bao-range/1` & `/nosignalmesh/receipt/1` exchange** | Serve `16 KiB` BAO chunk milestones over `/nosignalmesh/bao-range/1` (49-byte request / 17-byte response), then exchange `140 B` receipt over `/nosignalmesh/receipt/1`. | `/nosignalmesh/bao-range/1` wire format remains untouched; opt-in seeder enqueues receipt into `leaderboard_receipts.json` (bounded `<= 4096`) and flushes to mock endpoint. |
+| **`LB-06`** | **Self-seeding & unaligned milestone rejection** | Submit a receipt where `seeder_lid == downloader_lid` and a receipt where `verified_bytes` is not a multiple of `16,384`. | Worker rejects self-seeding (`self_seeding_forbidden`) and unaligned bytes (`unaligned_bao_milestone`) with `credited_bytes = 0`. |
+| **`LB-07`** | **Hourly epoch deduplication** | Submit the exact same valid `(seeder_lid, downloader_lid, pack_blake3_root, hour_epoch)` receipt twice to `POST /v1/receipts/batch`. | First submission credits bytes (`accepted: 1`); second returns `duplicates: 1` without double-counting D1 totals or emitting duplicate pipeline events. |
+| **`LB-08`** | **`1×` per-pack cap across epochs** | Configure `pack_size_bytes = 65,536`. Submit `49,152` bytes in `hour_epoch = H`, `32,768` bytes in `H + 1`, and `16,384` bytes in `H + 2`. | `H` credits `49,152`; `H + 1` clamps to remaining `16,384`; `H + 2` rejects with `pack_cap_exceeded`. Total credited equals `1×` (`65,536`). |
+| **`LB-09`** | **Daily-salted ASN HMAC & zero raw IP persistence** | Submit receipt with `X-NoSignal-ASN: AS64512` and `CF-Connecting-IP: 198.51.100.42`; compare `asn_hmac` across same-day hours vs next UTC day. | `asn_hmac` is deterministic within a UTC day, rotates cleanly across midnight UTC, and raw IP `198.51.100.42` never appears in D1 rows or `RECEIPT_PIPELINE` records. |
+| **`LB-10`** | **`/nosignalmesh/bao-range/1` spot-check rarity multiplier** | Record a passing spot-check via `POST /v1/spot-check/record` (`verified_seeder_count = 1`), then submit valid receipt for that pack. | `packs_catalog` applies `rarity_multiplier = 2.0`, boosting `weighted_score` in `GET /v1/leaderboard`. |
+| **`LB-11`** | **Cryptographic handle claiming & replay protection** | Fetch `nonce` via `GET /v1/claim/challenge`, sign `"nosignal-claim-v1:" \|\| nonce \|\| "\0" \|\| handle` via `claim-sign`, test wrong key (`401`), valid key (`200`), and replay (`409`). | Valid signature binds `handle` in `claims` and surfaces `claimed_handle` on `GET /v1/leaderboard`; wrong key returns `401`; nonce reuse returns `409`; zero shipping PII exists in DB. |
+| **`LB-12`** | **Basin Pipelines R2 Parquet sink validation** | Run `validate_pipeline_sink()` (`scripts/leaderboard_audit.py --validate-sink-only`) on `deploy/leaderboard-worker/pipeline_sink.json`. | Asserts `destination.type == "r2"`, `format == "parquet"`, Hive partitioning `dt`/`hr`, `raw_ip_persisted === false`, `pii_fields_allowed === false`, and zero PII columns. |
+| **`LB-13`** | **DuckDB / SQLite3 anti-cheat audit (`audit.sql`)** | Run `scripts/leaderboard_audit.py --smoke` (and JSON/Parquet fixtures) exercising `audit.sql` queries against healthy seeders, reciprocal `A <-> B` wash clusters, `> 1×` cap breaches, and single-ASN Sybil bursts. | Healthy 3-downloader seeder produces `0` flags; reciprocal/`> 60%`/`< 3` downloader clusters appear in `closed_loop_clusters`; `> pack_size_bytes` appears in `pack_cap_violations`; `>= 3` downloaders on same `asn_hmac` appear in `sybil_asn_bursts`. |
+| **`LB-14`** | **Zero Parquet/Vector crates & public repo hygiene** | Inspect `rust/openmapzim-iroh/Cargo.toml`, `Cargo.lock`, `cargo tree --offline`, and binary strings; run `tests/test_public_repo_hygiene.py` and `tests/test_branding_consistency.py`. | Zero `arrow`, `parquet`, `polars`, `duckdb`, or `vector` crates in `nosignalmesh-node`; zero backlog IDs, personal handles, home paths, Cloudflare Account IDs, or private site labels across public files. |

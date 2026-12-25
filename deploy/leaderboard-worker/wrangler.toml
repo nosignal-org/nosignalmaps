@@ -1,0 +1,31 @@
+# Cloudflare Worker Blueprint — NoSignalMesh Seeder Leaderboard
+# NOTE: Blueprint only. Populate real IDs and secret bindings in a private deployment environment.
+# Never commit Cloudflare Account IDs, API tokens, or secret salts into source control.
+# account_id = "<CLOUDFLARE_ACCOUNT_ID>"
+
+name = "nosignalmesh-leaderboard-worker"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[vars]
+ENVIRONMENT = "blueprint"
+MAX_RECEIPTS_PER_BATCH = "256"
+CLAIM_CHALLENGE_TTL_S = "600"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nosignalmesh-leaderboard"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[r2_buckets]]
+binding = "PARQUET_BUCKET"
+bucket_name = "nosignalmesh-leaderboard-parquet"
+
+[[pipelines]]
+binding = "RECEIPT_PIPELINE"
+pipeline = "nosignalmesh-receipts-parquet"
+
+# Required Cloudflare Worker Secrets (provision via `wrangler secret put`):
+# - DAILY_ASN_SALT: High-entropy base secret mixed with UTC YYYYMMDD to derive daily HMAC keys.
+# - SPOT_CHECK_BEARER_TOKEN (optional): Shared bearer token authenticating /v1/spot-check/record callers.

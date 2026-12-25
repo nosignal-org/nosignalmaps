@@ -1,0 +1,1511 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NoSignalMesh Console — Self-Hosted P2P Seeder &amp; Mesh Telemetry</title>
+  <meta name="description" content="Self-hosted format-agnostic Iroh/BLAKE3 P2P file and pack seeder, speed-test auto-tune, overnight allowance scheduling, chunk verification inventory, and opt-in leaderboard console for nosignalmesh-node.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f8a5f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='12 3 20 7.5 20 16.5 12 21 4 16.5 4 7.5 12 3'/%3E%3Ccircle cx='12' cy='12' r='2.2'/%3E%3Cpath d='M12 3v6.8M20 7.5l-6.1 3.4M20 16.5l-6.1-3.4M12 21v-6.8M4 16.5l6.1-3.4M4 7.5l6.1 3.4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="mesh.css?v=20261219c">
+</head>
+<body class="mesh-page" data-active-view="basic">
+  <a class="skip-link" href="#main">Skip to operator console</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div class="shell-left">
+        <a class="brand-mark" href="#main">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="12 3 20 7.5 20 16.5 12 21 4 16.5 4 7.5 12 3"></polygon>
+            <circle cx="12" cy="12" r="2.2"></circle>
+            <path d="M12 3v6.8M20 7.5l-6.1 3.4M20 16.5l-6.1-3.4M12 21v-6.8M4 16.5l6.1-3.4M4 7.5l6.1 3.4"></path>
+          </svg>
+          <span>NoSignalMesh</span>
+        </a>
+
+        <div class="view-switch" role="group" aria-label="Console view mode" data-testid="view-mode-switch">
+          <button type="button" class="view-switch-btn" data-view-mode="basic" aria-pressed="true">Basic</button>
+          <button type="button" class="view-switch-btn" data-view-mode="advanced" aria-pressed="false">Advanced</button>
+          <button type="button" class="tip-btn" aria-label="Explain Basic and Advanced views" data-tip="Switches between the simplified Basic setup flow (speed test, 24h schedule, opt-in leaderboard) and the full Advanced operator workbench (RRD charts, quotas, pack tool, Garmin export, Seed-Gate)." data-tip-rec="Start in Basic; switch to Advanced for raw quotas, NAS mounts, or Seed-Gate audits." data-tip-why="Keeps daily calibration simple while every operator control remains one click away.">?</button>
+        </div>
+      </div>
+
+      <nav class="console-nav" aria-label="Console sections">
+        <ul class="nav-links">
+          <li><a href="#telemetry-section" aria-current="page">Telemetry</a></li>
+          <li><a href="#controls-section">Controls</a></li>
+          <li><a href="#inventory-section">Files &amp; Packs</a></li>
+          <li><a href="#peers-section">Peers &amp; Swarm</a></li>
+          <li><a href="#seed-gate-section">Seed-Gate</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-pill" id="header-service-pill">nosignalmesh-node · /api/mesh</div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Operator Header & Live Status Strip (shared by Basic & Advanced) -->
+    <section class="mesh-topbar" aria-label="Operator node status">
+      <div class="wrap">
+        <div class="operator-head">
+          <div class="operator-title-block">
+            <h1>Mesh Node Operator Console</h1>
+            <p class="operator-subtitle">
+              Format-agnostic Iroh/BLAKE3 P2P file &amp; pack seeder: calibrate upload bandwidth, schedule overnight sharing, manage opt-in leaderboard privacy, and inspect live mesh telemetry.
+            </p>
+          </div>
+
+          <div class="operator-actions">
+            <label class="auto-refresh-control" for="auto-refresh-toggle">
+              <input id="auto-refresh-toggle" type="checkbox" checked>
+              <span>Auto-refresh <span class="mono">5s</span></span>
+            </label>
+            <a href="docs.html" class="btn btn-secondary btn-compact" data-testid="mesh-docs-link">Docs</a>
+            <button type="button" class="btn btn-secondary btn-compact" id="refresh-now-btn" data-testid="refresh-now-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <polyline points="1 20 1 14 7 14"></polyline>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+              </svg>
+              <span>Refresh Now</span>
+            </button>
+            <div class="auth-controls" id="auth-controls" data-testid="auth-controls" hidden>
+              <span class="auth-user-pill mono" id="auth-user-label" data-testid="auth-user-label">admin</span>
+              <button type="button" class="btn btn-secondary btn-compact" id="open-change-password-btn" data-testid="open-change-password-btn">Password</button>
+              <button type="button" class="btn btn-secondary btn-compact" id="logout-btn" data-testid="logout-btn">Sign Out</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="status-strip" data-testid="operator-status-strip">
+          <div class="status-chip status-chip-node">
+            <span class="status-label">Local NodeId <button type="button" class="tip-btn" aria-label="Explain Local NodeId" data-tip="Unique 32-byte Ed25519 public identity of this nosignalmesh-node instance. Peers use it to authenticate encrypted QUIC connections without TLS certificates.">?</button></span>
+            <code class="status-code" id="status-node-id" data-testid="node-id" title="Full 32-byte NodeId pending">—</code>
+            <button type="button" class="copy-btn copy-inline" id="copy-node-id-btn" data-testid="copy-node-id" disabled>Copy</button>
+            <button type="button" class="copy-btn copy-inline" id="show-node-qr-btn" data-testid="show-node-qr" disabled>QR</button>
+          </div>
+
+          <div class="status-chip">
+            <span class="status-label">RelayMode <button type="button" class="tip-btn" aria-label="Explain RelayMode" data-tip="Controls outbound Iroh relay connectivity. 'disabled' enforces strictly local/air-gapped operation (zero outbound traffic); 'default' uses Number 0's free public relays + iroh.link Pkarr/DNS EndpointId lookup for zero-port-forward WAN NAT traversal, or your own self-hosted --custom-relay-url.">?</button></span>
+            <span class="status-pill is-neutral" id="status-relay-mode" data-testid="relay-mode-pill">—</span>
+          </div>
+
+          <div class="status-chip">
+            <span class="status-label">NetworkMode <button type="button" class="tip-btn" aria-label="Explain NetworkMode" data-tip="Active network profile: 'airgapped' (offline only), 'lan_mdns' (local LAN only), 'metered' (cell/satellite, blocks R2 Seed-Gate), or 'internet_mesh' (full WAN swarming).">?</button></span>
+            <span class="status-pill is-neutral" id="status-network-mode" data-testid="network-mode-pill">—</span>
+          </div>
+
+          <div class="status-chip">
+            <span class="status-label">/nosignalmesh/bwprobe/1 <button type="button" class="tip-btn" aria-label="Explain bwprobe protocol" data-tip="Optional active uplink/downlink throughput probe capped at 3.0s and 8 MiB. Strictly locked off (HTTP 409) in disabled relay, air-gapped, lan_mdns, and metered modes.">?</button></span>
+            <span class="status-pill is-locked" id="status-bwprobe-lock" data-testid="bwprobe-lock-pill">LOCKED OFF</span>
+          </div>
+
+          <div class="status-chip">
+            <span class="status-label">Active Schedule <button type="button" class="tip-btn" aria-label="Explain Active Schedule" data-tip="Shows the currently matching time-of-day bandwidth window (off_peak, peak, or paused). Falls back to 'unscheduled' using global caps when no window matches.">?</button></span>
+            <span class="status-pill is-neutral" id="status-schedule" data-testid="schedule-status-pill">—</span>
+          </div>
+
+          <div class="status-chip status-chip-meta">
+            <span class="status-label">Last Sync</span>
+            <span class="mono status-sync-time" id="status-last-sync" data-testid="last-sync">Connecting…</span>
+          </div>
+        </div>
+
+        <div class="alert-banner is-error" id="api-error-banner" data-testid="api-error-banner" role="alert" hidden>
+          <div class="alert-copy">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <span id="api-error-text">Unable to reach /api/mesh/ endpoints.</span>
+          </div>
+          <button type="button" class="btn btn-secondary btn-compact" id="retry-connect-btn">Retry</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== BASIC VIEW (Default) ==================== -->
+    <div id="basic-view" data-view-panel="basic">
+      <section class="mesh-section basic-section" aria-labelledby="basic-setup-heading">
+        <div class="wrap basic-stack">
+          <!-- 1. Quick Speed Test & Auto-Tune Card -->
+          <article class="reui-card" id="basic-setup-card" data-testid="basic-setup-card">
+            <div class="card-head-row">
+              <div>
+                <h2 id="basic-setup-heading">Quick Speed Test &amp; Auto-Tune <button type="button" class="tip-btn" aria-label="Explain Quick Speed Test and Auto-Tune" data-tip="Runs 3 short throughput bursts to measure real uplink/downlink capacity and automatically applies safe daytime/overnight seeding caps and LEDBAT congestion protection." data-tip-rec="Run once after install or whenever you change ISP plans." data-tip-why="Real throughput is often 10–30% below advertised plan speeds; calibrating prevents uplink saturation.">?</button></h2>
+                <p class="card-subtitle">Measure your line with 3 short bursts, apply safe home seeding defaults automatically, and pick when your node shares faster.</p>
+              </div>
+              <span class="status-pill is-neutral" id="basic-tune-status-pill" data-testid="basic-tune-status-pill">Not Calibrated</span>
+            </div>
+
+            <!-- Sharing Presets -->
+            <div class="preset-row" id="basic-presets" role="group" aria-label="Sharing presets">
+              <div class="preset-card-shell">
+                <button type="button" class="preset-chip" data-preset="quiet" data-testid="preset-quiet" aria-pressed="false">
+                  <span class="preset-chip-title">Quiet / Metered</span>
+                  <span class="preset-chip-desc">10/20% day · 25/35% night · LEDBAT 120 ms</span>
+                </button>
+                <button type="button" class="tip-btn preset-tip-btn" aria-label="Explain Quiet / Metered preset" data-tip="Applies conservative caps: 10% up / 20% down daytime, 25% up / 35% down overnight, with a gentler 120 ms LEDBAT RTT target." data-tip-rec="Best for Starlink, LTE/5G hotspots, or data-capped plans." data-tip-why="Prevents monthly overages and keeps higher-latency links responsive for interactive browsing.">?</button>
+              </div>
+              <div class="preset-card-shell">
+                <button type="button" class="preset-chip is-selected" data-preset="balanced" data-testid="preset-balanced" aria-pressed="true">
+                  <span class="preset-chip-head">
+                    <span class="preset-chip-title">Balanced Home</span>
+                    <span class="preset-rec-badge">Recommended</span>
+                  </span>
+                  <span class="preset-chip-desc">25/35% day · 75/75% overnight · LEDBAT 80 ms</span>
+                </button>
+                <button type="button" class="tip-btn preset-tip-btn" aria-label="Explain Balanced Home preset" data-tip="Sets 25% up / 35% down during daytime hours (07:00–23:00), boosts to 75% / 75% overnight (23:00–07:00), and enables LEDBAT at 80 ms / ×0.50 backoff." data-tip-rec="Best for most home cable and fiber connections." data-tip-why="Keeps daytime video calls and gaming smooth while sharing map packs fast overnight.">?</button>
+              </div>
+              <div class="preset-card-shell">
+                <button type="button" class="preset-chip" data-preset="dedicated" data-testid="preset-dedicated" aria-pressed="false">
+                  <span class="preset-chip-title">Dedicated Seeder</span>
+                  <span class="preset-chip-desc">90/90% 24/7 steady · LEDBAT 150 ms</span>
+                </button>
+                <button type="button" class="tip-btn preset-tip-btn" aria-label="Explain Dedicated Seeder preset" data-tip="Runs steady 90% up / 90% down caps 24/7 with no daytime quiet window and a relaxed 150 ms LEDBAT target." data-tip-rec="Best for always-on homelabs, VPS nodes, or symmetrical gigabit fiber." data-tip-why="Maximizes swarm availability and reduces origin load on cold-start packs.">?</button>
+              </div>
+            </div>
+
+            <!-- 3-Burst Speed-Test Calibration Strip -->
+            <div class="well-box calibration-strip" id="basic-probe-panel" data-testid="basic-probe-panel">
+              <div class="calibration-top">
+                <div class="calibration-cta">
+                  <button type="button" class="btn btn-primary btn-compact" id="basic-run-speedtest-btn" data-testid="basic-run-speedtest-btn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 14l4-4"></path>
+                      <path d="M3.34 19a10 10 0 1 1 17.32 0"></path>
+                    </svg>
+                    <span>Run Speed Test</span>
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-compact" id="basic-toggle-manual-btn" data-testid="basic-toggle-manual-btn">Manual Entry</button>
+                </div>
+
+                <div class="burst-progress-wrap">
+                  <div class="burst-meta">
+                    <span class="burst-label" id="basic-probe-progress" data-testid="basic-probe-progress">Ready · 3 &times; 1.0s bursts (&le; 6 MiB total)</span>
+                    <button type="button" class="tip-btn" aria-label="Explain 3-burst speed test" data-tip="Sends 3 sequential 1.0-second bursts (up to 2 MiB each, <= 6 MiB total) over /nosignalmesh/bwprobe/1 and computes the median Upload/Download Mbps and KiB/s." data-tip-rec="Use the automatic test when running in internet_mesh mode." data-tip-why="Median of 3 short bursts filters momentary jitter without wasting metered data.">?</button>
+                    <span class="status-pill is-neutral" id="basic-speed-source" data-testid="basic-speed-source">No sample</span>
+                  </div>
+                  <div class="burst-track" aria-hidden="true">
+                    <div class="burst-seg" data-burst="1"></div>
+                    <div class="burst-seg" data-burst="2"></div>
+                    <div class="burst-seg" data-burst="3"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="speed-readout-row">
+                <div class="speed-metric">
+                  <span class="speed-metric-label">Median Upload</span>
+                  <span class="speed-metric-val mono" id="basic-speed-up-mbps" data-testid="basic-speed-up-mbps">— Mbps</span>
+                  <span class="speed-metric-sub mono" id="basic-speed-up-kib" data-testid="basic-speed-up-kib">— KiB/s</span>
+                </div>
+                <div class="speed-metric">
+                  <span class="speed-metric-label">Median Download</span>
+                  <span class="speed-metric-val mono" id="basic-speed-down-mbps" data-testid="basic-speed-down-mbps">— Mbps</span>
+                  <span class="speed-metric-sub mono" id="basic-speed-down-kib" data-testid="basic-speed-down-kib">— KiB/s</span>
+                </div>
+                <div class="speed-metric">
+                  <span class="speed-metric-label">Congestion Guard <button type="button" class="tip-btn" aria-label="Explain Congestion Guard" data-tip="Passive QUIC LEDBAT delay-based backoff monitors round-trip latency (RTT) and lowers seeding rate automatically whenever your link queues up." data-tip-rec="Keep ON (80 ms target, ×0.50 backoff)." data-tip-why="Yields instantly when household video calls or downloads start, preventing bufferbloat.">?</button></span>
+                  <span class="speed-metric-val mono" id="basic-ledbat-summary">LEDBAT ON</span>
+                  <span class="speed-metric-sub mono" id="basic-ledbat-sub">Target 80 ms · Backoff &times;0.50</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Automatic Graceful Fallback: Manual ISP Speed Entry -->
+            <div class="manual-fallback-box" id="basic-manual-fallback" data-testid="basic-manual-fallback" hidden>
+              <div class="manual-fallback-head">
+                <div class="manual-fallback-copy">
+                  <strong>Manual ISP Speed Entry <button type="button" class="tip-btn" aria-label="Explain Manual ISP Speed Entry" data-tip="Fallback baseline calculator shown when active probing is locked (air-gapped, lan_mdns, metered, or relay=disabled) or unavailable." data-tip-rec="Enter 85–90% of your ISP plan speeds (or pick the closest profile)." data-tip-why="Leaves safe margin above real-world variance so daytime caps stay gentle.">?</button></strong>
+                  <p id="basic-manual-reason" data-testid="basic-manual-reason">
+                    Active speed probing is locked in local/offline mode. Enter your ISP plan speeds or choose a quick profile below.
+                  </p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-compact" id="basic-switch-internet-btn" data-testid="basic-switch-internet-btn">Switch to Internet Mesh &amp; Test</button>
+              </div>
+
+              <div class="isp-chips" role="group" aria-label="Quick ISP speed profiles">
+                <button type="button" class="isp-chip" data-isp-down="300" data-isp-up="20" data-isp-label="Cable 300/20">Cable 300/20</button>
+                <button type="button" class="isp-chip" data-isp-down="1000" data-isp-up="1000" data-isp-label="Fiber 1000/1000">Fiber 1000/1000</button>
+                <button type="button" class="isp-chip" data-isp-down="120" data-isp-up="15" data-isp-label="Starlink 120/15">Starlink 120/15</button>
+                <button type="button" class="isp-chip" data-isp-down="50" data-isp-up="10" data-isp-label="DSL 50/10">DSL 50/10</button>
+              </div>
+
+              <div class="manual-inputs-row">
+                <div class="field">
+                  <label for="basic-manual-down-mbps">Download Speed (Mbps)</label>
+                  <input id="basic-manual-down-mbps" data-testid="basic-manual-down-mbps" type="number" min="0.5" max="10000" step="any" value="300">
+                </div>
+                <div class="field">
+                  <label for="basic-manual-up-mbps">Upload Speed (Mbps)</label>
+                  <input id="basic-manual-up-mbps" data-testid="basic-manual-up-mbps" type="number" min="0.5" max="10000" step="any" value="20">
+                </div>
+                <div class="manual-apply-wrap">
+                  <button type="button" class="btn btn-primary btn-compact" id="basic-apply-manual-btn" data-testid="basic-apply-manual-btn">Apply Manual Speeds</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Signature Interactive 24-Hour Time-of-Day Allowance Picker -->
+            <div class="tod-picker" id="basic-tod-picker" data-testid="basic-tod-picker">
+              <div class="tod-head">
+                <div>
+                  <h3>24-Hour Allowance Schedule <button type="button" class="tip-btn" aria-label="Explain 24-Hour Allowance Schedule" data-tip="Splits the day into a Daytime Quiet window and an Overnight Boost window using your percentage of measured line speed. Changes sync bi-directionally with Advanced schedules." data-tip-rec="Overnight Boost 23:00–07:00 (or Workday Quiet 09:00–17:00 if WFH)." data-tip-why="Moves large terrain and imagery packs while the household sleeps.">?</button></h3>
+                  <p class="card-subtitle">Set quieter daytime caps and higher overnight seeding allowance. Changes sync bi-directionally with Advanced controls.</p>
+                </div>
+                <div class="tod-tz-wrap">
+                  <label for="basic-tod-tz" class="tod-inline-label">Timezone <button type="button" class="tip-btn" aria-label="Explain Schedule Timezone" data-tip="DST-aware IANA timezone (e.g., America/Los_Angeles, Europe/London, UTC) used to evaluate when Daytime Quiet and Overnight Boost windows turn active." data-tip-rec="Keep your auto-detected local IANA timezone." data-tip-why="Ensures overnight boost runs during local night rather than UTC night.">?</button></label>
+                  <input id="basic-tod-tz" data-testid="basic-tod-tz" type="text" list="basic-iana-timezones" class="mono tod-tz-input" value="UTC">
+                  <datalist id="basic-iana-timezones">
+                    <option value="UTC"></option>
+                    <option value="America/Los_Angeles"></option>
+                    <option value="America/Denver"></option>
+                    <option value="America/Chicago"></option>
+                    <option value="America/New_York"></option>
+                    <option value="Europe/London"></option>
+                    <option value="Europe/Berlin"></option>
+                    <option value="Asia/Tokyo"></option>
+                    <option value="Australia/Sydney"></option>
+                  </datalist>
+                </div>
+              </div>
+
+              <div class="tod-template-pills" role="group" aria-label="Quick allowance templates">
+                <button type="button" class="tod-tpl-btn is-selected" data-tod-tpl="overnight_boost" aria-pressed="true">Overnight Boost 23:00–07:00</button>
+                <button type="button" class="tod-tpl-btn" data-tod-tpl="night_only" aria-pressed="false">Night Only</button>
+                <button type="button" class="tod-tpl-btn" data-tod-tpl="workday_quiet" aria-pressed="false">Workday Quiet 09:00–17:00</button>
+                <button type="button" class="tod-tpl-btn" data-tod-tpl="steady_247" aria-pressed="false">24/7 Steady</button>
+              </div>
+
+              <div class="tod-band-wrap" aria-label="24-hour seeding allowance timeline">
+                <div class="tod-now-label mono" id="basic-tod-now-label" style="left: 50%">NOW</div>
+                <div class="tod-band" id="basic-tod-bar" data-testid="basic-tod-bar">
+                  <div class="tod-seg tod-seg-boost" style="left: 0%; width: 29.17%"></div>
+                  <div class="tod-seg tod-seg-quiet" style="left: 29.17%; width: 66.67%"></div>
+                  <div class="tod-seg tod-seg-boost" style="left: 95.83%; width: 4.17%"></div>
+                  <div class="tod-now-cursor" id="basic-tod-now-cursor" style="left: 50%"></div>
+                </div>
+                <div class="tod-ticks mono" aria-hidden="true">
+                  <span>00:00</span>
+                  <span>06:00</span>
+                  <span>12:00</span>
+                  <span>18:00</span>
+                  <span>24:00</span>
+                </div>
+              </div>
+
+              <div class="tod-legend-row">
+                <span class="tod-legend-item">
+                  <span class="tod-swatch is-quiet"></span>
+                  <span id="basic-tod-day-readout" data-testid="basic-tod-day-readout">Daytime Quiet: 25% ↑ / 35% ↓</span>
+                </span>
+                <span class="tod-legend-item">
+                  <span class="tod-swatch is-boost"></span>
+                  <span id="basic-tod-night-readout" data-testid="basic-tod-night-readout">Overnight Boost: 75% ↑ / 75% ↓</span>
+                </span>
+              </div>
+
+              <div class="tod-controls-grid">
+                <div class="field">
+                  <label for="basic-tod-quiet-start">Daytime Quiet Start <button type="button" class="tip-btn" aria-label="Explain Daytime Quiet Start" data-tip="Local hour when quieter daytime caps begin. Supports overnight wrap-around automatically when set after Daytime Quiet End." data-tip-rec="07:00 (or 09:00 for Workday Quiet)." data-tip-why="Starts throttling right before morning household activity begins.">?</button></label>
+                  <select id="basic-tod-quiet-start" data-testid="basic-tod-quiet-start" class="mono"></select>
+                </div>
+                <div class="field">
+                  <label for="basic-tod-quiet-end">Daytime Quiet End <button type="button" class="tip-btn" aria-label="Explain Daytime Quiet End" data-tip="Local hour when quieter daytime caps end and Overnight Boost begins. Matches the same hour as Start to run 24/7 steady mode." data-tip-rec="23:00 (giving 8 uninterrupted overnight hours)." data-tip-why="Covers evening streaming and calls before opening bandwidth overnight.">?</button></label>
+                  <select id="basic-tod-quiet-end" data-testid="basic-tod-quiet-end" class="mono"></select>
+                </div>
+                <div class="field tod-slider-field">
+                  <label for="basic-tod-day-up-pct">Daytime Upload <button type="button" class="tip-btn" aria-label="Explain Daytime Upload slider" data-tip="Percentage of your measured upload speed allowed to WAN peers during Daytime Quiet. Set 0% to pause WAN uploads (LAN/mDNS stays exempt)." data-tip-rec="25% (or 0% if your uplink is under 10 Mbps)." data-tip-why="Asymmetric home uplinks saturate fast; staying <= 25% avoids lag spikes and stalled calls.">?</button> <span class="mono" id="basic-tod-day-up-val">25%</span></label>
+                  <input id="basic-tod-day-up-pct" data-testid="basic-tod-day-up-pct" type="range" min="0" max="100" step="5" value="25" class="tod-slider">
+                </div>
+                <div class="field tod-slider-field">
+                  <label for="basic-tod-day-down-pct">Daytime Download <button type="button" class="tip-btn" aria-label="Explain Daytime Download slider" data-tip="Percentage of your measured download speed allowed from WAN peers during Daytime Quiet. Set 0% to pause WAN downloads (LAN/mDNS stays exempt)." data-tip-rec="35% for most homes (0% on metered links)." data-tip-why="Keeps daytime web browsing and streaming responsive while background packs trickle in.">?</button> <span class="mono" id="basic-tod-day-down-val">35%</span></label>
+                  <input id="basic-tod-day-down-pct" data-testid="basic-tod-day-down-pct" type="range" min="0" max="100" step="5" value="35" class="tod-slider">
+                </div>
+                <div class="field tod-slider-field">
+                  <label for="basic-tod-night-up-pct">Overnight Upload <button type="button" class="tip-btn" aria-label="Explain Overnight Upload slider" data-tip="Percentage of measured upload speed allowed during the Overnight Boost window." data-tip-rec="75% Upload." data-tip-why="Maximizes overnight seeding while keeping 25% headroom for cloud backups and OS updates.">?</button> <span class="mono" id="basic-tod-night-up-val">75%</span></label>
+                  <input id="basic-tod-night-up-pct" data-testid="basic-tod-night-up-pct" type="range" min="0" max="100" step="5" value="75" class="tod-slider">
+                </div>
+                <div class="field tod-slider-field">
+                  <label for="basic-tod-night-down-pct">Overnight Download <button type="button" class="tip-btn" aria-label="Explain Overnight Download slider" data-tip="Percentage of measured download speed allowed during the Overnight Boost window." data-tip-rec="75% Download." data-tip-why="Pulls large map packs quickly overnight without starving household updates or backups.">?</button> <span class="mono" id="basic-tod-night-down-val">75%</span></label>
+                  <input id="basic-tod-night-down-pct" data-testid="basic-tod-night-down-pct" type="range" min="0" max="100" step="5" value="75" class="tod-slider">
+                </div>
+              </div>
+
+              <div class="form-feedback" id="basic-setup-feedback" data-testid="basic-setup-feedback" role="alert" hidden></div>
+
+              <div class="card-footer-actions">
+                <span class="field-hint" id="basic-tod-hint">Saves global caps + non-overlapping schedule windows to <code>mesh_config.json</code>.</span>
+                <button type="button" class="btn btn-primary btn-compact" id="basic-save-schedule-btn" data-testid="basic-save-schedule-btn">Save Speed &amp; Schedule</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- 2. Community Seeder Leaderboard Opt-In & Transparency Card -->
+          <article class="reui-card" id="leaderboard-card" data-testid="leaderboard-card">
+            <div class="card-head-row lb-head-row">
+              <div>
+                <h2 id="leaderboard-heading">Community Seeder Leaderboard <button type="button" class="tip-btn" aria-label="Explain Community Seeder Leaderboard opt-in" data-tip="Optional opt-in reporting using an isolated leaderboard_key.json identity and signed 140 B NSR1 receipts. Strictly off by default and paused outside internet_mesh + relay=default." data-tip-rec="Keep OFF for air-gapped/private nodes; turn ON for public community seeders." data-tip-why="Earns public callsign and rarity credit without leaking raw IPs or your transport NodeId.">?</button></h2>
+                <p class="card-subtitle">Optional, privacy-isolated contribution receipts. Off by default — nothing is transmitted unless you opt in on <code>internet_mesh</code>.</p>
+              </div>
+              <div class="lb-toggle-cluster">
+                <span class="status-pill is-neutral" id="leaderboard-status-pill" data-testid="leaderboard-status-pill">Off</span>
+                <button type="button" id="leaderboard-toggle-btn" data-testid="leaderboard-toggle-btn" class="reui-switch-btn" role="switch" aria-checked="false" aria-label="Opt in to Community Seeder Leaderboard">
+                  <span class="reui-switch-track" aria-hidden="true">
+                    <span class="reui-switch-thumb"></span>
+                  </span>
+                  <span class="reui-switch-label" id="leaderboard-toggle-label">Opt In</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="alert-banner is-warn" id="leaderboard-lock-notice" data-testid="leaderboard-lock-notice" hidden>
+              <div class="alert-copy">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+                <span id="leaderboard-lock-text">Opt-in saved, but leaderboard receipts stay paused until NetworkMode is <code>internet_mesh</code> and RelayMode is <code>default</code>.</span>
+              </div>
+            </div>
+
+            <div class="lb-disclosure-grid" data-testid="leaderboard-disclosure">
+              <div class="well-box lb-col">
+                <h3>Collected Only When Active (140 B NSR1 Frame)</h3>
+                <p class="lb-col-note">Signed fixed-size receipt emitted at 16 KiB verified chunk milestones, plus a daily-rotating <code>HMAC-SHA256(daily_salt, ASN)</code> coarse network tag.</p>
+                <ul class="lb-field-list mono">
+                  <li><span class="lb-f-name">magic</span><span class="lb-f-meta">4 B · "NSR1" header</span></li>
+                  <li><span class="lb-f-name">seeder_lid</span><span class="lb-f-meta">12 B · isolated BLAKE3 ID</span></li>
+                  <li><span class="lb-f-name">downloader_lid</span><span class="lb-f-meta">12 B · isolated peer ID</span></li>
+                  <li><span class="lb-f-name">pack_blake3_root</span><span class="lb-f-meta">32 B · pack Merkle root</span></li>
+                  <li><span class="lb-f-name">verified_bytes</span><span class="lb-f-meta">8 B · verified byte count</span></li>
+                  <li><span class="lb-f-name">hour_epoch</span><span class="lb-f-meta">8 B · coarse hour bucket</span></li>
+                  <li><span class="lb-f-name">sig_downloader</span><span class="lb-f-meta">64 B · Ed25519 signature</span></li>
+                </ul>
+              </div>
+
+              <div class="well-box lb-col lb-col-never">
+                <h3>Never Collected</h3>
+                <p class="lb-col-note">Your leaderboard identity uses an isolated <code>leaderboard_key.json</code> keypair so activity is unlinkable to your node transport identity.</p>
+                <ul class="lb-never-list">
+                  <li>Raw IP addresses (IPv4 or IPv6)</li>
+                  <li>Your <code>NodeId</code> / <code>EndpointId</code> (kept local and unlinkable)</li>
+                  <li>LAN or RFC1918 local network addresses</li>
+                  <li>Private tracks, GPS locations, or <code>.kmz</code>/<code>.gpx</code> exports</li>
+                  <li>Personal info (email, name, or device serial)</li>
+                  <li>Any outbound receipts when disabled, air-gapped, <code>lan_mdns</code>, or metered</li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Active-Only Live Status Strip -->
+            <div class="lb-active-strip well-box" id="leaderboard-active-strip" data-testid="leaderboard-active-strip" hidden>
+              <div class="lb-active-metrics">
+                <div class="lb-stat">
+                  <span class="lb-stat-label">Callsign <button type="button" class="tip-btn" aria-label="Explain Callsign" data-tip="Deterministic human-readable alias derived strictly from your isolated leaderboard_key.json public key." data-tip-rec="Safe to share publicly." data-tip-why="Cryptographically unlinkable to your node_key.json transport NodeId or EndpointId.">?</button></span>
+                  <span class="lb-stat-val mono" id="lb-callsign" data-testid="lb-callsign">—</span>
+                </div>
+                <div class="lb-stat lb-stat-lid">
+                  <span class="lb-stat-label">Seeder LID <button type="button" class="tip-btn" aria-label="Explain Seeder LID" data-tip="12-byte truncated BLAKE3 identifier (24 hex chars) derived from leaderboard_key.json using domain 'nosignal-lid-v1:'." data-tip-rec="Safe to share publicly for receipt lookup." data-tip-why="Mathematically unlinkable to your QUIC NodeId/EndpointId or IP address.">?</button></span>
+                  <div class="lb-lid-row">
+                    <code class="status-code" id="lb-seeder-lid" data-testid="lb-seeder-lid">—</code>
+                    <button type="button" class="copy-btn copy-inline" id="lb-copy-lid-btn" data-testid="lb-copy-lid-btn">Copy</button>
+                  </div>
+                </div>
+                <div class="lb-stat">
+                  <span class="lb-stat-label">Queued Receipts <button type="button" class="tip-btn" aria-label="Explain Queued Receipts and Flush" data-tip="Bounded 4,096-entry local queue (leaderboard_receipts.json) holding signed 140 B NSR1 frames waiting to batch-upload every 15–60 minutes." data-tip-rec="Let automatic batching run; flush manually only before long shutdowns." data-tip-why="Batching lowers network overhead and prevents real-time timing correlation.">?</button></span>
+                  <span class="lb-stat-val mono" id="lb-pending-receipts" data-testid="lb-pending-receipts">0 / 4096</span>
+                </div>
+                <div class="lb-stat lb-stat-action">
+                  <button type="button" class="btn btn-secondary btn-compact" id="lb-flush-btn" data-testid="lb-flush-btn">Flush Receipts Now</button>
+                </div>
+              </div>
+
+              <details class="lb-claim-details" id="lb-claim-details">
+                <summary>Claim Public Handle (<code>POST /api/leaderboard/claim-sign</code>) <button type="button" class="tip-btn" aria-label="Explain Claim Public Handle" data-tip="Generates a local Ed25519 signature over 'nosignal-claim-v1:' || nonce || '\0' || handle using leaderboard_key.json." data-tip-rec="Optional — only needed if you want a custom handle instead of your generated callsign." data-tip-why="Proves key ownership without accounts, passwords, or email.">?</button></summary>
+                <form class="lb-claim-form" id="lb-claim-form" novalidate>
+                  <div class="form-grid-2">
+                    <div class="field">
+                      <label for="lb-claim-handle">Handle (3–32 chars: A–Z, 0–9, _, -)</label>
+                      <input id="lb-claim-handle" type="text" class="mono" placeholder="trail_relay" pattern="[A-Za-z0-9_-]{3,32}" required>
+                    </div>
+                    <div class="field">
+                      <label for="lb-claim-nonce">Verification Nonce</label>
+                      <div class="lb-nonce-row">
+                        <input id="lb-claim-nonce" type="text" class="mono" placeholder="paste server nonce" required>
+                        <button type="button" class="btn btn-secondary btn-compact" id="lb-gen-nonce-btn">Generate</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="form-actions">
+                    <button type="submit" class="btn btn-primary btn-compact" id="lb-claim-submit-btn">Sign Handle Claim</button>
+                  </div>
+                  <pre class="mount-snippet lb-claim-output" id="lb-claim-output" hidden></pre>
+                </form>
+              </details>
+            </div>
+
+            <div class="form-feedback" id="leaderboard-feedback" data-testid="leaderboard-feedback" role="alert" hidden></div>
+          </article>
+
+          <!-- 3. Basic View Overview & Quick Links -->
+          <article class="reui-card basic-overview-card" id="basic-overview-card" data-testid="basic-overview-card">
+            <div class="card-head-row">
+              <div>
+                <h2>Node Overview &amp; Quick Packs</h2>
+                <p class="card-subtitle">At-a-glance status from your local seeder. Switch to Advanced View for full RRD charts, quotas, pack uploads, Garmin Watch export, and Seed-Gate audits.</p>
+              </div>
+              <div class="overview-actions">
+                <button type="button" class="btn btn-secondary btn-compact" data-jump-advanced="inventory-section">Files &amp; Garmin Export</button>
+                <button type="button" class="btn btn-primary btn-compact" data-jump-advanced="telemetry-section">Open Full Telemetry</button>
+              </div>
+            </div>
+
+            <div class="basic-ov-grid">
+              <div class="well-box ov-tile">
+                <span class="ov-label">Data Shared</span>
+                <span class="ov-val mono" id="basic-ov-shared">—</span>
+              </div>
+              <div class="well-box ov-tile">
+                <span class="ov-label">Active Mode</span>
+                <span class="ov-val mono" id="basic-ov-mode">—</span>
+              </div>
+              <div class="well-box ov-tile">
+                <span class="ov-label">Storage Used</span>
+                <span class="ov-val mono" id="basic-ov-storage">—</span>
+              </div>
+              <div class="well-box ov-tile">
+                <span class="ov-label">Indexed Packs</span>
+                <span class="ov-val mono" id="basic-ov-packs">—</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== ADVANCED VIEW (All Existing Panels Preserved) ==================== -->
+    <div id="advanced-view" data-view-panel="advanced">
+      <!-- Primary Telemetry Strip (6 KPIs) + Quota / Traffic / Queue Bars -->
+      <section class="mesh-section" id="telemetry-section" aria-labelledby="telemetry-heading">
+        <div class="wrap">
+          <div class="mesh-section-head">
+            <h2 id="telemetry-heading">Primary Mesh Telemetry</h2>
+            <span class="section-meta mono" id="slicer-metrics-badge" data-testid="slicer-metrics-badge" hidden></span>
+          </div>
+
+          <div class="kpi-grid" data-testid="kpi-strip">
+            <article class="kpi-card" data-testid="kpi-data-shared">
+              <div class="kpi-label">Data Shared <button type="button" class="tip-btn" aria-label="Explain Data Shared" data-tip="Cumulative bytes uploaded and downloaded by this node, persisted in embedded redb. Split between metered WAN traffic and exempt RFC1918 LAN/mDNS transfers.">?</button></div>
+              <div class="kpi-value accent-blaze" id="kpi-shared-total">—</div>
+              <div class="kpi-sub" id="kpi-shared-split">WAN — · LAN-Exempt —</div>
+            </article>
+
+            <article class="kpi-card" data-testid="kpi-rate-caps">
+              <div class="kpi-label">Rate Caps (Global / LEDBAT) <button type="button" class="tip-btn" aria-label="Explain Rate Caps" data-tip="Configured global upload/download token-bucket limits vs. effective rates after active schedule windows and LEDBAT RTT congestion backoff are applied. 0 = unlimited.">?</button></div>
+              <div class="kpi-value" id="kpi-rate-global">—</div>
+              <div class="kpi-sub" id="kpi-rate-effective">Effective —</div>
+            </article>
+
+            <article class="kpi-card" data-testid="kpi-rolling-quotas">
+              <div class="kpi-label">Rolling WAN Quotas <button type="button" class="tip-btn" aria-label="Explain Rolling WAN Quotas" data-tip="Peak percentage used across daily (UTC day) and monthly (calendar month) WAN transfer limits. Non-exempt WAN requests pause with HTTP 429 once a cap hits 100%.">?</button></div>
+              <div class="kpi-value accent-sage" id="kpi-quota-summary">—</div>
+              <div class="kpi-sub" id="kpi-quota-detail">Daily — · Monthly —</div>
+            </article>
+
+            <article class="kpi-card" data-testid="kpi-schedule-window">
+              <div class="kpi-label">Active Schedule Window</div>
+              <div class="kpi-value" id="kpi-schedule-mode">—</div>
+              <div class="kpi-sub" id="kpi-schedule-window">—</div>
+            </article>
+
+            <article class="kpi-card" data-testid="kpi-storage-consumed">
+              <div class="kpi-label">Storage Consumed <button type="button" class="tip-btn" aria-label="Explain Storage Consumed" data-tip="Total disk space across primary downloads, optional slicer cache, and mesh state/redb. Read-only mounted shares are reported separately in Storage &amp; Shares.">?</button></div>
+              <div class="kpi-value" id="kpi-storage-total">—</div>
+              <div class="kpi-sub" id="kpi-storage-detail">Archives — · Disk Free —</div>
+            </article>
+
+            <article class="kpi-card" data-testid="kpi-peers-queue">
+              <div class="kpi-label">Peers &amp; P0/P1/P2 Queue <button type="button" class="tip-btn" aria-label="Explain Priority Queues" data-tip="Connected vs. discovered peers and 3-tier transfer scheduling: P0 safety alerts/revocations always preempt P1 interactive .zim.idx pulls and P2 background seeding.">?</button></div>
+              <div class="kpi-value accent-sage" id="kpi-peers-count">—</div>
+              <div class="kpi-sub" id="kpi-queue-depth">P0 — · P1 — · P2 —</div>
+            </article>
+          </div>
+
+          <!-- Radial Arc Gauges -->
+          <div class="gauges-grid" data-testid="telemetry-gauges">
+            <article class="gauge-card" id="gauge-quota" data-testid="gauge-quota">
+              <div class="gauge-svg-wrap" id="gauge-quota-svg" aria-hidden="true"></div>
+              <div class="gauge-meta">
+                <div class="gauge-title">WAN Quota Peak <button type="button" class="tip-btn" aria-label="Explain WAN Quota Peak" data-tip="Highest utilization among daily/monthly WAN upload and download quotas. Turns amber at 80% and red at 100% when WAN transfers are capped.">?</button></div>
+                <div class="gauge-sub" id="gauge-quota-sub">Daily vs monthly peak</div>
+              </div>
+            </article>
+
+            <article class="gauge-card" id="gauge-storage" data-testid="gauge-storage">
+              <div class="gauge-svg-wrap" id="gauge-storage-svg" aria-hidden="true"></div>
+              <div class="gauge-meta">
+                <div class="gauge-title">Storage &amp; Disk <button type="button" class="tip-btn" aria-label="Explain Storage and Disk gauge" data-tip="Measures used storage against your configured Storage Budget Cap (MiB), or against total filesystem volume capacity when cap is 0 (unlimited).">?</button></div>
+                <div class="gauge-sub" id="gauge-storage-sub">Budget / volume utilization</div>
+              </div>
+            </article>
+
+            <article class="gauge-card" id="gauge-swarm" data-testid="gauge-swarm">
+              <div class="gauge-svg-wrap" id="gauge-swarm-svg" aria-hidden="true"></div>
+              <div class="gauge-meta">
+                <div class="gauge-title">Swarm &amp; Seed-Gate <button type="button" class="tip-btn" aria-label="Explain Swarm and Seed-Gate gauge" data-tip="When R2 Seed-Gate is active, shows average verified seeders toward the saturation cutoff (e.g. 10). Otherwise shows connected-to-total peer ratio.">?</button></div>
+                <div class="gauge-sub" id="gauge-swarm-sub">Peer &amp; saturation health</div>
+              </div>
+            </article>
+          </div>
+
+          <!-- Throughput Area Chart & Storage Donut Chart -->
+          <div class="charts-grid" data-testid="telemetry-charts">
+            <article class="instrument-panel chart-card" data-testid="throughput-chart-card">
+              <div class="panel-head chart-head">
+                <div>
+                  <h3>Network Transfer Activity <button type="button" class="tip-btn" aria-label="Explain Network Transfer Activity chart" data-tip="Pure-SVG rollup chart served by GET /api/mesh/timeseries from embedded redb RRD buckets: 1m (24h, 1,440 max rows), 1h (90d, 2,160 max rows), and 1d (all-time).">?</button></h3>
+                  <p class="chart-desc" id="throughput-chart-summary">Aggregated upload &amp; download bytes across WAN and LAN-exempt peers.</p>
+                </div>
+                <div class="range-pills" role="tablist" aria-label="Throughput chart window">
+                  <button type="button" role="tab" class="range-pill" data-ts-window="1m" aria-selected="true">1m · 24h</button>
+                  <button type="button" role="tab" class="range-pill" data-ts-window="1h" aria-selected="false">1h · 90d</button>
+                  <button type="button" role="tab" class="range-pill" data-ts-window="1d" aria-selected="false">1d · All</button>
+                </div>
+              </div>
+              <div class="chart-svg-stage" id="throughput-chart-stage" data-testid="throughput-chart-svg">
+                <div class="chart-empty">No transfer buckets recorded yet.</div>
+              </div>
+              <div class="chart-legend-row">
+                <span class="chart-legend-item"><span class="legend-swatch is-blaze"></span>Upload</span>
+                <span class="chart-legend-item"><span class="legend-swatch is-sage"></span>Download</span>
+                <span class="chart-legend-readout mono" id="throughput-hover-readout">Hover chart to inspect bucket</span>
+              </div>
+            </article>
+
+            <article class="instrument-panel chart-card" data-testid="storage-donut-card">
+              <div class="panel-head chart-head">
+                <div>
+                  <h3>Storage Composition <button type="button" class="tip-btn" aria-label="Explain Storage Composition chart" data-tip="Breakdown of tracked bytes across map pack categories (Terrain, Streets, Boundaries, Imagery, Trails, Marine), mission slicer cache, and node state.">?</button></h3>
+                  <p class="chart-desc">Consumed space grouped by archive category, slicer cache, and node state.</p>
+                </div>
+                <span class="mono panel-tag" id="storage-donut-count-tag">0 packs</span>
+              </div>
+              <div class="donut-layout">
+                <div class="donut-svg-wrap" id="storage-donut-svg" data-testid="storage-donut-svg" aria-hidden="true"></div>
+                <ul class="donut-legend" id="storage-donut-legend" data-testid="storage-donut-legend"></ul>
+              </div>
+            </article>
+          </div>
+
+          <div class="telemetry-panels" data-testid="telemetry-bars">
+            <div class="instrument-panel">
+              <div class="panel-head">
+                <h3>Rolling WAN Quotas &amp; LAN-Exempt Split</h3>
+                <span class="mono panel-tag" id="quota-exhausted-tag">Nominal</span>
+              </div>
+              <div class="meter-stack" id="quota-bars-list">
+                <div class="meter-row">
+                  <div class="meter-meta">
+                    <span>Daily WAN Upload</span>
+                    <span class="mono" id="meter-daily-up-text">—</span>
+                  </div>
+                  <div class="meter-track"><div class="meter-fill is-blaze" id="meter-daily-up-fill" style="width: 0%"></div></div>
+                </div>
+                <div class="meter-row">
+                  <div class="meter-meta">
+                    <span>Daily WAN Download</span>
+                    <span class="mono" id="meter-daily-down-text">—</span>
+                  </div>
+                  <div class="meter-track"><div class="meter-fill is-sage" id="meter-daily-down-fill" style="width: 0%"></div></div>
+                </div>
+                <div class="meter-row">
+                  <div class="meter-meta">
+                    <span>Monthly WAN Upload</span>
+                    <span class="mono" id="meter-monthly-up-text">—</span>
+                  </div>
+                  <div class="meter-track"><div class="meter-fill is-blaze" id="meter-monthly-up-fill" style="width: 0%"></div></div>
+                </div>
+                <div class="meter-row">
+                  <div class="meter-meta">
+                    <span>Monthly WAN Download</span>
+                    <span class="mono" id="meter-monthly-down-text">—</span>
+                  </div>
+                  <div class="meter-track"><div class="meter-fill is-sage" id="meter-monthly-down-fill" style="width: 0%"></div></div>
+                </div>
+                <div class="meter-row">
+                  <div class="meter-meta">
+                    <span>WAN vs LAN-Exempt Split</span>
+                    <span class="mono" id="meter-split-text">—</span>
+                  </div>
+                  <div class="meter-split-track" aria-hidden="true">
+                    <div class="meter-split-wan" id="meter-split-wan" style="width: 0%"></div>
+                    <div class="meter-split-lan" id="meter-split-lan" style="width: 0%"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="instrument-panel">
+              <div class="panel-head">
+                <h3>Priority Queues, LEDBAT RTT &amp; Storage</h3>
+                <span class="mono panel-tag" id="ledbat-status-tag">LEDBAT —</span>
+              </div>
+
+              <div class="queue-lanes" id="queue-lanes">
+                <div class="queue-lane" data-priority="P0">
+                  <div class="queue-lane-head">
+                    <span class="prio-badge is-p0">P0</span>
+                    <span class="queue-name">Safety Alerts &amp; Revocations</span>
+                  </div>
+                  <div class="queue-counts mono" id="queue-p0-counts">0 active · 0 queued · 0 done</div>
+                </div>
+                <div class="queue-lane" data-priority="P1">
+                  <div class="queue-lane-head">
+                    <span class="prio-badge is-p1">P1</span>
+                    <span class="queue-name">Interactive .zim.idx Pulls</span>
+                  </div>
+                  <div class="queue-counts mono" id="queue-p1-counts">0 active · 0 queued · 0 done</div>
+                </div>
+                <div class="queue-lane" data-priority="P2">
+                  <div class="queue-lane-head">
+                    <span class="prio-badge is-p2">P2</span>
+                    <span class="queue-name">Background Mesh Seeding</span>
+                  </div>
+                  <div class="queue-counts mono" id="queue-p2-counts">0 active · 0 queued · 0 done</div>
+                </div>
+              </div>
+
+              <dl class="ledbat-grid" data-testid="ledbat-readout">
+                <div class="ledbat-cell">
+                  <dt>Target RTT <button type="button" class="tip-btn" aria-label="Explain Target RTT" data-tip="Configured queuing-delay threshold (ms) for passive LEDBAT congestion control. When observed RTT rises above this, seeding rates back off automatically.">?</button></dt>
+                  <dd id="ledbat-target-rtt">—</dd>
+                </div>
+                <div class="ledbat-cell">
+                  <dt>Observed p50 / p95 <button type="button" class="tip-btn" aria-label="Explain Observed RTT" data-tip="Median (p50) and 95th-percentile (p95) round-trip times measured passively from QUIC peer traffic without active probing.">?</button></dt>
+                  <dd id="ledbat-observed-rtt">—</dd>
+                </div>
+                <div class="ledbat-cell">
+                  <dt>AIMD Backoff <button type="button" class="tip-btn" aria-label="Explain AIMD Backoff" data-tip="Additive-Increase / Multiplicative-Decrease multiplier applied to effective WAN rates when latency spikes, keeping residential uplinks responsive.">?</button></dt>
+                  <dd id="ledbat-backoff">—</dd>
+                </div>
+                <div class="ledbat-cell">
+                  <dt>Disk Free</dt>
+                  <dd id="storage-disk-free">—</dd>
+                </div>
+              </dl>
+
+              <div class="storage-breakdown" id="storage-breakdown-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Runtime Control Workbench -->
+      <section class="mesh-section alt" id="controls-section" aria-labelledby="workbench-heading" data-testid="control-workbench">
+        <div class="wrap">
+          <div class="mesh-section-head">
+            <div>
+              <h2 id="workbench-heading">Runtime Control Workbench</h2>
+              <p class="section-lead">Inline controls persist atomically to <code>mesh_config.json</code> and immediately update effective policy enforcement.</p>
+            </div>
+            <div class="workbench-tabs" role="tablist" aria-label="Control panels filter">
+              <button type="button" role="tab" class="tab-btn" data-tab-filter="all" aria-selected="true">All Controls</button>
+              <button type="button" role="tab" class="tab-btn" data-tab-filter="rate-limits" aria-selected="false">Rate Limits</button>
+              <button type="button" role="tab" class="tab-btn" data-tab-filter="quotas" aria-selected="false">Quotas</button>
+              <button type="button" role="tab" class="tab-btn" data-tab-filter="schedules-policy" aria-selected="false">Schedules &amp; Policy</button>
+              <button type="button" role="tab" class="tab-btn" data-tab-filter="storage" aria-selected="false">Storage &amp; Shares</button>
+            </div>
+          </div>
+
+          <div class="workbench-grid">
+            <!-- Form 1: Rate Limits & LEDBAT -->
+            <form class="control-card" id="rate-limits-form" data-testid="rate-limits-form" data-panel="rate-limits" novalidate>
+              <div class="control-card-head">
+                <h3 title="PUT /api/mesh/config/rate-limits">Rate Limits &amp; LEDBAT</h3>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="global_upload_kib_s">Global Upload Cap (KiB/s) <button type="button" class="tip-btn" aria-label="Explain Global Upload Cap" data-tip="Maximum combined outbound WAN bandwidth across all non-exempt peers. Set 0 for unlimited. LAN/mDNS peers remain exempt when enabled." data-tip-rec="75% of measured uplink (25% daytime via schedule)." data-tip-why="Leaves headroom for ACK packets and household uploads so downloads stay fast.">?</button></label>
+                  <input id="global_upload_kib_s" name="global_upload_kib_s" type="number" min="0" step="any" required>
+                  <span class="field-hint">0 = unlimited</span>
+                </div>
+                <div class="field">
+                  <label for="global_download_kib_s">Global Download Cap (KiB/s)</label>
+                  <input id="global_download_kib_s" name="global_download_kib_s" type="number" min="0" step="any" required>
+                  <span class="field-hint">0 = unlimited</span>
+                </div>
+                <div class="field">
+                  <label for="per_peer_upload_kib_s">Per-Peer Upload Cap (KiB/s) <button type="button" class="tip-btn" aria-label="Explain Per-Peer Upload Cap" data-tip="Upper upload cap for any single remote WAN peer so one downloader cannot starve others. Must be less than or equal to Global Upload Cap when global > 0." data-tip-rec="40–50% of Global Upload Cap." data-tip-why="Ensures at least 2–3 peers can download in parallel without one monopolizing the uplink.">?</button></label>
+                  <input id="per_peer_upload_kib_s" name="per_peer_upload_kib_s" type="number" min="0" step="any" required>
+                  <span class="field-hint">Must be &le; global cap</span>
+                </div>
+                <div class="field">
+                  <label for="per_peer_download_kib_s">Per-Peer Download Cap (KiB/s)</label>
+                  <input id="per_peer_download_kib_s" name="per_peer_download_kib_s" type="number" min="0" step="any" required>
+                  <span class="field-hint">Must be &le; global cap</span>
+                </div>
+                <div class="field">
+                  <label for="target_rtt_ms">LEDBAT Target RTT (ms) <button type="button" class="tip-btn" aria-label="Explain LEDBAT Target RTT" data-tip="Passive delay threshold (10–5000 ms). Lower values protect interactive web/video traffic more aggressively on residential cable, DSL, or satellite links." data-tip-rec="80 ms on cable/fiber; 120 ms on Starlink/LTE; 150 ms on dedicated seeders." data-tip-why="Triggers backoff before queuing delay causes noticeable lag on calls or gaming.">?</button></label>
+                  <input id="target_rtt_ms" name="target_rtt_ms" type="number" min="10" max="5000" step="any" required>
+                  <span class="field-hint">10.0 – 5000.0 ms</span>
+                </div>
+                <div class="field">
+                  <label for="backoff_factor">AIMD Backoff Factor <button type="button" class="tip-btn" aria-label="Explain AIMD Backoff Factor" data-tip="Multiplier between 0.05 and 0.95 applied when RTT exceeds target (e.g., 0.50 halves seeding rate immediately on congestion)." data-tip-rec="0.50 for home links; 0.70 for dedicated servers." data-tip-why="Halves congestion quickly on spikes without stalling throughput completely.">?</button></label>
+                  <input id="backoff_factor" name="backoff_factor" type="number" min="0.05" max="0.95" step="0.05" required>
+                  <span class="field-hint">(0.0, 1.0)</span>
+                </div>
+              </div>
+
+              <label class="toggle-line">
+                <input id="ledbat_enabled" name="ledbat_enabled" type="checkbox">
+                <span>Enable passive QUIC LEDBAT RTT congestion guard</span>
+              </label>
+
+              <div class="form-feedback" id="rate-limits-feedback" data-testid="rate-limits-feedback" role="alert" hidden></div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary btn-compact" id="save-rate-limits-btn" data-testid="save-rate-limits-btn">Save Rate Limits</button>
+              </div>
+            </form>
+
+            <!-- Form 2: Rolling Quotas -->
+            <form class="control-card" id="quotas-form" data-testid="quotas-form" data-panel="quotas" novalidate>
+              <div class="control-card-head">
+                <h3 title="PUT /api/mesh/config/quotas">Rolling WAN Quotas <button type="button" class="tip-btn" aria-label="Explain Rolling WAN Quotas form" data-tip="Hard transfer volume limits over UTC daily and calendar-month windows. Only non-exempt WAN traffic counts; monthly × 1024 must be >= daily limit when both are set." data-tip-rec="Set 80% of your ISP cap if capped; leave 0 (unlimited) on unmetered fiber." data-tip-why="Stops surprise ISP overage fees automatically with HTTP 429 once reached.">?</button></h3>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="daily_upload_limit_mib">Daily Upload Limit (MiB)</label>
+                  <input id="daily_upload_limit_mib" name="daily_upload_limit_mib" type="number" min="0" step="any" required>
+                  <span class="field-hint">0 = unlimited</span>
+                </div>
+                <div class="field">
+                  <label for="daily_download_limit_mib">Daily Download Limit (MiB)</label>
+                  <input id="daily_download_limit_mib" name="daily_download_limit_mib" type="number" min="0" step="any" required>
+                  <span class="field-hint">0 = unlimited</span>
+                </div>
+                <div class="field">
+                  <label for="monthly_upload_limit_gib">Monthly Upload Limit (GiB)</label>
+                  <input id="monthly_upload_limit_gib" name="monthly_upload_limit_gib" type="number" min="0" step="any" required>
+                  <span class="field-hint">Monthly &times; 1024 &ge; Daily</span>
+                </div>
+                <div class="field">
+                  <label for="monthly_download_limit_gib">Monthly Download Limit (GiB)</label>
+                  <input id="monthly_download_limit_gib" name="monthly_download_limit_gib" type="number" min="0" step="any" required>
+                  <span class="field-hint">Monthly &times; 1024 &ge; Daily</span>
+                </div>
+              </div>
+
+              <div class="checkbox-pair">
+                <label class="toggle-line">
+                  <input id="reset_daily_counters" name="reset_daily_counters" type="checkbox">
+                  <span>Reset daily WAN counters on save</span>
+                </label>
+                <label class="toggle-line">
+                  <input id="reset_monthly_counters" name="reset_monthly_counters" type="checkbox">
+                  <span>Reset monthly WAN counters on save</span>
+                </label>
+              </div>
+
+              <div class="form-feedback" id="quotas-feedback" data-testid="quotas-feedback" role="alert" hidden></div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary btn-compact" id="save-quotas-btn" data-testid="save-quotas-btn">Save Quotas</button>
+              </div>
+            </form>
+
+            <!-- Form 3: Policy & Probe Lock -->
+            <form class="control-card" id="policy-form" data-testid="policy-form" data-panel="schedules-policy" novalidate>
+              <div class="control-card-head">
+                <h3 title="PUT /api/mesh/config/policy">Transport Policy &amp; Probe Lock</h3>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="relay_mode">Iroh Relay Mode <button type="button" class="tip-btn" aria-label="Explain Iroh Relay Mode" data-tip="Use 'disabled' for strict offline/LAN-only operation with no internet traffic, or 'default' to allow encrypted relay traversal across strict NATs." data-tip-rec="'disabled' for air-gapped/LAN; 'default' for public internet swarming." data-tip-why="Relay fallback enables encrypted hole-punching when both peers sit behind strict NATs.">?</button></label>
+                  <select id="relay_mode" name="relay_mode">
+                    <option value="disabled">disabled (RelayMode::Disabled)</option>
+                    <option value="default">default (RelayMode::Default)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="network_mode">Network Mode <button type="button" class="tip-btn" aria-label="Explain Network Mode" data-tip="Controls external discovery, R2 Seed-Gate eligibility, and bwprobe lock rules. Only 'internet_mesh' + relay 'default' unlocks bwprobe and Seed-Gate leasing." data-tip-rec="'lan_mdns' for local offline hubs; 'internet_mesh' for home/VPS seeders." data-tip-why="Enforces hard protocol locks so metered or air-gapped nodes never leak WAN probes.">?</button></label>
+                  <select id="network_mode" name="network_mode">
+                    <option value="airgapped">airgapped (Offline only)</option>
+                    <option value="lan_mdns">lan_mdns (Local LAN / mDNS)</option>
+                    <option value="metered">metered (Cell / Sat metered)</option>
+                    <option value="internet_mesh">internet_mesh (Full WAN mesh)</option>
+                  </select>
+                </div>
+              </div>
+
+              <label class="toggle-line">
+                <input id="lan_mdns_exempt" name="lan_mdns_exempt" type="checkbox">
+                <span>Exempt LAN/mDNS RFC1918 peers from WAN caps &amp; quotas <button type="button" class="tip-btn" aria-label="Explain LAN exemption" data-tip="Peers on loopback, link-local, or private RFC1918 LAN addresses bypass WAN rate caps, quotas, and peak schedules. Reverse-proxy X-Real-IP validation blocks spoofing." data-tip-rec="Keep enabled (ON)." data-tip-why="Local transfers to phones, laptops, and tablets stay full LAN speed without counting against ISP quotas.">?</button></span>
+              </label>
+
+              <div class="probe-lock-box" id="probe-lock-box">
+                <div class="probe-lock-row">
+                  <label class="toggle-line">
+                    <input id="bwprobe_enabled" name="bwprobe_enabled" type="checkbox">
+                    <span>Enable <code>/nosignalmesh/bwprobe/1</code> (&le; 3.0s, &le; 8 MiB)</span>
+                  </label>
+                  <span class="status-pill is-locked" id="policy-bwprobe-badge">LOCKED OFF</span>
+                </div>
+                <p class="field-hint" id="bwprobe-lock-note" data-testid="bwprobe-lock-note">
+                  Strictly locked off in disabled relay, air-gapped, lan_mdns, and metered modes (HTTP 409 Conflict).
+                </p>
+              </div>
+
+              <div class="form-feedback" id="policy-feedback" data-testid="policy-feedback" role="alert" hidden></div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary btn-compact" id="save-policy-btn" data-testid="save-policy-btn">Save Policy</button>
+                <button type="button" class="btn btn-secondary btn-compact" id="run-bwprobe-btn" data-testid="run-bwprobe-btn">Run /nosignalmesh/bwprobe/1</button>
+              </div>
+            </form>
+
+            <!-- Form 5: Storage Location & Mounted Shares -->
+            <form class="control-card" id="storage-config-form" data-testid="storage-config-form" data-panel="storage" novalidate>
+              <div class="control-card-head">
+                <h3 title="PUT /api/mesh/storage/config">Storage Location &amp; Mounted Shares</h3>
+                <span class="status-pill is-neutral" id="storage-write-badge" data-testid="storage-write-badge">Checking</span>
+              </div>
+
+              <div class="field">
+                <label for="storage_downloads_dir">Primary Download Directory <button type="button" class="tip-btn" aria-label="Explain Primary Download Directory" data-tip="Writable folder where browser uploads and mesh pulls are stored atomically (.part → rename). Must be an absolute path; '..' traversal and system roots are blocked." data-tip-rec="Use a dedicated local SSD/NVMe volume (e.g., /srv/downloads)." data-tip-why="Fast local storage supports atomic renames and reliable BLAKE3 re-verification.">?</button></label>
+                <input id="storage_downloads_dir" name="downloads_dir" type="text" class="mono" placeholder="/srv/downloads">
+                <span class="field-hint" id="storage-disk-hint">Absolute path on host or mounted Docker volume.</span>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="storage_max_mib">Storage Budget Cap (MiB) <button type="button" class="tip-btn" aria-label="Explain Storage Budget Cap" data-tip="Soft/hard budget shown on the Storage &amp; Disk gauge and enforced during new mesh pulls (HTTP 507 when exceeded). Set 0 for unlimited." data-tip-rec="Leave 15–20% of the drive free when setting a cap." data-tip-why="Prevents map pulls from filling the root filesystem and crashing container logs or redb.">?</button></label>
+                  <input id="storage_max_mib" name="max_storage_mib" type="number" min="0" step="1">
+                  <span class="field-hint">0 = unlimited</span>
+                </div>
+                <div class="field field-align-end">
+                  <label class="toggle-line">
+                    <input id="storage_create_if_missing" name="create_if_missing" type="checkbox">
+                    <span>Create directory if missing</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="storage_extra_dirs">Additional Mounted Share Paths (read-only scan) <button type="button" class="tip-btn" aria-label="Explain Additional Mounted Share Paths" data-tip="Extra host-mounted SMB/CIFS, NFS, or NAS directories scanned read-only alongside the primary folder. Console uploads and deletes never modify mounted shares." data-tip-rec="Mount NAS shares read-only (:ro) in Docker/fstab." data-tip-why="Keeps NAS credentials out of the browser and prevents accidental deletes on archive drives.">?</button></label>
+                <textarea id="storage_extra_dirs" name="extra_scan_dirs" rows="2" class="mono" placeholder="/mnt/nas-maps&#10;/mnt/nfs-archive"></textarea>
+                <span class="field-hint">One absolute path per line. Ideal for SMB/CIFS, NFS, or NAS read-only datasets.</span>
+              </div>
+
+              <div class="shares-status-list" id="storage-shares-list" data-testid="storage-shares-list"></div>
+
+              <details class="mount-help">
+                <summary>How to mount SMB / NFS / NAS file shares</summary>
+                <p class="field-hint">Mount network shares on the host OS or as Docker volumes so credentials never enter the browser.</p>
+                <pre class="mount-snippet"><code>volumes:
+  maps_nfs:
+    driver_opts:
+      type: nfs
+      o: addr=nas.example.local,ro,nolock,soft
+      device: ":/export/offline-maps"
+  maps_smb:
+    driver_opts:
+      type: cifs
+      o: "username=reader,ro,vers=3.0"
+      device: "//nas.example.local/maps"
+services:
+  nosignalmesh-node:
+    volumes:
+      - ./downloads:/srv/downloads
+      - maps_nfs:/mnt/nfs-maps:ro</code></pre>
+              </details>
+
+              <div class="form-feedback" id="storage-config-feedback" data-testid="storage-config-feedback" role="alert" hidden></div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary btn-compact" id="save-storage-config-btn" data-testid="save-storage-config-btn">Save Storage Config</button>
+              </div>
+            </form>
+
+            <!-- Form 4: Time-of-Day Schedules (Full Width) -->
+            <form class="control-card control-card-wide" id="schedules-form" data-testid="schedules-form" data-panel="schedules-policy" novalidate>
+              <div class="control-card-head">
+                <h3 title="PUT /api/mesh/config/schedules">Time-of-Day Bandwidth Schedules <button type="button" class="tip-btn" aria-label="Explain Time-of-Day Schedules" data-tip="Configure peak, off_peak, or paused (0 KiB/s) windows in any IANA timezone. Overnight windows like 22:00–06:00 wrap cleanly; overlapping same-day windows return HTTP 422." data-tip-rec="Pair a Daytime Quiet (peak) window with an Overnight Boost (off_peak) window." data-tip-why="Non-overlapping windows prevent silent rate gaps and sync cleanly with Basic View.">?</button></h3>
+              </div>
+
+              <div class="schedules-top">
+                <label class="toggle-line">
+                  <input id="schedules_enabled" name="enabled" type="checkbox">
+                  <span>Enable scheduled bandwidth windows (supports overnight wrap-around)</span>
+                </label>
+
+                <div class="field field-tz">
+                  <label for="schedules_timezone">IANA Timezone</label>
+                  <input id="schedules_timezone" name="timezone" type="text" list="iana-timezones" placeholder="UTC" required>
+                  <datalist id="iana-timezones">
+                    <option value="UTC"></option>
+                    <option value="America/Los_Angeles"></option>
+                    <option value="America/Denver"></option>
+                    <option value="America/Chicago"></option>
+                    <option value="America/New_York"></option>
+                    <option value="Europe/London"></option>
+                  </datalist>
+                </div>
+
+                <button type="button" class="btn btn-secondary btn-compact" id="add-schedule-window-btn" data-testid="add-schedule-window-btn">+ Add Window</button>
+              </div>
+
+              <div class="schedule-windows-list" id="schedule-windows-list" data-testid="schedule-windows-list"></div>
+
+              <div class="form-feedback" id="schedules-feedback" data-testid="schedules-feedback" role="alert" hidden></div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary btn-compact" id="save-schedules-btn" data-testid="save-schedules-btn">Save Schedules</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- BLAKE3 & Archive Inventory -->
+      <section class="mesh-section" id="inventory-section" aria-labelledby="inventory-heading" data-testid="inventory-section">
+        <div class="wrap">
+          <div class="mesh-section-head">
+            <div>
+              <h2 id="inventory-heading">Files, Packs &amp; Archive Inventory</h2>
+              <p class="section-lead">Format-agnostic Iroh + <code>16 KiB</code> BLAKE3/BAO data plane for maps, docs, models, and archives. Upload local files, pull via zero-IP <code>nosignalmesh://</code> tickets, scan mounted SMB/NFS shares, and verify cryptographic roots.</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-compact" id="refresh-inventory-btn" data-testid="refresh-inventory-btn">Rescan Archives</button>
+          </div>
+
+          <div class="well-box format-callout" data-testid="format-agnostic-callout">
+            <div class="format-callout-item">
+              <span class="status-pill is-sage">Format-Agnostic Core</span>
+              <span>The <code>nosignalmesh-node</code> QUIC &amp; BLAKE3/BAO transport moves opaque verified byte streams—not just <code>.zim</code> maps.</span>
+            </div>
+            <div class="format-callout-item">
+              <span class="status-pill is-neutral">Shipped Today</span>
+              <span>Browser uploads accept <code>.zim</code>, <code>.zim.idx</code>, <code>.mbtiles</code>, <code>.kmz</code>, <code>.zip</code>, <code>.gguf</code>, and <code>.pdf</code>; automatic BAO indexing, <code>.zim.idx</code> inspection, and offline QR tickets currently run on <code>.zim</code> / <code>.zim.idx</code>.</span>
+            </div>
+            <div class="format-callout-item">
+              <span class="status-pill is-warn">Planned</span>
+              <span>Universal any-extension auto-indexing, per-file metadata (title, description, tags, MIME), and opt-in <code>iroh-gossip</code> / <code>iroh-docs</code> catalog discovery. <a href="docs.html#pack-tool">Read details &rarr;</a></span>
+            </div>
+          </div>
+
+          <!-- Pack & File Manager Tool -->
+          <div class="pack-tool" data-testid="pack-file-tool">
+            <div class="pack-tool-tabs" role="tablist" aria-label="Pack management actions">
+              <button type="button" role="tab" class="tab-btn" data-pack-tab="upload" aria-selected="true">Upload Local Files <button type="button" class="tip-btn" aria-label="Explain Upload Local Files" data-tip="Streams .zim, .zim.idx, .mbtiles, .kmz, .zip, .gguf, or .pdf files straight to disk via atomic rename without full-file RAM buffering. .zim and .zim.idx files are automatically BAO-indexed on upload; universal any-extension indexing is planned.">?</button></button>
+              <button type="button" role="tab" class="tab-btn" data-pack-tab="pull" aria-selected="false">Pull Ticket / Catalog <button type="button" class="tip-btn" aria-label="Explain Pull Ticket or Catalog" data-tip="Imports a zero-IP nosignalmesh:// peer ticket or Ed25519-signed bootstrap catalog JSON to start a verified 3-phase swarm download into your primary downloads folder.">?</button></button>
+              <button type="button" role="tab" class="tab-btn" data-pack-tab="scan" aria-selected="false">Scan Mounted Shares <button type="button" class="tip-btn" aria-label="Explain Scan Mounted Shares" data-tip="Re-scans primary downloads and read-only SMB/NFS/NAS share directories to index newly copied .zim and .zim.idx files without restarting the node.">?</button></button>
+            </div>
+
+            <div class="pack-tool-panel" data-pack-panel="upload">
+              <div class="dropzone" id="file-dropzone" data-testid="file-dropzone" tabindex="0" role="button" aria-label="Drop files or packs here or browse">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+                <div class="dropzone-copy">
+                  <strong>Drop <code>.zim</code>, <code>.zim.idx</code>, <code>.mbtiles</code>, <code>.kmz</code>, <code>.zip</code>, <code>.gguf</code>, or <code>.pdf</code> files here</strong>
+                  <span>Streams directly to your primary download directory with atomic rename. <code>.zim</code> / <code>.zim.idx</code> auto-index into BLAKE3/BAO immediately; universal any-file auto-indexing &amp; metadata tags are planned.</span>
+                </div>
+                <div class="dropzone-actions">
+                  <input id="pack-file-input" data-testid="pack-file-input" type="file" multiple accept=".zim,.idx,.mbtiles,.kmz,.zip,.gguf,.pdf" hidden>
+                  <button type="button" class="btn btn-primary btn-compact" id="browse-pack-files-btn">Browse Files</button>
+                </div>
+              </div>
+              <div class="pack-tool-options">
+                <label class="toggle-line">
+                  <input id="upload-overwrite-toggle" type="checkbox">
+                  <span>Overwrite existing files with matching filename</span>
+                </label>
+                <span class="field-hint mono" id="upload-target-path">Target: —</span>
+              </div>
+              <div class="upload-queue" id="upload-queue" data-testid="upload-queue" hidden></div>
+            </div>
+
+            <div class="pack-tool-panel" data-pack-panel="pull" hidden>
+              <div class="pull-ticket-form" data-testid="ticket-pull-panel">
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="ticket-pull-input">Mesh Ticket URI or Signed Catalog JSON</label>
+                    <input id="ticket-pull-input" type="text" class="mono" placeholder="nosignalmesh://node@host:port/blake3root">
+                    <span class="field-hint">Accepts canonical <code>nosignalmesh://</code> and legacy <code>openmapzim://</code> / <code>iroh://</code> tickets.</span>
+                  </div>
+                  <div class="field">
+                    <label for="ticket-pull-filename">Target Filename (optional)</label>
+                    <input id="ticket-pull-filename" type="text" class="mono" placeholder="nosignal_region_pack.zim">
+                    <span class="field-hint">Saved atomically inside primary download directory.</span>
+                  </div>
+                </div>
+                <div class="form-feedback" id="ticket-pull-feedback" role="alert" hidden></div>
+                <div class="form-actions">
+                  <button type="button" class="btn btn-primary btn-compact" id="start-ticket-pull-btn">Start Mesh Pull</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="pack-tool-panel" data-pack-panel="scan" hidden>
+              <div class="scan-shares-panel" data-testid="rescan-shares-panel">
+                <p class="field-hint">Use this after copying packs into your primary downloads folder or any mounted SMB/NFS/NAS share outside the browser.</p>
+                <div class="shares-status-list" id="pack-tool-shares-list"></div>
+                <div class="form-feedback" id="scan-shares-feedback" role="alert" hidden></div>
+                <div class="form-actions">
+                  <button type="button" class="btn btn-primary btn-compact" id="scan-import-dir-btn">Scan &amp; Index New Packs</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Garmin Watch & Handheld (.kmz) Custom Maps Export -->
+          <div class="control-card garmin-export-card" id="garmin-export-card" data-testid="garmin-export-card">
+            <div class="control-card-head">
+              <h3 title="POST /api/mission/garmin-kmz">Garmin Watch (.kmz) Export <button type="button" class="tip-btn" aria-label="Explain Garmin Custom Maps export" data-tip="Generates Garmin Custom Maps .kmz archives with baseline non-progressive JPEG tiles (&le;1024&times;1024 px, &le;3 MB/tile) and WGS84 LatLonBox metadata. Watch profile caps at 100 tiles; Handheld caps at 500 tiles. Garmin blocks third-party BLE map transfers: copy .kmz via USB to GARMIN/CustomMaps/, and sync .gpx routes over BLE using Garmin Explore.">?</button></h3>
+              <span class="status-pill is-neutral mono" id="garmin-kmz-badge" data-testid="garmin-kmz-badge">Watch · Ready</span>
+            </div>
+
+            <div class="garmin-grid">
+              <div class="field">
+                <label for="garmin-aoi-preset">AOI Preset</label>
+                <select id="garmin-aoi-preset" data-testid="garmin-aoi-preset">
+                  <option value="alpine">Alpine Ridge Sample</option>
+                  <option value="basin">High Basin Sample</option>
+                  <option value="coastal">Coastal Pass Sample</option>
+                  <option value="custom">Custom BBox [W,S,E,N]</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="garmin-bbox">BBox [W,S,E,N]</label>
+                <input id="garmin-bbox" data-testid="garmin-bbox" type="text" class="mono" value="-119.65,37.72,-119.61,37.75" placeholder="-119.65,37.72,-119.61,37.75">
+              </div>
+              <div class="field">
+                <label for="garmin-profile">Device Profile</label>
+                <select id="garmin-profile" data-testid="garmin-profile">
+                  <option value="watch">Watch (100 tiles)</option>
+                  <option value="handheld">Handheld (500 tiles)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="garmin-mode">Render Mode</label>
+                <select id="garmin-mode" data-testid="garmin-mode">
+                  <option value="hillshade">Hillshade</option>
+                  <option value="slope">Slope</option>
+                  <option value="imagery">Satellite</option>
+                </select>
+              </div>
+              <div class="field garmin-draworder-field">
+                <label for="garmin-draw-order">DrawOrder <span class="mono" id="garmin-draw-order-val">50</span></label>
+                <input id="garmin-draw-order" data-testid="garmin-draw-order" type="range" min="0" max="100" step="1" value="50">
+                <span class="field-hint">0–100 (default 50)</span>
+              </div>
+            </div>
+
+            <div class="garmin-footer-row">
+              <p class="garmin-usb-note" id="garmin-usb-note">
+                USB: copy <code>.kmz</code> to <code>GARMIN/CustomMaps/</code> · BLE: <code>.gpx</code> syncs via Garmin Explore (maps require USB).
+              </p>
+              <div class="form-actions">
+                <button type="button" class="btn btn-secondary btn-compact" id="garmin-estimate-btn" data-testid="garmin-estimate-btn">Estimate</button>
+                <button type="button" class="btn btn-primary btn-compact" id="garmin-export-btn" data-testid="garmin-export-btn">Export Garmin .kmz</button>
+              </div>
+            </div>
+
+            <div class="form-feedback" id="garmin-export-feedback" data-testid="garmin-export-feedback" role="alert" hidden></div>
+          </div>
+
+          <!-- Inventory Search & Category Filters -->
+          <div class="inventory-toolbar">
+            <input id="inventory-search" type="search" class="inventory-search" placeholder="Filter by filename, title, region, or BLAKE3…" aria-label="Filter archives">
+            <div class="category-pills" id="inventory-category-pills" role="tablist" aria-label="Filter archives by category">
+              <button type="button" role="tab" class="cat-pill" data-cat-filter="all" aria-selected="true">All</button>
+              <button type="button" role="tab" class="cat-pill" data-cat-filter="terrazim" aria-selected="false">Terrain</button>
+              <button type="button" role="tab" class="cat-pill" data-cat-filter="streetzim" aria-selected="false">Streets</button>
+              <button type="button" role="tab" class="cat-pill" data-cat-filter="boundaries" aria-selected="false">Boundaries</button>
+              <button type="button" role="tab" class="cat-pill" data-cat-filter="imagery" aria-selected="false">Imagery</button>
+              <button type="button" role="tab" class="cat-pill" data-cat-filter="trails" aria-selected="false">Trails</button>
+              <button type="button" role="tab" class="cat-pill" data-cat-filter="marinezim" aria-selected="false">Marine</button>
+              <button type="button" role="tab" class="cat-pill" data-cat-filter="other" aria-selected="false">Other</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table data-testid="inventory-table">
+              <thead>
+                <tr>
+                  <th>Archive</th>
+                  <th>Project &amp; Region</th>
+                  <th>Size</th>
+                  <th>.zim.idx Tiles <button type="button" class="tip-btn" aria-label="Explain zim.idx sidecar" data-tip="Lightweight spatial byte-offset sidecar listing (z,x,y) tile ranges inside an uncompressed .zim archive, enabling partial bounding-box and Bullseye slicing without duplicating tiles.">?</button></th>
+                  <th>BLAKE3 Root (32-byte) <button type="button" class="tip-btn" aria-label="Explain BLAKE3 Root" data-tip="Cryptographic 256-bit Merkle root over the archive. Every streamed 16 KiB BAO chunk group (or 1 KiB verify chunk) is checked against this hash to block tampering.">?</button></th>
+                  <th>Chunk Integrity <button type="button" class="tip-btn" aria-label="Explain Chunk Integrity" data-tip="Number of verified chunks in the local store. Click Verify Chunks to re-hash the file on disk outside the policy lock and detect corruption.">?</button></th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="inventory-tbody">
+                <tr>
+                  <td colspan="7" class="table-empty">Loading archive inventory…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Connected Peers & P0/P1/P2 Transfer Queue -->
+      <section class="mesh-section alt" id="peers-section" aria-labelledby="peers-heading" data-testid="peers-section">
+        <div class="wrap">
+          <div class="mesh-section-head">
+            <div>
+              <h2 id="peers-heading">Connected &amp; Discovered Peers</h2>
+              <p class="section-lead">Local LAN/mDNS peers receive automatic WAN cap exemption when <code>lan_mdns_exempt</code> is active.</p>
+            </div>
+          </div>
+
+          <div class="table-wrap section-table-gap">
+            <table data-testid="peers-table">
+              <thead>
+                <tr>
+                  <th>Peer</th>
+                  <th>Transport</th>
+                  <th>Endpoint</th>
+                  <th>RTT</th>
+                  <th>Up / Down</th>
+                  <th>Transferred</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="peers-tbody">
+                <tr>
+                  <td colspan="7" class="table-empty">Loading peers…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="mesh-section-head" data-testid="transfers-section">
+            <div>
+              <h2 id="transfers-heading">P0 / P1 / P2 Transfer Queue</h2>
+              <p class="section-lead">Priority-scheduled transfers with BLAKE3 chunk progress and WAN/LAN policy classification.</p>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table data-testid="transfers-table">
+              <thead>
+                <tr>
+                  <th>Transfer</th>
+                  <th>Priority</th>
+                  <th>Archive &amp; Kind</th>
+                  <th>Peer &amp; Transport</th>
+                  <th>Chunks &amp; Bytes</th>
+                  <th>Rate</th>
+                  <th>State</th>
+                </tr>
+              </thead>
+              <tbody id="transfers-tbody">
+                <tr>
+                  <td colspan="7" class="table-empty">Loading transfer queue…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Swarm & Privacy Telemetry (Optional Rust nosignalmesh-node Sidecar) -->
+      <section class="mesh-section" aria-labelledby="swarm-heading" id="swarm-telemetry-section" data-testid="swarm-telemetry-section">
+        <div class="wrap">
+          <div class="mesh-section-head">
+            <div>
+              <h2 id="swarm-heading">Swarm &amp; Privacy Telemetry</h2>
+              <p class="section-lead">Cooperative 3-phase <code>iroh-blobs</code> + per-blob <code>iroh-gossip</code> piece scheduler, 16 KiB BAO chunk-group rarity, and Number 0 / custom relay &amp; ALPN privacy hooks.</p>
+            </div>
+            <span class="status-pill is-neutral" id="swarm-status-pill" data-testid="swarm-status-pill">Standby · Python Only</span>
+          </div>
+
+          <div class="swarm-standby-card" id="swarm-standby-card" data-testid="swarm-standby">
+            <div class="swarm-standby-copy">
+              <strong>Standalone Python control plane · Rust nosignalmesh-node sidecar not attached</strong>
+              <span class="cell-sub">Set <code>OPENMAPZIM_IROH_SIDECAR_URL</code> on <code>nosignalmesh-node</code> to stream live <code>/api/mesh/{summary,stats}</code> swarm rarity, origin upload ratio, Endgame duplicate bytes, peer backoff scores, and custom relay/ALPN telemetry.</span>
+            </div>
+          </div>
+
+          <div class="swarm-active-grid" id="swarm-active-grid" data-testid="swarm-active-grid" hidden>
+            <div class="swarm-kpi-grid">
+              <article class="kpi-card">
+                <div class="kpi-label">Origin Upload Ratio <button type="button" class="tip-btn" aria-label="Explain Origin Upload Ratio" data-tip="Total bytes uploaded by the original seeder divided by archive size. Cooperative rarest-first swarming targets ~1.00× even as many peers download.">?</button></div>
+                <div class="kpi-value accent-sage" id="swarm-origin-ratio" data-testid="swarm-origin-ratio">—</div>
+                <div class="kpi-sub">Target ~1.00&times; across cooperative swarm</div>
+              </article>
+
+              <article class="kpi-card">
+                <div class="kpi-label">Endgame Duplicate Bytes <button type="button" class="tip-btn" aria-label="Explain Endgame Duplicate Bytes" data-tip="Bytes received from hedged duplicate requests on the final tail pieces. Losing QUIC streams are cancelled cleanly via STOP_SENDING.">?</button></div>
+                <div class="kpi-value accent-blaze" id="swarm-endgame-dup-bytes" data-testid="swarm-endgame-dup-bytes">—</div>
+                <div class="kpi-sub">Hedged tail streams (QUIC STOP_SENDING)</div>
+              </article>
+
+              <article class="kpi-card">
+                <div class="kpi-label">Custom Relay URL <button type="button" class="tip-btn" aria-label="Explain Custom Relay URL" data-tip="Optional self-hosted Iroh relay endpoint overriding Number 0's default public relays & iroh.link Pkarr/DNS lookup for private meshes, corporate firewalls, or low-latency regional peering.">?</button></div>
+                <div class="kpi-value swarm-value-mono" id="swarm-custom-relay-url" data-testid="swarm-custom-relay-url">—</div>
+                <div class="kpi-sub">Privacy relay override (or default)</div>
+              </article>
+
+              <article class="kpi-card">
+                <div class="kpi-label">Custom ALPN <button type="button" class="tip-btn" aria-label="Explain Custom ALPN" data-tip="Optional QUIC Application-Layer Protocol Negotiation identifier to isolate a private mesh swarm from default public protocol discovery.">?</button></div>
+                <div class="kpi-value swarm-value-mono" id="swarm-custom-alpn" data-testid="swarm-custom-alpn">—</div>
+                <div class="kpi-sub">Isolated protocol identifier</div>
+              </article>
+            </div>
+
+            <div class="telemetry-panels">
+              <div class="instrument-panel">
+                <div class="panel-head">
+                  <h3>Piece Rarity Distribution</h3>
+                  <span class="mono panel-tag" id="swarm-rarity-total-tag">0 pieces</span>
+                </div>
+                <div class="meter-stack" id="swarm-rarity-list" data-testid="swarm-rarity-distribution">
+                  <div class="swarm-empty">No piece rarity distribution reported yet.</div>
+                </div>
+              </div>
+
+              <div class="instrument-panel">
+                <div class="panel-head">
+                  <h3>Peer Health &amp; Backoff Scores</h3>
+                  <span class="mono panel-tag" id="swarm-peers-total-tag">0 peers</span>
+                </div>
+                <div class="swarm-backoff-list" id="swarm-backoff-list" data-testid="swarm-peer-backoff-scores">
+                  <div class="swarm-empty">No swarm peer backoff scores recorded yet.</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="sync-jobs-block" data-testid="sync-jobs-panel">
+              <div class="panel-head">
+                <div>
+                  <h3>Live Iroh Data Plane &amp; Swarm Sync Jobs</h3>
+                  <span class="cell-sub mono" id="iroh-dataplane-meta">Endpoint — · Public WAN (No-VPN)</span>
+                </div>
+                <span class="mono panel-tag" id="storage-budget-tag">Budget: Unlimited</span>
+              </div>
+
+              <div class="meter-row sync-budget-row" id="storage-budget-meter-row" hidden>
+                <div class="meter-meta">
+                  <span>Site Storage Budget Cap</span>
+                  <span class="mono" id="meter-storage-budget-text">—</span>
+                </div>
+                <div class="meter-track"><div class="meter-fill is-sage" id="meter-storage-budget-fill" style="width: 0%"></div></div>
+              </div>
+
+              <div class="table-wrap">
+                <table data-testid="sync-jobs-table">
+                  <thead>
+                    <tr>
+                      <th>Archive &amp; BLAKE3</th>
+                      <th>Progress</th>
+                      <th>Phase</th>
+                      <th>Throughput</th>
+                      <th>Peers &amp; Path</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sync-jobs-tbody">
+                    <tr>
+                      <td colspan="6" class="table-empty">No active sync jobs — import a <code>nosignalmesh://</code> ticket or signed bootstrap catalog to begin swarming.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Proof-of-Seeding R2 Seed-Gate & Prometheus /metrics -->
+      <section class="mesh-section alt" aria-labelledby="seed-gate-heading" id="seed-gate-section" data-testid="seed-gate-section">
+        <div class="wrap">
+          <div class="mesh-section-head">
+            <div>
+              <h2 id="seed-gate-heading">Proof-of-Seeding R2 Seed-Gate</h2>
+              <p class="section-lead">Private cold-start object leasing gated by Ed25519 signatures, live <code>16 KiB</code> BAO audits, and automatic swarm-saturation shutoff.</p>
+            </div>
+            <div class="seed-gate-head-pills">
+              <span class="status-pill is-neutral" id="metrics-endpoint-pill" data-testid="metrics-endpoint-pill">GET /metrics · Checking</span>
+              <span class="status-pill is-neutral" id="seed-gate-status-pill" data-testid="seed-gate-status-pill">R2 Seed-Gate · Checking</span>
+            </div>
+          </div>
+
+          <dl class="seed-gate-meta-grid" data-testid="seed-gate-meta">
+            <div class="seed-gate-meta-cell">
+              <dt>Private Bucket</dt>
+              <dd class="mono" id="sg-bucket-name" data-testid="sg-bucket-name">nosignalmesh-seed-private</dd>
+            </div>
+            <div class="seed-gate-meta-cell">
+              <dt>Presign Max TTL <button type="button" class="tip-btn" aria-label="Explain Presign Max TTL" data-tip="Maximum lifetime (<= 900 seconds) for single-object AWS SigV4 R2 URLs issued after Ed25519 caller verification. URLs are never exposed on status endpoints.">?</button></dt>
+              <dd class="mono" id="sg-presign-ttl" data-testid="sg-presign-ttl">—</dd>
+            </div>
+            <div class="seed-gate-meta-cell">
+              <dt>Saturation Cutoff <button type="button" class="tip-btn" aria-label="Explain Saturation Cutoff" data-tip="Number of live BAO-verified seeders (default 10) at which R2 cold-start leasing automatically shuts off with HTTP 403 swarm_healthy to keep egress minimal.">?</button></dt>
+              <dd class="mono" id="sg-saturation-threshold" data-testid="sg-saturation-threshold">—</dd>
+            </div>
+            <div class="seed-gate-meta-cell">
+              <dt>Audit Protocol <button type="button" class="tip-btn" aria-label="Explain Audit Protocol" data-tip="Live QUIC challenge verifying that a peer truly holds and serves random 16 KiB BAO chunk groups before earning Seed-Gate trust or leaderboard credit.">?</button></dt>
+              <dd class="mono" id="sg-audit-proto">—</dd>
+            </div>
+            <div class="seed-gate-meta-cell">
+              <dt>Leased Volume (30d)</dt>
+              <dd class="mono" id="sg-bytes-30d" data-testid="sg-bytes-30d">—</dd>
+            </div>
+            <div class="seed-gate-meta-cell">
+              <dt>Archive.org Mirror</dt>
+              <dd class="mono" id="sg-archive-summary" data-testid="sg-archive-summary">—</dd>
+            </div>
+          </dl>
+
+          <div class="table-wrap seed-gate-table-wrap">
+            <table data-testid="seed-gate-table">
+              <thead>
+                <tr>
+                  <th>Pack &amp; BLAKE3</th>
+                  <th>Size</th>
+                  <th>Verified Seeders</th>
+                  <th>Gate State</th>
+                  <th>Active / 30d Leased</th>
+                  <th>Archive.org</th>
+                </tr>
+              </thead>
+              <tbody id="seed-gate-tbody" data-testid="seed-gate-tbody">
+                <tr>
+                  <td colspan="6" class="table-empty">Loading Seed-Gate status from <code>GET /api/seed-gate/status</code>…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p class="seed-gate-footnote" id="seed-gate-footnote" data-testid="seed-gate-footnote">
+            No R2 URLs, credentials, or peer IP literals are exposed on this endpoint. Metered and mobile clients skip R2 unconditionally.
+          </p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>NoSignalMesh Console · Self-hosted <code>/api/mesh/*</code> · Offline-ready · nosignalmesh.org</span>
+      <span><a href="docs.html">Mesh Docs</a> · <a href="../index.html">NoSignalMaps</a> · <a href="../architecture.html">Architecture</a></span>
+    </div>
+  </footer>
+
+  <div class="mesh-modal-backdrop" id="qr-modal" data-testid="qr-modal" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title" hidden>
+    <div class="mesh-modal">
+      <div class="mesh-modal-header">
+        <div class="mesh-modal-heading">
+          <h2 id="qr-modal-title">QR Share</h2>
+          <p class="mesh-modal-subtitle" id="qr-modal-subtitle"></p>
+        </div>
+        <button type="button" class="mesh-modal-close" id="qr-modal-close" aria-label="Close QR dialog">&times;</button>
+      </div>
+
+      <div class="qr-mode-tabs" id="qr-mode-toggle" role="tablist" aria-label="QR payload format" hidden>
+        <button type="button" role="tab" class="tab-btn" data-qr-mode="blob" aria-selected="true">Mesh Blob Ticket</button>
+        <button type="button" role="tab" class="tab-btn" data-qr-mode="mission" aria-selected="false">NoSignalDrop Mission QR</button>
+      </div>
+
+      <div class="qr-frame" id="qr-svg-box" data-testid="qr-svg-box"></div>
+
+      <div class="qr-meta-row">
+        <span class="status-pill is-neutral" id="qr-meta-pill" data-testid="qr-meta-pill">Preparing…</span>
+      </div>
+
+      <textarea readonly class="mono qr-uri-text" id="qr-uri-text" data-testid="qr-uri-text" rows="4" aria-label="Share URI"></textarea>
+
+      <div class="mesh-modal-actions">
+        <button type="button" class="btn btn-primary btn-compact" id="qr-copy-uri-btn" data-testid="qr-copy-uri-btn">Copy URI</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="qr-download-svg-btn" data-testid="qr-download-svg-btn">Download SVG</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="mesh-modal-backdrop" id="auth-modal" data-testid="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" hidden>
+    <div class="mesh-modal">
+      <div class="mesh-modal-header">
+        <div class="mesh-modal-heading">
+          <h2 id="auth-modal-title">Operator Sign In</h2>
+          <p class="mesh-modal-subtitle" id="auth-modal-subtitle">Authenticate to access mesh controls and telemetry.</p>
+        </div>
+      </div>
+
+      <form class="auth-form" id="auth-login-form" data-testid="auth-login-form" novalidate>
+        <div class="field">
+          <label for="auth-username">Username</label>
+          <input id="auth-username" name="username" type="text" value="admin" autocomplete="username" required>
+        </div>
+        <div class="field">
+          <label for="auth-password">Password</label>
+          <input id="auth-password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <div class="auth-error" id="auth-login-error" data-testid="auth-login-error" role="alert" hidden></div>
+        <div class="mesh-modal-actions">
+          <button type="submit" class="btn btn-primary btn-compact" id="auth-login-submit" data-testid="auth-login-submit">Sign In</button>
+        </div>
+        <p class="auth-notice">
+          On first boot, the one-time <code>admin</code> password is printed in the server or container logs on initial startup. You will be asked to replace it immediately after signing in.
+        </p>
+      </form>
+
+      <form class="auth-form" id="auth-change-form" data-testid="auth-change-form" hidden novalidate>
+        <div class="auth-notice is-warn" id="auth-change-mandatory-note" data-testid="auth-change-mandatory-note" hidden>
+          Password rotation required: replace the one-time bootstrap password with a new password of at least 12 characters before continuing.
+        </div>
+        <div class="field">
+          <label for="auth-current-password">Current Password</label>
+          <input id="auth-current-password" name="current_password" type="password" autocomplete="current-password" required>
+        </div>
+        <div class="field">
+          <label for="auth-new-password">New Password</label>
+          <input id="auth-new-password" name="new_password" type="password" minlength="12" autocomplete="new-password" required>
+          <ul class="auth-pw-rules" id="auth-pw-rules" data-testid="auth-pw-rules" aria-live="polite">
+            <li class="auth-pw-rule is-pending" id="auth-rule-length" data-testid="auth-rule-length">
+              <span class="auth-pw-icon" aria-hidden="true">○</span>
+              <span>At least 12 characters (<span class="mono" id="auth-rule-length-count">0</span>/12)</span>
+            </li>
+            <li class="auth-pw-rule is-pending" id="auth-rule-diff" data-testid="auth-rule-diff">
+              <span class="auth-pw-icon" aria-hidden="true">○</span>
+              <span>Different from current password</span>
+            </li>
+            <li class="auth-pw-rule is-pending" id="auth-rule-match" data-testid="auth-rule-match">
+              <span class="auth-pw-icon" aria-hidden="true">○</span>
+              <span>New passwords match</span>
+            </li>
+          </ul>
+        </div>
+        <div class="field">
+          <label for="auth-confirm-password">Confirm New Password</label>
+          <input id="auth-confirm-password" name="confirm_password" type="password" minlength="12" autocomplete="new-password" required>
+          <span class="auth-match-status" id="auth-match-status" data-testid="auth-match-status" aria-live="polite"></span>
+        </div>
+        <div class="auth-error" id="auth-change-error" data-testid="auth-change-error" role="alert" hidden></div>
+        <div class="mesh-modal-actions">
+          <button type="button" class="btn btn-secondary btn-compact" id="auth-change-cancel-btn">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-compact" id="auth-change-submit" data-testid="auth-change-submit">Update Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="mesh-tooltip" id="mesh-tooltip" role="tooltip" hidden></div>
+  <script src="qr_lite.js"></script>
+  <script src="mesh.js?v=20261219c"></script>
+</body>
+</html>

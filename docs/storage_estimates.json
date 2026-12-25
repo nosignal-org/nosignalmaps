@@ -1,0 +1,1619 @@
+{
+  "schema": "terrazim.storage-estimates.v1",
+  "generated_at": "2026-12-15T17:14:53.880301+00:00",
+  "scale_order": [
+    "city",
+    "county_forest",
+    "state",
+    "region",
+    "continent"
+  ],
+  "scales": {
+    "city": {
+      "id": "city",
+      "label": "City / Metro Core",
+      "area_km2": 500.0,
+      "example": "San Francisco / Yosemite Corridor",
+      "default_lidar_pct": 100.0,
+      "streetzim_bytes": 35000000,
+      "nomad_pmtiles_bytes": 22000000,
+      "overview_factor": 0.15
+    },
+    "county_forest": {
+      "id": "county_forest",
+      "label": "County / National Forest",
+      "area_km2": 3500.0,
+      "example": "Yosemite NP / District of Columbia",
+      "default_lidar_pct": 50.0,
+      "streetzim_bytes": 140000000,
+      "nomad_pmtiles_bytes": 90000000,
+      "overview_factor": 0.35
+    },
+    "state": {
+      "id": "state",
+      "label": "State / Province",
+      "area_km2": 150000.0,
+      "example": "California / Colorado",
+      "default_lidar_pct": 20.0,
+      "streetzim_bytes": 2000000000,
+      "nomad_pmtiles_bytes": 1400000000,
+      "overview_factor": 0.7
+    },
+    "region": {
+      "id": "region",
+      "label": "Multi-State Region",
+      "area_km2": 1200000.0,
+      "example": "US West / Pacific Northwest",
+      "default_lidar_pct": 10.0,
+      "streetzim_bytes": 12000000000,
+      "nomad_pmtiles_bytes": 8500000000,
+      "overview_factor": 0.9
+    },
+    "continent": {
+      "id": "continent",
+      "label": "Continent (CONUS)",
+      "area_km2": 8000000.0,
+      "example": "Contiguous United States (CONUS)",
+      "default_lidar_pct": 5.0,
+      "streetzim_bytes": 34880000000,
+      "nomad_pmtiles_bytes": 24000000000,
+      "overview_factor": 1.0
+    }
+  },
+  "unit_constants": {
+    "calibrated_from_manifest": true,
+    "manifest_path": "dist/yosemite/manifest.json",
+    "pilot_summary": {
+      "region": "us-ca-yosemite",
+      "area_km2": 117.3957,
+      "elev_min_m": 1161.71,
+      "elev_max_m": 3025.88,
+      "terrain_base": {
+        "tile_count": 34,
+        "total_bytes": 1043032,
+        "bytes_per_tile": 30677.41,
+        "bytes_per_km2": 8884.75
+      },
+      "terrain_lidar": {
+        "tile_count": 202,
+        "total_bytes": 6047786,
+        "bytes_per_tile": 29939.53,
+        "bytes_per_km2": 51516.23
+      }
+    },
+    "ref_lat_deg": 38.0,
+    "bytes_per_tile": {
+      "z0_11_30m": 24255.5,
+      "z12_10m": 45956.67,
+      "z13_10m": 52779.83,
+      "z14_1m": 38850.71,
+      "z15_1m": 27162.03
+    },
+    "tiles_per_km2": {
+      "z8_11": 0.005586,
+      "z12_13": 0.084116,
+      "z14_15": 1.345855,
+      "z12_16": 5.736706,
+      "z8_16": 5.742291
+    },
+    "bytes_per_km2": {
+      "z0_11_30m": 135.49,
+      "z12_13_10m": 4324.84,
+      "z14_15_1m_lidar": 39702.4,
+      "trex_jpeg_z12_16": 70492.64,
+      "stock_atak_raster_z0_16": 205803.72,
+      "stock_atak_dted2": 7812.5
+    },
+    "viewer_overhead_bytes": 3500000,
+    "global_overview_bytes": 18000000,
+    "trex_max_tiles_per_bake": 40000,
+    "trex_max_area_km2_per_bake": 1200.0,
+    "trex_max_bake_bytes": 491520000
+  },
+  "archive_org_streetzim_benchmarks": {
+    "district_of_columbia": {
+      "bytes": 137000000,
+      "label": "137 MB"
+    },
+    "california": {
+      "bytes": 2930000000,
+      "label": "2.93 GB"
+    },
+    "conus": {
+      "bytes": 34880000000,
+      "label": "34.88 GB"
+    }
+  },
+  "matrix": {
+    "city": {
+      "recommended": {
+        "scale": {
+          "id": "city",
+          "label": "City / Metro Core",
+          "area_km2": 500.0,
+          "example": "San Francisco / Yosemite Corridor",
+          "lidar_coverage_pct": 100.0,
+          "include_streetzim": true
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 63281365,
+            "total_human": "63.3 MB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 2767745,
+              "tier_10m_z12_13": 2162420,
+              "tier_1m_lidar_z14_15": 19851200,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 35000000
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 1.0,
+            "has_1m_lidar": true,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": true
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 35246320,
+            "single_bake_human": "35.2 MB",
+            "multi_bake_total_bytes": 35246320,
+            "multi_bake_total_human": "35.2 MB",
+            "bakes_required": 1,
+            "single_bake_capped": false,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 1 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 102901860,
+            "dted2_bytes": 85000000,
+            "total_bytes": 187901860,
+            "total_human": "187.9 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 66.32
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 22000000,
+            "total_human": "22.0 MB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 35000000,
+            "total_human": "35.0 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      },
+      "lidar_100_elevation_only": {
+        "scale": {
+          "id": "city",
+          "label": "City / Metro Core",
+          "area_km2": 500.0,
+          "example": "San Francisco / Yosemite Corridor",
+          "lidar_coverage_pct": 100.0,
+          "include_streetzim": false
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 28281365,
+            "total_human": "28.3 MB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 2767745,
+              "tier_10m_z12_13": 2162420,
+              "tier_1m_lidar_z14_15": 19851200,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 0
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 1.0,
+            "has_1m_lidar": true,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": false
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 35246320,
+            "single_bake_human": "35.2 MB",
+            "multi_bake_total_bytes": 35246320,
+            "multi_bake_total_human": "35.2 MB",
+            "bakes_required": 1,
+            "single_bake_capped": false,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 1 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 102901860,
+            "dted2_bytes": 85000000,
+            "total_bytes": 187901860,
+            "total_human": "187.9 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 84.95
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 22000000,
+            "total_human": "22.0 MB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 35000000,
+            "total_human": "35.0 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      },
+      "lidar_100_with_streetzim": {
+        "scale": {
+          "id": "city",
+          "label": "City / Metro Core",
+          "area_km2": 500.0,
+          "example": "San Francisco / Yosemite Corridor",
+          "lidar_coverage_pct": 100.0,
+          "include_streetzim": true
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 63281365,
+            "total_human": "63.3 MB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 2767745,
+              "tier_10m_z12_13": 2162420,
+              "tier_1m_lidar_z14_15": 19851200,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 35000000
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 1.0,
+            "has_1m_lidar": true,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": true
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 35246320,
+            "single_bake_human": "35.2 MB",
+            "multi_bake_total_bytes": 35246320,
+            "multi_bake_total_human": "35.2 MB",
+            "bakes_required": 1,
+            "single_bake_capped": false,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 1 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 102901860,
+            "dted2_bytes": 85000000,
+            "total_bytes": 187901860,
+            "total_human": "187.9 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 66.32
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 22000000,
+            "total_human": "22.0 MB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 35000000,
+            "total_human": "35.0 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      },
+      "lidar_0_base_only": {
+        "scale": {
+          "id": "city",
+          "label": "City / Metro Core",
+          "area_km2": 500.0,
+          "example": "San Francisco / Yosemite Corridor",
+          "lidar_coverage_pct": 0.0,
+          "include_streetzim": false
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 8430165,
+            "total_human": "8.4 MB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 2767745,
+              "tier_10m_z12_13": 2162420,
+              "tier_1m_lidar_z14_15": 0,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 0
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 10.0,
+            "has_1m_lidar": false,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": false
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 35246320,
+            "single_bake_human": "35.2 MB",
+            "multi_bake_total_bytes": 35246320,
+            "multi_bake_total_human": "35.2 MB",
+            "bakes_required": 1,
+            "single_bake_capped": false,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 1 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 102901860,
+            "dted2_bytes": 85000000,
+            "total_bytes": 187901860,
+            "total_human": "187.9 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 95.51
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 22000000,
+            "total_human": "22.0 MB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 35000000,
+            "total_human": "35.0 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      }
+    },
+    "county_forest": {
+      "recommended": {
+        "scale": {
+          "id": "county_forest",
+          "label": "County / National Forest",
+          "area_km2": 3500.0,
+          "example": "Yosemite NP / District of Columbia",
+          "lidar_coverage_pct": 50.0,
+          "include_streetzim": true
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 234890355,
+            "total_human": "234.9 MB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 6774215,
+              "tier_10m_z12_13": 15136940,
+              "tier_1m_lidar_z14_15": 69479200,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 140000000
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 1.0,
+            "has_1m_lidar": true,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": true
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 246724240,
+            "single_bake_human": "246.7 MB",
+            "multi_bake_total_bytes": 246724240,
+            "multi_bake_total_human": "246.7 MB",
+            "bakes_required": 3,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 3 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 720313020,
+            "dted2_bytes": 85000000,
+            "total_bytes": 805313020,
+            "total_human": "805.3 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 70.83
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 90000000,
+            "total_human": "90.0 MB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 140000000,
+            "total_human": "140.0 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      },
+      "lidar_100_elevation_only": {
+        "scale": {
+          "id": "county_forest",
+          "label": "County / National Forest",
+          "area_km2": 3500.0,
+          "example": "Yosemite NP / District of Columbia",
+          "lidar_coverage_pct": 100.0,
+          "include_streetzim": false
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 164369555,
+            "total_human": "164.4 MB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 6774215,
+              "tier_10m_z12_13": 15136940,
+              "tier_1m_lidar_z14_15": 138958400,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 0
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 1.0,
+            "has_1m_lidar": true,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": false
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 246724240,
+            "single_bake_human": "246.7 MB",
+            "multi_bake_total_bytes": 246724240,
+            "multi_bake_total_human": "246.7 MB",
+            "bakes_required": 3,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 3 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 720313020,
+            "dted2_bytes": 85000000,
+            "total_bytes": 805313020,
+            "total_human": "805.3 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 79.59
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 90000000,
+            "total_human": "90.0 MB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 140000000,
+            "total_human": "140.0 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      },
+      "lidar_100_with_streetzim": {
+        "scale": {
+          "id": "county_forest",
+          "label": "County / National Forest",
+          "area_km2": 3500.0,
+          "example": "Yosemite NP / District of Columbia",
+          "lidar_coverage_pct": 100.0,
+          "include_streetzim": true
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 304369555,
+            "total_human": "304.4 MB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 6774215,
+              "tier_10m_z12_13": 15136940,
+              "tier_1m_lidar_z14_15": 138958400,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 140000000
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 1.0,
+            "has_1m_lidar": true,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": true
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 246724240,
+            "single_bake_human": "246.7 MB",
+            "multi_bake_total_bytes": 246724240,
+            "multi_bake_total_human": "246.7 MB",
+            "bakes_required": 3,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 3 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 720313020,
+            "dted2_bytes": 85000000,
+            "total_bytes": 805313020,
+            "total_human": "805.3 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 62.2
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 90000000,
+            "total_human": "90.0 MB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 140000000,
+            "total_human": "140.0 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      },
+      "lidar_0_base_only": {
+        "scale": {
+          "id": "county_forest",
+          "label": "County / National Forest",
+          "area_km2": 3500.0,
+          "example": "Yosemite NP / District of Columbia",
+          "lidar_coverage_pct": 0.0,
+          "include_streetzim": false
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 25411155,
+            "total_human": "25.4 MB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 6774215,
+              "tier_10m_z12_13": 15136940,
+              "tier_1m_lidar_z14_15": 0,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 0
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 10.0,
+            "has_1m_lidar": false,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": false
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 246724240,
+            "single_bake_human": "246.7 MB",
+            "multi_bake_total_bytes": 246724240,
+            "multi_bake_total_human": "246.7 MB",
+            "bakes_required": 3,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 3 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 720313020,
+            "dted2_bytes": 85000000,
+            "total_bytes": 805313020,
+            "total_human": "805.3 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 96.84
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 90000000,
+            "total_human": "90.0 MB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 140000000,
+            "total_human": "140.0 MB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      }
+    },
+    "state": {
+      "recommended": {
+        "scale": {
+          "id": "state",
+          "label": "State / Province",
+          "area_km2": 150000.0,
+          "example": "California / Colorado",
+          "lidar_coverage_pct": 20.0,
+          "include_streetzim": true
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 3876221500,
+            "total_human": "3.88 GB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 32923500,
+              "tier_10m_z12_13": 648726000,
+              "tier_1m_lidar_z14_15": 1191072000,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 2000000000
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 1.0,
+            "has_1m_lidar": true,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": true
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 491520000,
+            "single_bake_human": "491.5 MB",
+            "multi_bake_total_bytes": 10573896000,
+            "multi_bake_total_human": "10.57 GB",
+            "bakes_required": 125,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 125 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 30870558000,
+            "dted2_bytes": 1171875000,
+            "total_bytes": 32042433000,
+            "total_human": "32.04 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 87.9
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 1400000000,
+            "total_human": "1.40 GB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 2000000000,
+            "total_human": "2.00 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      },
+      "lidar_100_elevation_only": {
+        "scale": {
+          "id": "state",
+          "label": "State / Province",
+          "area_km2": 150000.0,
+          "example": "California / Colorado",
+          "lidar_coverage_pct": 100.0,
+          "include_streetzim": false
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 6640509500,
+            "total_human": "6.64 GB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 32923500,
+              "tier_10m_z12_13": 648726000,
+              "tier_1m_lidar_z14_15": 5955360000,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 0
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 1.0,
+            "has_1m_lidar": true,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": false
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 491520000,
+            "single_bake_human": "491.5 MB",
+            "multi_bake_total_bytes": 10573896000,
+            "multi_bake_total_human": "10.57 GB",
+            "bakes_required": 125,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 125 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 30870558000,
+            "dted2_bytes": 1171875000,
+            "total_bytes": 32042433000,
+            "total_human": "32.04 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 79.28
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 1400000000,
+            "total_human": "1.40 GB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 2000000000,
+            "total_human": "2.00 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      },
+      "lidar_100_with_streetzim": {
+        "scale": {
+          "id": "state",
+          "label": "State / Province",
+          "area_km2": 150000.0,
+          "example": "California / Colorado",
+          "lidar_coverage_pct": 100.0,
+          "include_streetzim": true
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 8640509500,
+            "total_human": "8.64 GB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 32923500,
+              "tier_10m_z12_13": 648726000,
+              "tier_1m_lidar_z14_15": 5955360000,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 2000000000
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 1.0,
+            "has_1m_lidar": true,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": true
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 491520000,
+            "single_bake_human": "491.5 MB",
+            "multi_bake_total_bytes": 10573896000,
+            "multi_bake_total_human": "10.57 GB",
+            "bakes_required": 125,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 125 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 30870558000,
+            "dted2_bytes": 1171875000,
+            "total_bytes": 32042433000,
+            "total_human": "32.04 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 73.03
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 1400000000,
+            "total_human": "1.40 GB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 2000000000,
+            "total_human": "2.00 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      },
+      "lidar_0_base_only": {
+        "scale": {
+          "id": "state",
+          "label": "State / Province",
+          "area_km2": 150000.0,
+          "example": "California / Colorado",
+          "lidar_coverage_pct": 0.0,
+          "include_streetzim": false
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 685149500,
+            "total_human": "685.1 MB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 32923500,
+              "tier_10m_z12_13": 648726000,
+              "tier_1m_lidar_z14_15": 0,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 0
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 10.0,
+            "has_1m_lidar": false,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": false
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 491520000,
+            "single_bake_human": "491.5 MB",
+            "multi_bake_total_bytes": 10573896000,
+            "multi_bake_total_human": "10.57 GB",
+            "bakes_required": 125,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 125 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 30870558000,
+            "dted2_bytes": 1171875000,
+            "total_bytes": 32042433000,
+            "total_human": "32.04 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 97.86
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 1400000000,
+            "total_human": "1.40 GB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 2000000000,
+            "total_human": "2.00 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      }
+    },
+    "region": {
+      "recommended": {
+        "scale": {
+          "id": "region",
+          "label": "Multi-State Region",
+          "area_km2": 1200000.0,
+          "example": "US West / Pacific Northwest",
+          "lidar_coverage_pct": 10.0,
+          "include_streetzim": true
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 22136384000,
+            "total_human": "22.14 GB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 178788000,
+              "tier_10m_z12_13": 5189808000,
+              "tier_1m_lidar_z14_15": 4764288000,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 12000000000
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 1.0,
+            "has_1m_lidar": true,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": true
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 491520000,
+            "single_bake_human": "491.5 MB",
+            "multi_bake_total_bytes": 84591168000,
+            "multi_bake_total_human": "84.59 GB",
+            "bakes_required": 1000,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 1,000 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 246964464000,
+            "dted2_bytes": 9375000000,
+            "total_bytes": 256339464000,
+            "total_human": "256.34 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 91.36
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 8500000000,
+            "total_human": "8.50 GB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 12000000000,
+            "total_human": "12.00 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      },
+      "lidar_100_elevation_only": {
+        "scale": {
+          "id": "region",
+          "label": "Multi-State Region",
+          "area_km2": 1200000.0,
+          "example": "US West / Pacific Northwest",
+          "lidar_coverage_pct": 100.0,
+          "include_streetzim": false
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 53014976000,
+            "total_human": "53.01 GB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 178788000,
+              "tier_10m_z12_13": 5189808000,
+              "tier_1m_lidar_z14_15": 47642880000,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 0
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 1.0,
+            "has_1m_lidar": true,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": false
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 491520000,
+            "single_bake_human": "491.5 MB",
+            "multi_bake_total_bytes": 84591168000,
+            "multi_bake_total_human": "84.59 GB",
+            "bakes_required": 1000,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 1,000 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 246964464000,
+            "dted2_bytes": 9375000000,
+            "total_bytes": 256339464000,
+            "total_human": "256.34 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 79.32
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 8500000000,
+            "total_human": "8.50 GB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 12000000000,
+            "total_human": "12.00 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      },
+      "lidar_100_with_streetzim": {
+        "scale": {
+          "id": "region",
+          "label": "Multi-State Region",
+          "area_km2": 1200000.0,
+          "example": "US West / Pacific Northwest",
+          "lidar_coverage_pct": 100.0,
+          "include_streetzim": true
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 65014976000,
+            "total_human": "65.01 GB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 178788000,
+              "tier_10m_z12_13": 5189808000,
+              "tier_1m_lidar_z14_15": 47642880000,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 12000000000
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 1.0,
+            "has_1m_lidar": true,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": true
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 491520000,
+            "single_bake_human": "491.5 MB",
+            "multi_bake_total_bytes": 84591168000,
+            "multi_bake_total_human": "84.59 GB",
+            "bakes_required": 1000,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 1,000 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 246964464000,
+            "dted2_bytes": 9375000000,
+            "total_bytes": 256339464000,
+            "total_human": "256.34 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 74.64
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 8500000000,
+            "total_human": "8.50 GB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 12000000000,
+            "total_human": "12.00 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      },
+      "lidar_0_base_only": {
+        "scale": {
+          "id": "region",
+          "label": "Multi-State Region",
+          "area_km2": 1200000.0,
+          "example": "US West / Pacific Northwest",
+          "lidar_coverage_pct": 0.0,
+          "include_streetzim": false
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 5372096000,
+            "total_human": "5.37 GB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 178788000,
+              "tier_10m_z12_13": 5189808000,
+              "tier_1m_lidar_z14_15": 0,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 0
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 10.0,
+            "has_1m_lidar": false,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": false
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 491520000,
+            "single_bake_human": "491.5 MB",
+            "multi_bake_total_bytes": 84591168000,
+            "multi_bake_total_human": "84.59 GB",
+            "bakes_required": 1000,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 1,000 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 246964464000,
+            "dted2_bytes": 9375000000,
+            "total_bytes": 256339464000,
+            "total_human": "256.34 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 97.9
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 8500000000,
+            "total_human": "8.50 GB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 12000000000,
+            "total_human": "12.00 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      }
+    },
+    "continent": {
+      "recommended": {
+        "scale": {
+          "id": "continent",
+          "label": "Continent (CONUS)",
+          "area_km2": 8000000.0,
+          "example": "Contiguous United States (CONUS)",
+          "lidar_coverage_pct": 5.0,
+          "include_streetzim": true
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 86465100000,
+            "total_human": "86.47 GB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 1101920000,
+              "tier_10m_z12_13": 34598720000,
+              "tier_1m_lidar_z14_15": 15880960000,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 34880000000
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 1.0,
+            "has_1m_lidar": true,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": true
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 491520000,
+            "single_bake_human": "491.5 MB",
+            "multi_bake_total_bytes": 563941120000,
+            "multi_bake_total_human": "563.94 GB",
+            "bakes_required": 6667,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 6,667 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 1646429760000,
+            "dted2_bytes": 62500000000,
+            "total_bytes": 1708929760000,
+            "total_human": "1.71 TB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 94.94
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 24000000000,
+            "total_human": "24.00 GB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 34880000000,
+            "total_human": "34.88 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      },
+      "lidar_100_elevation_only": {
+        "scale": {
+          "id": "continent",
+          "label": "Continent (CONUS)",
+          "area_km2": 8000000.0,
+          "example": "Contiguous United States (CONUS)",
+          "lidar_coverage_pct": 100.0,
+          "include_streetzim": false
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 353323340000,
+            "total_human": "353.32 GB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 1101920000,
+              "tier_10m_z12_13": 34598720000,
+              "tier_1m_lidar_z14_15": 317619200000,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 0
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 1.0,
+            "has_1m_lidar": true,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": false
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 491520000,
+            "single_bake_human": "491.5 MB",
+            "multi_bake_total_bytes": 563941120000,
+            "multi_bake_total_human": "563.94 GB",
+            "bakes_required": 6667,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 6,667 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 1646429760000,
+            "dted2_bytes": 62500000000,
+            "total_bytes": 1708929760000,
+            "total_human": "1.71 TB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 79.32
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 24000000000,
+            "total_human": "24.00 GB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 34880000000,
+            "total_human": "34.88 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      },
+      "lidar_100_with_streetzim": {
+        "scale": {
+          "id": "continent",
+          "label": "Continent (CONUS)",
+          "area_km2": 8000000.0,
+          "example": "Contiguous United States (CONUS)",
+          "lidar_coverage_pct": 100.0,
+          "include_streetzim": true
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 388203340000,
+            "total_human": "388.20 GB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 1101920000,
+              "tier_10m_z12_13": 34598720000,
+              "tier_1m_lidar_z14_15": 317619200000,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 34880000000
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 1.0,
+            "has_1m_lidar": true,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": true
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 491520000,
+            "single_bake_human": "491.5 MB",
+            "multi_bake_total_bytes": 563941120000,
+            "multi_bake_total_human": "563.94 GB",
+            "bakes_required": 6667,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 6,667 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 1646429760000,
+            "dted2_bytes": 62500000000,
+            "total_bytes": 1708929760000,
+            "total_human": "1.71 TB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 77.28
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 24000000000,
+            "total_human": "24.00 GB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 34880000000,
+            "total_human": "34.88 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      },
+      "lidar_0_base_only": {
+        "scale": {
+          "id": "continent",
+          "label": "Continent (CONUS)",
+          "area_km2": 8000000.0,
+          "example": "Contiguous United States (CONUS)",
+          "lidar_coverage_pct": 0.0,
+          "include_streetzim": false
+        },
+        "platforms": {
+          "terrazim": {
+            "name": "TerraZIM",
+            "total_bytes": 35704140000,
+            "total_human": "35.70 GB",
+            "breakdown_bytes": {
+              "tier_30m_z0_11": 1101920000,
+              "tier_10m_z12_13": 34598720000,
+              "tier_1m_lidar_z14_15": 0,
+              "viewer_and_pois": 3500000,
+              "streetzim_addon": 0
+            },
+            "has_elevation": true,
+            "elevation_resolution_m": 10.0,
+            "has_1m_lidar": false,
+            "has_3d_relief": true,
+            "has_los_profiler": true,
+            "has_atak_mbtiles_export": true,
+            "has_streetzim_vectors": false
+          },
+          "trex_map_server": {
+            "name": "T.REX Map Server (ATAK JPEG .mbtiles)",
+            "single_bake_bytes": 491520000,
+            "single_bake_human": "491.5 MB",
+            "multi_bake_total_bytes": 563941120000,
+            "multi_bake_total_human": "563.94 GB",
+            "bakes_required": 6667,
+            "single_bake_capped": true,
+            "max_tiles_per_bake": 40000,
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "notes": "Single bake capped at 40,000 tiles (~1,200 km2 / ~480 MB); requires 6,667 manual bakes for full coverage."
+          },
+          "stock_atak": {
+            "name": "Stock ATAK (Raster .mbtiles z0-16 + DTED-2)",
+            "raster_mbtiles_bytes": 1646429760000,
+            "dted2_bytes": 62500000000,
+            "total_bytes": 1708929760000,
+            "total_human": "1.71 TB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "savings_vs_stock_pct": 97.91
+          },
+          "project_nomad": {
+            "name": "Project N.O.M.A.D. (Protomaps .pmtiles)",
+            "total_bytes": 24000000000,
+            "total_human": "24.00 GB",
+            "has_elevation": false,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Compact flat vector basemap only; no elevation DEM, hillshade, slope, or LOS."
+          },
+          "streetzim_standalone": {
+            "name": "StreetZIM Standalone (OSM + 30m DEM)",
+            "total_bytes": 34880000000,
+            "total_human": "34.88 GB",
+            "has_elevation": true,
+            "elevation_resolution_m": 30.0,
+            "has_1m_lidar": false,
+            "has_streetzim_vectors": true,
+            "notes": "Verified Archive.org baseline (DC 137 MB, CA 2.93 GB, CONUS 34.88 GB); 30m DEM only."
+          }
+        }
+      }
+    }
+  }
+}

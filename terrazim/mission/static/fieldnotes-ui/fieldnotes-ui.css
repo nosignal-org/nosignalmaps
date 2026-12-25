@@ -1,0 +1,323 @@
+/* ============================================================================
+ * FieldNotes v2.0 Desktop Lazy-Loaded Panel Styles
+ * Served same-origin at /api/catalog/fieldnotes-ui.css (0 B in viewer/dist/)
+ * Zero external URLs, self-contained, Dark & Red-Light OLED compatible
+ * ========================================================================== */
+
+.fnd-root {
+  --fnd-bg: #111513;
+  --fnd-card: #181f1b;
+  --fnd-elev: #202924;
+  --fnd-fg: #f2efe9;
+  --fnd-muted: #9c9a92;
+  --fnd-border: rgba(201, 197, 188, 0.24);
+  --fnd-accent: #5ec296;
+  --fnd-accent-bg: #153f2d;
+  --fnd-accent-fg: #e9fff4;
+  --fnd-warn: #eab354;
+  --fnd-danger: #ef4444;
+  --fnd-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+body.theme-oled .fnd-root,
+body.theme-red-light .fnd-root {
+  --fnd-bg: #000000;
+  --fnd-card: #0a0000;
+  --fnd-elev: #160404;
+  --fnd-fg: #ff6961;
+  --fnd-muted: #cc443d;
+  --fnd-border: rgba(255, 69, 58, 0.5);
+  --fnd-accent: #ff453a;
+  --fnd-accent-bg: #2d0504;
+  --fnd-accent-fg: #ff8e87;
+  --fnd-warn: #ff6961;
+  --fnd-danger: #ff3b30;
+}
+
+body.theme-oled .fnd-root *,
+body.theme-red-light .fnd-root * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+.fnd-drawer {
+  position: fixed;
+  top: 14px;
+  right: 56px;
+  bottom: 44px;
+  width: min(410px, calc(100vw - 72px));
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  background: var(--fnd-bg);
+  color: var(--fnd-fg);
+  border: 1px solid var(--fnd-border);
+  border-radius: 14px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+}
+
+.fnd-drawer[hidden] {
+  display: none !important;
+}
+
+.fnd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--fnd-card);
+  border-bottom: 1px solid var(--fnd-border);
+}
+
+.fnd-title-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fnd-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.fnd-fp {
+  font-family: var(--fnd-mono);
+  font-size: 11px;
+  color: var(--fnd-muted);
+}
+
+.fnd-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--fnd-border);
+  background: var(--fnd-elev);
+  color: var(--fnd-fg);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.fnd-body {
+  padding: 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.fnd-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.fnd-btn {
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--fnd-border);
+  background: var(--fnd-elev);
+  color: var(--fnd-fg);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fnd-btn.primary {
+  background: var(--fnd-accent-bg);
+  border-color: var(--fnd-accent);
+  color: var(--fnd-accent-fg);
+}
+
+.fnd-btn.danger {
+  border-color: var(--fnd-danger);
+  color: var(--fnd-danger);
+}
+
+.fnd-status {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--fnd-card);
+  border: 1px solid var(--fnd-border);
+  color: var(--fnd-muted);
+  font-size: 12px;
+}
+
+.fnd-status.ok {
+  border-color: var(--fnd-accent);
+  color: var(--fnd-fg);
+}
+
+.fnd-status.err {
+  border-color: var(--fnd-danger);
+  color: var(--fnd-danger);
+}
+
+.fnd-status[hidden],
+.fnd-notice[hidden],
+.fnd-form[hidden] {
+  display: none !important;
+}
+
+.fnd-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--fnd-card);
+  border: 1px solid var(--fnd-border);
+}
+
+.fnd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fnd-muted);
+}
+
+.fnd-input,
+.fnd-select,
+.fnd-textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--fnd-border);
+  background: var(--fnd-bg);
+  color: var(--fnd-fg);
+  font-size: 13px;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.fnd-textarea {
+  min-height: 68px;
+  resize: vertical;
+}
+
+.fnd-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+
+.fnd-chips {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.fnd-chip {
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--fnd-border);
+  background: var(--fnd-elev);
+  color: var(--fnd-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fnd-chip.active {
+  background: var(--fnd-accent-bg);
+  border-color: var(--fnd-accent);
+  color: var(--fnd-accent-fg);
+}
+
+.fnd-notice {
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--fnd-warn);
+  background: rgba(234, 179, 84, 0.14);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fnd-fg);
+}
+
+.fnd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fnd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--fnd-card);
+  border: 1px solid var(--fnd-border);
+}
+
+.fnd-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fnd-card-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--fnd-fg);
+}
+
+.fnd-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--fnd-border);
+  background: var(--fnd-elev);
+}
+
+.fnd-badge.ok {
+  border-color: var(--fnd-accent);
+  color: var(--fnd-accent);
+}
+
+.fnd-badge.sev-4,
+.fnd-badge.sev-5 {
+  border-color: var(--fnd-danger);
+  color: var(--fnd-danger);
+}
+
+.fnd-card-body {
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.fnd-meta {
+  font-family: var(--fnd-mono);
+  font-size: 11px;
+  color: var(--fnd-muted);
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fnd-empty {
+  text-align: center;
+  padding: 18px 8px;
+  color: var(--fnd-muted);
+  font-size: 12.5px;
+}

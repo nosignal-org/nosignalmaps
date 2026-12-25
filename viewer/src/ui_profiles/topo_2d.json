@@ -1,0 +1,57 @@
+{
+  "schema": "openmapzim.ui-profile.v1",
+  "id": "topo",
+  "name": "Topo 2D Field Sheet",
+  "version": "1.0.0",
+  "description": "Clean flat 2D topographic map sheet with live vector contours, ESA WorldCover woodland shading, soft paper hillshade, MGRS grid, trails, water, and offline measurement tools.",
+  "author": "NoSignalMaps",
+  "display": {
+    "defaultTheme": "day",
+    "oledMode": true,
+    "batterySaver": true,
+    "disableBackdropBlur": false
+  },
+  "touch": {
+    "glovedMode": false,
+    "minTargetPx": 44
+  },
+  "tokens": {
+    "accent": "#2d5a3d",
+    "accentContrast": "#faf8f2",
+    "bgPanel": "#f7f4ec",
+    "bgElevated": "#ffffff",
+    "border": "#d2cbb9",
+    "textPrimary": "#1f241f",
+    "textMuted": "#596057",
+    "radiusPx": 12,
+    "fontScale": 1.0
+  },
+  "palettes": {
+    "trailDifficulty": {
+      "easy": "#2f6b3c",
+      "moderate": "#2563eb",
+      "hard": "#b45309",
+      "extreme": "#b91c1c"
+    },
+    "slopeHazard": {
+      "low": "#22c55e",
+      "moderate": "#eab308",
+      "elevated": "#f97316",
+      "high": "#ef4444",
+      "extreme": "#991b1b"
+    }
+  },
+  "widgets": [
+    "hazard_legend",
+    "oled_red_light",
+    "oled_battery_saver",
+    "cache_pill"
+  ],
+  "defaults": {
+    "landMode": "topo_paper",
+    "mvumFilter": "all",
+    "castShadows": false,
+    "convoyPinsVisible": false,
+    "trailCardExpanded": false
+  }
+}

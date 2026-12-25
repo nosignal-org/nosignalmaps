@@ -1,0 +1,58 @@
+{
+  "schema": "openmapzim.ui-profile.v1",
+  "id": "ridgeline-backcountry",
+  "name": "RidgeLine Backcountry",
+  "version": "1.0.0",
+  "description": "Thumb-first alpine touring layout with expandable trail card, 27-45+ degree avalanche slope legend, sun/shadow shortcut, cache pill, and OLED saver.",
+  "author": "NoSignalMaps",
+  "display": {
+    "defaultTheme": "day",
+    "oledMode": true,
+    "batterySaver": true,
+    "disableBackdropBlur": true
+  },
+  "touch": {
+    "glovedMode": false,
+    "minTargetPx": 44
+  },
+  "tokens": {
+    "accent": "#2fd180",
+    "accentContrast": "#07130d",
+    "bgPanel": "#0d1218",
+    "bgElevated": "#18212c",
+    "border": "#3b4e63",
+    "textPrimary": "#e8eef4",
+    "textMuted": "#b0c2d4",
+    "radiusPx": 10,
+    "fontScale": 1.0
+  },
+  "palettes": {
+    "trailDifficulty": {
+      "easy": "#22c55e",
+      "moderate": "#38bdf8",
+      "hard": "#f97316",
+      "extreme": "#ef4444"
+    },
+    "slopeHazard": {
+      "low": "#34a853",
+      "moderate": "#f59e0b",
+      "elevated": "#f97316",
+      "high": "#ef4444",
+      "extreme": "#bc1830"
+    }
+  },
+  "widgets": [
+    "trail_card",
+    "hazard_legend",
+    "solar_shortcut",
+    "cache_pill",
+    "oled_battery_saver"
+  ],
+  "defaults": {
+    "landMode": "slope_grade",
+    "mvumFilter": "all",
+    "castShadows": false,
+    "convoyPinsVisible": false,
+    "trailCardExpanded": true
+  }
+}

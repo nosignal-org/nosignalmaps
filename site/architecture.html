@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Architecture &amp; Deployment — NoSignalMaps &amp; NoSignalMesh</title>
+  <meta name="description" content="Open-source architecture, Archify 3.3 verified pipeline & runtime diagrams, 3-tier compute scaling (Laptop, Remote Linux Workstation, Cloud Spot), and deployment quickstarts.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e06d3b' stroke-width='2'%3E%3Cpath d='M3 19l6-11 5 7 3-4 4 8H3z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand-mark" href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 19l6-11 5 7 3-4 4 8H3z"></path>
+          <path d="M9 8l2 3 2-1.5"></path>
+        </svg>
+        <span>NoSignalMaps</span>
+      </a>
+
+      <nav aria-label="Primary navigation">
+        <ul class="nav-links">
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="compare.html">Storage &amp; Compare</a></li>
+          <li><a href="architecture.html" aria-current="page">Architecture</a></li>
+          <li><a href="demo/">Live Demo</a></li>
+          <li><a href="mesh/">Mesh Node</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-pill">ZIM 6.3 · PMTiles v3 · SQLite3 MBTiles</div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="section-band">
+      <div class="wrap">
+        <div class="section-head">
+          <h1>End-to-End Compilation &amp; Air-Gapped Field Architecture</h1>
+          <p>
+            Verified system diagrams showing how public multi-resolution elevation feeds and optional StreetZIM archives compile once into ZIM 6.3 / PMTiles v3, then execute completely offline across Kiwix, Project N.O.M.A.D., and ATAK.
+          </p>
+        </div>
+
+        <div class="proof-grid">
+          <div class="diagram-tray span-12" style="grid-column: 1 / -1;">
+            <div class="diagram-toolbar">
+              <h3>Complete System Architecture Brief (Maps, ZIM Catalog, Iroh/BLAKE3 Mesh, Clients &amp; Roadmap)</h3>
+              <a href="diagrams/terrazim-architecture-brief.html" target="_blank" rel="noopener">Open Interactive Architecture Brief</a>
+            </div>
+            <div style="padding: 1rem 1.25rem; color: var(--text-muted, #cbd5e1); font-size: 0.95rem; line-height: 1.5;">
+              Single-page offline Archify Explainer covering how NoSignalMaps compiles 1m LiDAR into immutable <code>.zim</code> + <code>.zim.idx</code> archives, how layers compose without duplicating StreetZIM, how the Rust <code>nosignalmesh-node</code> / <code>16 KiB</code> BAO mesh operates, what runs inside Web/ATAK/Mobile clients, and current built-vs-backlog status.
+            </div>
+          </div>
+
+          <div class="diagram-tray span-12" style="grid-column: 1 / -1;">
+            <div class="diagram-toolbar">
+              <h3>Compiler Pipeline &amp; Ecosystem Outputs</h3>
+              <a href="diagrams/terrazim-pipeline-architecture.html" target="_blank" rel="noopener">Open Interactive Archify Explorer</a>
+            </div>
+            <div class="diagram-frame">
+              <img src="assets/terrazim-pipeline-architecture.svg" alt="TerraZIM compiler pipeline architecture from Copernicus 30m, USGS 10m, USGS 1m LiDAR, and StreetZIM into ZIM 6.3, PMTiles v3, and offline field runtimes">
+            </div>
+          </div>
+
+          <div class="diagram-tray span-12" style="grid-column: 1 / -1;">
+            <div class="diagram-toolbar">
+              <h3>Air-Gapped Runtime, LOS Profiler &amp; Offline ATAK Export Dataflow</h3>
+              <a href="diagrams/terrazim-field-dataflow.html" target="_blank" rel="noopener">Open Interactive Dataflow Explorer</a>
+            </div>
+            <div class="diagram-frame">
+              <img src="assets/terrazim-field-dataflow.svg" alt="TerraZIM offline browser runtime dataflow showing terrain-rgb Float32Array LRU cache, WebGL shading, Fresnel LOS ray marching, and pure-TS SQLite3 MBTiles export">
+            </div>
+          </div>
+
+          <div class="diagram-tray span-12" style="grid-column: 1 / -1;">
+            <div class="diagram-toolbar">
+              <h3>NoSignalMesh Single-Binary Node (Iroh / BLAKE3) &amp; P2P Swarm Architecture</h3>
+              <a href="diagrams/terrazim-mesh-architecture.html" target="_blank" rel="noopener">Open Interactive Mesh Explorer</a>
+            </div>
+            <div class="diagram-frame">
+              <img src="assets/terrazim-mesh-architecture.svg" alt="NoSignalMesh single-binary Rust architecture showing NoSignalMesh Console, nosignalmesh-node (:8094 HTTP, :11204/udp QUIC), downloads and read-only SMB/NFS shares, embedded redb metrics, optional kiwix-serve, R2 Seed-Gate, Prometheus, and LAN/WAN peers">
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-band alt">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Three-Tier Compute Scaling Ladder</h2>
+          <p>
+            Compile single trails on a laptop, scale National Forests and whole states onto local workstation hardware (<code>16+ cores</code>), and burst to ephemeral cloud Spot instances only for multi-state or CONUS runs.
+          </p>
+        </div>
+
+        <div class="pillars-grid">
+          <article class="pillar-panel">
+            <div class="pillar-head">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="12" rx="2"></rect>
+                <line x1="2" y1="20" x2="22" y2="20"></line>
+              </svg>
+              <h3>Tier 1: Local Laptop</h3>
+            </div>
+            <p>
+              Ideal for single-park, backcountry corridor, or county AOIs (100–3,500 km²). Windowed <code>/vsicurl/</code> reads fetch only the required bounding box without downloading multi-gigabyte source GeoTIFFs.
+            </p>
+            <span class="mono-stat">Yosemite 117 km² builds in seconds</span>
+          </article>
+
+          <article class="pillar-panel">
+            <div class="pillar-head">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="3" width="20" height="8" rx="2"></rect>
+                <rect x="2" y="13" width="20" height="8" rx="2"></rect>
+                <line x1="6" y1="7" x2="6.01" y2="7"></line>
+                <line x1="6" y1="17" x2="6.01" y2="17"></line>
+              </svg>
+              <h3>Tier 2: Linux Workstation / NAS (124 GiB RAM)</h3>
+            </div>
+            <p>
+              Run <code>./scripts/build_on_remote.sh</code> against a dedicated <code>x86_64</code> Linux compute host with 16+ parallel workers to compile National Forests and full-state 1m LiDAR packs with zero cloud billing.
+            </p>
+            <span class="mono-stat">Zero cloud spend · 124 GiB RAM</span>
+          </article>
+
+          <article class="pillar-panel">
+            <div class="pillar-head">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path>
+              </svg>
+              <h3>Tier 3: Ephemeral Cloud Spot</h3>
+            </div>
+            <p>
+              When building multi-state regions (1.2M km²) or CONUS (8M km²) packs, shard 1°×1° tiles across Spot workers and merge directly into Archive.org-hosted ZIMs and PMTiles.
+            </p>
+            <span class="mono-stat">Multi-state &amp; CONUS parallel fan-out</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-band">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Field Deployment &amp; Build Quickstarts</h2>
+          <p>Run locally, drop directly into Project N.O.M.A.D., or export mission areas to stock ATAK.</p>
+        </div>
+
+        <div class="cmd-grid">
+          <article class="cmd-card">
+            <div class="cmd-head">
+              <h3>Build &amp; Pack Yosemite Pilot Locally</h3>
+              <button type="button" class="copy-btn" data-copy-target="cmd-pilot">Copy</button>
+            </div>
+            <pre id="cmd-pilot">uv venv && uv pip install --python .venv/bin/python -e ".[dev]"
+(cd viewer && npm install && npm run build)
+.venv/bin/nosignalmaps-forge fetch-pilot
+.venv/bin/nosignalmaps-forge build-pilot
+.venv/bin/nosignalmaps-forge pack-zim
+.venv/bin/nosignalmaps-forge serve-demo</pre>
+          </article>
+
+          <article class="cmd-card">
+            <div class="cmd-head">
+              <h3>Scale Larger Samples on Remote Linux Workstation</h3>
+              <button type="button" class="copy-btn" data-copy-target="cmd-remote">Copy</button>
+            </div>
+            <pre id="cmd-remote">./scripts/build_on_remote.sh user@build-host.example.org ~/src/terrazim 16</pre>
+            <p>Pulls directly from your Git origin (<code>git.example.org/org/terrazim</code>), compiles tiles across 16 workers, packs <code>.zim</code>, and runs the backend test suite.</p>
+          </article>
+
+          <article class="cmd-card">
+            <div class="cmd-head">
+              <h3>Drop Into Project N.O.M.A.D. (Kiwix)</h3>
+              <button type="button" class="copy-btn" data-copy-target="cmd-nomad">Copy</button>
+            </div>
+            <pre id="cmd-nomad">cp dist/terrazim_us-ca-yosemite.zim /opt/project-nomad/storage/zim/
+# Optional sibling StreetZIM for combined OSM roads + 1m LiDAR:
+cp osm-california-*.zim /opt/project-nomad/storage/zim/
+# Click "Rescan Library" in NOMAD UI (port 8090 updates live)</pre>
+          </article>
+
+          <article class="cmd-card">
+            <div class="cmd-head">
+              <h3>Verify All Tests &amp; Offline E2E</h3>
+              <button type="button" class="copy-btn" data-copy-target="cmd-test">Copy</button>
+            </div>
+            <pre id="cmd-test">.venv/bin/pytest -v
+# Checks: 0.1m Terrain-RGB, BUF=260 halo, ZIM 6.3 + PMTiles v3,
+# 5-scale storage model, Playwright 100%-offline 3D/LOS + SQLite3 MBTiles</pre>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-band alt" id="tak-mobile-deployment">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>TAK Server Mission Slicer &amp; Mobile Deployment (ATAK + iTAK)</h2>
+          <p>
+            Slice an operational polygon on demand via <code>POST /api/mission/slice</code> into a version-2 TAK Data Package (<code>MANIFEST/manifest.xml</code>), then deploy the same mission across Android <code>ATAK 5.x</code> EUDs and Apple <code>iTAK</code> devices without internet access in the field.
+          </p>
+        </div>
+
+        <div class="proof-grid" style="margin-bottom: 1.5rem;">
+          <div class="diagram-tray" style="grid-column: 1 / -1;">
+            <div class="diagram-toolbar">
+              <h3>Mission Slicer → TAK Data Package v2 → Android ATAK &amp; iOS iTAK Flow</h3>
+              <span class="coord-tag" style="color: #1e5c45;">libzim 4.1.0 · Capacitor 6 · Marti Sync</span>
+            </div>
+            <div class="diagram-frame">
+              <svg viewBox="0 0 960 270" role="img" aria-label="Mission Slicer REST API producing a TAK Data Package v2 ZIP consumed by Android ATAK 5.x plugin and iOS iTAK plus Companion" style="display:block; width:100%; max-width:100%; height:auto;">
+                <defs>
+                  <marker id="tz-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#141b17" />
+                  </marker>
+                  <marker id="tz-arrow-blaze" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#e06d3b" />
+                  </marker>
+                </defs>
+
+                <!-- Node 1: Mission Slicer -->
+                <rect x="16" y="45" width="215" height="175" rx="10" fill="#ffffff" stroke="#141b17" stroke-width="2" />
+                <rect x="16" y="45" width="215" height="34" rx="10" fill="#141b17" />
+                <rect x="16" y="68" width="215" height="11" fill="#141b17" />
+                <text x="123" y="67" text-anchor="middle" fill="#f4f1ea" font-family="Archivo, sans-serif" font-size="13" font-weight="700">Mission Slicer Service</text>
+                <text x="30" y="102" fill="#141b17" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">GET  /api/mission/health</text>
+                <text x="30" y="124" fill="#141b17" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">POST /api/mission/estimate</text>
+                <text x="30" y="146" fill="#e06d3b" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">POST /api/mission/slice</text>
+                <text x="30" y="168" fill="#1e5c45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">POST /api/mission/push-tak</text>
+                <text x="30" y="198" fill="#47554d" font-family="IBM Plex Sans, sans-serif" font-size="11">Clips 30m/10m/1m AOI polygon</text>
+
+                <!-- Arrow 1 -> 2 -->
+                <line x1="231" y1="132" x2="278" y2="132" stroke="#141b17" stroke-width="2.2" marker-end="url(#tz-arrow)" />
+
+                <!-- Node 2: Data Package v2 -->
+                <rect x="284" y="35" width="250" height="195" rx="10" fill="#e9e4d9" stroke="#141b17" stroke-width="2" />
+                <rect x="284" y="35" width="250" height="34" rx="10" fill="#1e5c45" />
+                <rect x="284" y="58" width="250" height="11" fill="#1e5c45" />
+                <text x="409" y="57" text-anchor="middle" fill="#f4f1ea" font-family="Archivo, sans-serif" font-size="13" font-weight="700">TAK Data Package .zip (v2)</text>
+                <rect x="298" y="84" width="222" height="36" rx="6" fill="#ffffff" stroke="#1e5c45" stroke-width="1.5" />
+                <text x="309" y="106" fill="#141b17" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">MANIFEST/manifest.xml</text>
+                <rect x="298" y="128" width="222" height="40" rx="6" fill="#ffffff" stroke="#141b17" stroke-width="1.5" />
+                <text x="309" y="145" fill="#141b17" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">*.mbtiles + *.kml</text>
+                <text x="309" y="160" fill="#1e5c45" font-family="IBM Plex Sans, sans-serif" font-size="10.5">Native ATAK &amp; iTAK 2D import</text>
+                <rect x="298" y="176" width="222" height="40" rx="6" fill="#ffffff" stroke="#e06d3b" stroke-width="1.5" />
+                <text x="309" y="193" fill="#141b17" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">terrazim_*.zim + metadata</text>
+                <text x="309" y="208" fill="#e06d3b" font-family="IBM Plex Sans, sans-serif" font-size="10.5">Offline 3D LiDAR &amp; LOS archive</text>
+
+                <!-- Branch Arrows -->
+                <path d="M 534 102 C 568 102, 568 68, 600 68" fill="none" stroke="#141b17" stroke-width="2.2" marker-end="url(#tz-arrow)" />
+                <path d="M 534 172 C 568 172, 568 198, 600 198" fill="none" stroke="#e06d3b" stroke-width="2.2" marker-end="url(#tz-arrow-blaze)" />
+
+                <!-- Node 3A: Android ATAK -->
+                <rect x="606" y="14" width="338" height="114" rx="10" fill="#ffffff" stroke="#141b17" stroke-width="2" />
+                <text x="622" y="38" fill="#141b17" font-family="Archivo, sans-serif" font-size="13.5" font-weight="800">Android: NoSignalMaps for ATAK (atak-terrazim)</text>
+                <text x="622" y="58" fill="#324038" font-family="IBM Plex Sans, sans-serif" font-size="11.5">• MissionPackageZimListener extracts .zim</text>
+                <text x="622" y="76" fill="#324038" font-family="IBM Plex Sans, sans-serif" font-size="11.5">• DropDownReceiver WebView + libzim 4.1.0</text>
+                <text x="622" y="94" fill="#324038" font-family="IBM Plex Sans, sans-serif" font-size="11.5">• AtakBridge CoT markers + ElevationSource</text>
+                <text x="622" y="114" fill="#1e5c45" font-family="JetBrains Mono, monospace" font-size="10.5">arm64-v8a · 16 KB aligned · TAK.gov signed</text>
+
+                <!-- Node 3B: iOS iTAK + Companion -->
+                <rect x="606" y="142" width="338" height="114" rx="10" fill="#ffffff" stroke="#e06d3b" stroke-width="2" />
+                <text x="622" y="166" fill="#141b17" font-family="Archivo, sans-serif" font-size="13.5" font-weight="800">iOS: iTAK + Companion (org.nosignalmaps.app)</text>
+                <text x="622" y="186" fill="#324038" font-family="IBM Plex Sans, sans-serif" font-size="11.5">• Pulls Marti / Mission Slicer polygon .zip</text>
+                <text x="622" y="204" fill="#324038" font-family="IBM Plex Sans, sans-serif" font-size="11.5">• iOS Share Sheet hands .mbtiles + .kml to iTAK</text>
+                <text x="622" y="222" fill="#324038" font-family="IBM Plex Sans, sans-serif" font-size="11.5">• Stores .zim locally for 3D LiDAR / Kiwix iOS</text>
+                <text x="622" y="242" fill="#e06d3b" font-family="JetBrains Mono, monospace" font-size="10.5">Workaround for iOS no-third-party-plugins rule</text>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="pillars-grid">
+          <article class="pillar-panel">
+            <div class="pillar-head">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+                <path d="M2 17l10 5 10-5"></path>
+                <path d="M2 12l10 5 10-5"></path>
+              </svg>
+              <h3>ATAK 5.x Plugin SPI</h3>
+            </div>
+            <p>
+              Declares <code>com.atakmap.app@5.3.0.CIV</code> and <code>TerraZimPluginLifecycle</code> in <code>assets/plugin.xml</code>. Links <code>org.kiwix:libzim:4.1.0</code> on <code>arm64-v8a</code> with <code>useLegacyPackaging = false</code> for Android 15+ 16 KB alignment and TAK.gov signing.
+            </p>
+            <span class="mono-stat">plugins/atak-terrazim/</span>
+          </article>
+
+          <article class="pillar-panel">
+            <div class="pillar-head">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="2" width="14" height="20" rx="2"></rect>
+                <line x1="12" y1="18" x2="12.01" y2="18"></line>
+              </svg>
+              <h3>iOS iTAK + Companion Split</h3>
+            </div>
+            <p>
+              Apple prohibits third-party plugins inside <code>iTAK</code>. Our Capacitor companion pulls Marti or Mission Slicer packages, hands <code>.mbtiles</code> and <code>.kml</code> overlays to <code>iTAK</code> via iOS Share Sheet, and keeps <code>.zim</code> locally for 3D LiDAR and Kiwix iOS.
+            </p>
+            <span class="mono-stat">apps/mobile-companion/</span>
+          </article>
+
+          <article class="pillar-panel">
+            <div class="pillar-head">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                <line x1="12" y1="22.08" x2="12" y2="12"></line>
+              </svg>
+              <h3>CoT &amp; Elevation Bridge</h3>
+            </div>
+            <p>
+              Inside ATAK, <code>AtakBridge</code> syncs live CoT team markers and map center into the 3D WebGL viewer while <code>TerraZimElevationSource</code> decodes <code>0.1 m</code> Terrain-RGB heights straight into ATAK <code>ElevationManager</code>.
+            </p>
+            <span class="mono-stat">0.1 m Terrain-RGB + CoT Sync</span>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>NoSignalMaps &amp; NoSignalMesh · Specifications in <code>docs/BRAND_ARCHITECTURE.md</code>, <code>docs/PRD.md</code> &amp; <code>docs/SPEC.md</code></span>
+      <span><a href="index.html">Overview</a> · <a href="compare.html">Storage &amp; Compare</a> · <a href="mesh/">Mesh Node</a></span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

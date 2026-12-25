@@ -1,0 +1,200 @@
+{
+  "title": "NoSignalMesh Node — Edge Seeder & Metrics",
+  "uid": "nosignalmesh-node-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "graphTooltip": 1,
+  "tags": ["nosignalmesh", "iroh", "blake3", "prometheus", "openobserve"],
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "15s",
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {}
+      },
+      {
+        "name": "site",
+        "type": "query",
+        "label": "Site",
+        "query": "label_values(nosignalmesh_build_info, site)",
+        "includeAll": true,
+        "multi": false,
+        "refresh": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Node Uptime",
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [
+        {
+          "expr": "nosignalmesh_uptime_seconds",
+          "legendFormat": "uptime",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Seeded Blobs",
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
+      "targets": [
+        {
+          "expr": "nosignalmesh_seeded_blobs",
+          "legendFormat": "complete blobs",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Tracked Peers",
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
+      "targets": [
+        {
+          "expr": "nosignalmesh_peers_tracked",
+          "legendFormat": "live peers",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Active Swarms",
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "nosignalmesh_active_swarms",
+          "legendFormat": "swarms",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Persistence Degraded",
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "nosignalmesh_metrics_db_degraded",
+          "legendFormat": "degraded",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "BAO Verify Failures",
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
+      "targets": [
+        {
+          "expr": "nosignalmesh_bao_verify_failures_total",
+          "legendFormat": "failures",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "WAN & LAN Throughput (bytes/s)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "fieldConfig": { "defaults": { "unit": "Bps" }, "overrides": [] },
+      "targets": [
+        { "expr": "rate(nosignalmesh_wan_upload_bytes_total[5m])", "legendFormat": "WAN upload", "refId": "A" },
+        { "expr": "rate(nosignalmesh_wan_download_bytes_total[5m])", "legendFormat": "WAN download", "refId": "B" },
+        { "expr": "rate(nosignalmesh_lan_upload_bytes_total[5m])", "legendFormat": "LAN upload", "refId": "C" },
+        { "expr": "rate(nosignalmesh_lan_download_bytes_total[5m])", "legendFormat": "LAN download", "refId": "D" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "LEDBAT RTT (p50 / p95 ms) & AIMD Scale",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
+      "targets": [
+        { "expr": "nosignalmesh_ledbat_rtt_p50_ms", "legendFormat": "RTT p50", "refId": "A" },
+        { "expr": "nosignalmesh_ledbat_rtt_p95_ms", "legendFormat": "RTT p95", "refId": "B" },
+        { "expr": "nosignalmesh_ledbat_backoff_active", "legendFormat": "backoff active", "refId": "C" }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Rolling Quota Usage (Daily / Monthly Bytes)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+      "targets": [
+        { "expr": "nosignalmesh_quota_daily_upload_bytes", "legendFormat": "daily upload", "refId": "A" },
+        { "expr": "nosignalmesh_quota_daily_download_bytes", "legendFormat": "daily download", "refId": "B" },
+        { "expr": "nosignalmesh_quota_monthly_upload_bytes", "legendFormat": "monthly upload", "refId": "C" },
+        { "expr": "nosignalmesh_quota_monthly_download_bytes", "legendFormat": "monthly download", "refId": "D" }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Storage Budget & Consumption",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+      "targets": [
+        { "expr": "nosignalmesh_storage_used_bytes", "legendFormat": "used bytes", "refId": "A" },
+        { "expr": "nosignalmesh_storage_budget_bytes", "legendFormat": "budget cap", "refId": "B" }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Embedded redb RRD Rows & Flush Rate",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 20 },
+      "targets": [
+        { "expr": "nosignalmesh_metrics_db_rrd_rows{window=\"1m\"}", "legendFormat": "rrd 1m (max 1440)", "refId": "A" },
+        { "expr": "nosignalmesh_metrics_db_rrd_rows{window=\"1h\"}", "legendFormat": "rrd 1h (max 2160)", "refId": "B" },
+        { "expr": "nosignalmesh_metrics_db_rrd_rows{window=\"1d\"}", "legendFormat": "rrd 1d (unbounded)", "refId": "C" },
+        { "expr": "rate(nosignalmesh_metrics_db_flushes_total[5m])", "legendFormat": "flushes/s", "refId": "D" }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Cache Efficiency, Policy Denials & Persistence Errors",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 20 },
+      "targets": [
+        { "expr": "rate(nosignalmesh_zim_scan_cache_hits_total[5m])", "legendFormat": "zim scan hits/s", "refId": "A" },
+        { "expr": "rate(nosignalmesh_zim_scan_cache_misses_total[5m])", "legendFormat": "zim scan misses/s", "refId": "B" },
+        { "expr": "rate(nosignalmesh_policy_denials_total[5m])", "legendFormat": "policy denials/s", "refId": "C" },
+        { "expr": "nosignalmesh_enospc_errors_total", "legendFormat": "ENOSPC errors", "refId": "D" },
+        { "expr": "nosignalmesh_persist_errors_total", "legendFormat": "persist errors", "refId": "E" }
+      ]
+    }
+  ]
+}

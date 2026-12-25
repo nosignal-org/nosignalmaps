@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D WebGL Fresnel &amp; LOS Preview — rf_fresnel_3d_layer.ts</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    [data-oled="true"] {
+      --p-bg: #000000;
+      --p-card: #080101;
+      --p-surface: #130303;
+      --p-border: #5a1616;
+      --p-fg: #ff5c5c;
+      --p-muted: #c93d3d;
+      --p-accent: #ff2e2e;
+    }
+    [data-oled="true"] *,
+    [data-oled="true"] *::before,
+    [data-oled="true"] *::after {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      box-shadow: none !important;
+    }
+    .p-shell {
+      background-color: var(--p-bg, var(--background));
+      color: var(--p-fg, var(--foreground));
+    }
+    .p-card {
+      background-color: var(--p-card, var(--card));
+      border-color: var(--p-border, var(--border));
+    }
+    .p-surface {
+      background-color: var(--p-surface, var(--content));
+      border-color: var(--p-border, var(--border));
+    }
+    .p-muted {
+      color: var(--p-muted, var(--muted-foreground));
+    }
+    .p-border {
+      border-color: var(--p-border, var(--border));
+    }
+    .p-accent {
+      background-color: var(--p-accent, var(--primary));
+      color: #000000;
+    }
+    [data-oled="false"] .p-accent {
+      color: var(--primary-foreground);
+    }
+    .tabular { font-variant-numeric: tabular-nums; }
+    input[type="range"].rf-range {
+      accent-color: var(--p-accent, var(--primary));
+    }
+    .btn-hit { min-height: 36px; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div id="app" data-oled="false" class="p-shell w-full p-2.5 sm:p-3 space-y-2.5">
+
+    <!-- Header -->
+    <header class="p-card border rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="min-w-0">
+        <div class="text-sm font-semibold tracking-tight flex flex-wrap items-center gap-2">
+          <span>3D Fresnel &amp; LOS WebGL Preview</span>
+          <span class="font-mono text-xs px-2 py-0.5 rounded border p-border p-surface p-muted">rf_fresnel_3d_layer.ts</span>
+        </div>
+        <div class="text-xs p-muted mt-0.5">Pure WebGL · zero Three.js · real depth-buffer terrain occlusion · 1:1 physical F1 radius synced to exaggeration</div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <button id="btnAutoOrbit" type="button" class="btn-hit px-2.5 rounded border p-border p-surface font-medium" aria-pressed="true">Auto-Orbit: ON</button>
+        <button id="btnOled" type="button" class="btn-hit px-2.5 rounded border p-border p-surface font-medium" aria-pressed="false">Red-Light OLED: OFF</button>
+      </div>
+    </header>
+
+    <!-- Main Layout -->
+    <div class="grid grid-cols-1 lg:grid-cols-[1fr_310px] gap-2.5 items-start">
+
+      <!-- 3D Viewport Card -->
+      <section class="p-card border rounded-lg overflow-hidden flex flex-col">
+        <!-- Camera Presets Strip -->
+        <div class="px-2.5 py-2 border-b p-border flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="p-muted mr-0.5">Camera:</span>
+            <button type="button" data-cam="flyover" class="btn-hit px-2.5 rounded border p-border p-accent font-semibold">Canyon Flyover</button>
+            <button type="button" data-cam="pinch" class="btn-hit px-2.5 rounded border p-border p-surface">Ridge Pinch</button>
+            <button type="button" data-cam="side" class="btn-hit px-2.5 rounded border p-border p-surface">Side Profile</button>
+            <button type="button" data-cam="top" class="btn-hit px-2.5 rounded border p-border p-surface">Top-Down</button>
+          </div>
+          <span class="p-muted font-mono">Drag to orbit · Scroll to zoom</span>
+        </div>
+
+        <div class="relative w-full bg-[#091119]" id="canvasWrap">
+          <canvas id="glCanvas" width="960" height="560" class="w-full h-auto block cursor-grab active:cursor-grabbing touch-none"></canvas>
+          <div id="webglFallback" class="hidden p-6 text-center text-sm p-muted">
+            WebGL is unavailable in this viewer context. Try opening this preview in a WebGL-capable browser tab.
+          </div>
+        </div>
+
+        <!-- Live RF Telemetry Footer -->
+        <div class="px-3 py-2 border-t p-border grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs font-mono tabular">
+          <div><div class="p-muted">Distance</div><div id="mDist" class="font-semibold">--</div></div>
+          <div><div class="p-muted">Max F1 rad</div><div id="mF1" class="font-semibold">--</div></div>
+          <div><div class="p-muted">Min Clear</div><div id="mClr" class="font-semibold">--</div></div>
+          <div><div class="p-muted">Diff (P.526)</div><div id="mDiff" class="font-semibold">--</div></div>
+          <div><div class="p-muted">Margin</div><div id="mMargin" class="font-semibold">--</div></div>
+          <div><div class="p-muted">Status</div><div id="mStatus" class="font-semibold">--</div></div>
+        </div>
+      </section>
+
+      <!-- Controls Rail -->
+      <aside class="p-card border rounded-lg p-3 space-y-3 text-xs">
+        <!-- Scenario Presets -->
+        <div class="space-y-1.5">
+          <div class="font-semibold">RF Scenario Presets</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" data-preset="clear915" class="btn-hit px-2 rounded border p-border p-surface text-left leading-tight">
+              <div class="font-medium">Clear Valley</div>
+              <div class="p-muted font-mono">915 MHz</div>
+            </button>
+            <button type="button" data-preset="pinch146" class="btn-hit px-2 rounded border p-border p-accent text-left leading-tight font-semibold">
+              <div>Ridge Pinch</div>
+              <div class="font-mono opacity-85">146 MHz</div>
+            </button>
+            <button type="button" data-preset="blocked440" class="btn-hit px-2 rounded border p-border p-surface text-left leading-tight">
+              <div class="font-medium">Blocked Spur</div>
+              <div class="p-muted font-mono">440 MHz</div>
+            </button>
+            <button type="button" data-preset="aredn5800" class="btn-hit px-2 rounded border p-border p-surface text-left leading-tight">
+              <div class="font-medium">AREDN Needle</div>
+              <div class="p-muted font-mono">5.8 GHz</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="border-t p-border pt-2.5 space-y-2.5">
+          <label class="block space-y-1">
+            <span class="p-muted font-medium">Frequency Band</span>
+            <select id="bandSel" class="btn-hit w-full border p-border p-surface rounded px-2 font-mono text-xs">
+              <option value="50.1">6m SSB/CW — 50.1 MHz</option>
+              <option value="146.0" selected>2m FM/Simplex — 146.0 MHz</option>
+              <option value="440.0">70cm UHF — 440.0 MHz</option>
+              <option value="915.0">33cm / LoRa — 915.0 MHz</option>
+              <option value="2412.0">AREDN 2.4 GHz — 2412 MHz</option>
+              <option value="5800.0">AREDN 5.8 GHz — 5800 MHz</option>
+            </select>
+          </label>
+
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span class="p-muted">TX Mast AGL (Peak A)</span><span id="vTxAgl" class="font-mono tabular">18 m</span></div>
+            <input id="sTxAgl" type="range" min="2" max="100" value="18" class="rf-range w-full" />
+          </label>
+
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span class="p-muted">RX Mast AGL (Peak B)</span><span id="vRxAgl" class="font-mono tabular">16 m</span></div>
+            <input id="sRxAgl" type="range" min="2" max="100" value="16" class="rf-range w-full" />
+          </label>
+
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span class="p-muted">Terrain Exaggeration</span><span id="vExag" class="font-mono tabular">1.35×</span></div>
+            <input id="sExag" type="range" min="1.0" max="2.0" step="0.05" value="1.35" class="rf-range w-full" />
+          </label>
+        </div>
+
+        <div class="border-t p-border pt-2.5 space-y-1.5">
+          <div class="font-semibold">3D Layer Overlays</div>
+          <button id="tOuter" type="button" class="btn-hit w-full border p-border p-surface rounded px-2.5 flex items-center justify-between" aria-pressed="true">
+            <span>100% Outer F1 Shell</span><span class="font-mono">ON</span>
+          </button>
+          <button id="tSota" type="button" class="btn-hit w-full border p-border p-surface rounded px-2.5 flex items-center justify-between" aria-pressed="true">
+            <span>3D SOTA 25m Collar</span><span class="font-mono">ON</span>
+          </button>
+        </div>
+
+        <!-- Legend -->
+        <div class="border-t p-border pt-2.5 space-y-1.5 leading-snug">
+          <div class="font-semibold">Visual Legend</div>
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm bg-emerald-400/80 shrink-0"></span><span>Clear 60% 1st-Fresnel tube</span></div>
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm bg-amber-400/90 shrink-0"></span><span>Knife-edge diffraction pinch</span></div>
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm bg-rose-500/90 shrink-0"></span><span>Terrain-blocked Fresnel intrusion</span></div>
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm bg-cyan-400/90 shrink-0"></span><span>SOTA 25 m Activation Zone collar</span></div>
+          <p class="p-muted pt-1">Try <strong>Ridge Pinch</strong> camera or drag to orbit behind the central granite spur to watch WebGL's depth buffer physically slice through the Fresnel tube.</p>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    const canvas = document.getElementById('glCanvas');
+    const gl = canvas.getContext('webgl', { antialias: true, alpha: false, depth: true }) ||
+               canvas.getContext('experimental-webgl', { antialias: true, alpha: false, depth: true });
+    if (!gl) {
+      canvas.classList.add('hidden');
+      document.getElementById('webglFallback').classList.remove('hidden');
+      return;
+    }
+
+    // ---------------------------------------------------------
+    // 1. Minimal 4x4 Matrix Math (Column-Major, Zero Deps)
+    // ---------------------------------------------------------
+    const mat4 = {
+      perspective(fovRad, aspect, near, far) {
+        const f = 1 / Math.tan(fovRad / 2);
+        const nf = 1 / (near - far);
+        return new Float32Array([
+          f / aspect, 0, 0, 0,
+          0, f, 0, 0,
+          0, 0, (far + near) * nf, -1,
+          0, 0, (2 * far * near) * nf, 0,
+        ]);
+      },
+      lookAt(eye, center, up) {
+        const zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+        let zl = Math.hypot(zx, zy, zz) || 1;
+        const z0 = zx / zl, z1 = zy / zl, z2 = zz / zl;
+        let xx = up[1] * z2 - up[2] * z1;
+        let xy = up[2] * z0 - up[0] * z2;
+        let xz = up[0] * z1 - up[1] * z0;
+        let xl = Math.hypot(xx, xy, xz) || 1;
+        xx /= xl; xy /= xl; xz /= xl;
+        const yx = z1 * xz - z2 * xy;
+        const yy = z2 * xx - z0 * xz;
+        const yz = z0 * xy - z1 * xx;
+        return new Float32Array([
+          xx, yx, z0, 0,
+          xy, yy, z1, 0,
+          xz, yz, z2, 0,
+          -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+          -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+          -(z0 * eye[0] + z1 * eye[1] + z2 * eye[2]),
+          1,
+        ]);
+      },
+      mul(a, b) {
+        const out = new Float32Array(16);
+        for (let c = 0; c < 4; c++) {
+          for (let r = 0; r < 4; r++) {
+            out[c * 4 + r] =
+              a[0 * 4 + r] * b[c * 4 + 0] +
+              a[1 * 4 + r] * b[c * 4 + 1] +
+              a[2 * 4 + r] * b[c * 4 + 2] +
+              a[3 * 4 + r] * b[c * 4 + 3];
+          }
+        }
+        return out;
+      },
+    };
+
+    // ---------------------------------------------------------
+    // 2. Shaders (Terrain, Opaque Solids, Rim-Glow Fresnel Tube)
+    // ---------------------------------------------------------
+    function compile(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(sh));
+      }
+      return sh;
+    }
+    function link(vsSrc, fsSrc) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compile(gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(p);
+      return p;
+    }
+
+    // Terrain shader with NW directional hillshade, contour bands, and OLED mode
+    const progTerrain = link(`
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      attribute float aElev;
+      uniform mat4 uVP;
+      varying vec3 vNorm;
+      varying float vElev;
+      void main() {
+        vNorm = aNorm;
+        vElev = aElev;
+        gl_Position = uVP * vec4(aPos, 1.0);
+      }
+    `, `
+      precision mediump float;
+      varying vec3 vNorm;
+      varying float vElev;
+      uniform float uOled;
+      uniform float uLight;
+      void main() {
+        vec3 n = normalize(vNorm);
+        vec3 sunDir = normalize(vec3(-0.62, 0.58, -0.52));
+        vec3 fillDir = normalize(vec3(0.55, 0.45, 0.65));
+        float diff = max(dot(n, sunDir), 0.0);
+        float fill = max(dot(n, fillDir), 0.0) * 0.28;
+        float shade = 0.34 + 0.72 * diff + fill;
+
+        float t = clamp((vElev - 1250.0) / 1100.0, 0.0, 1.0);
+        vec3 col;
+        if (uOled > 0.5) {
+          col = mix(vec3(0.08, 0.01, 0.01), vec3(0.62, 0.08, 0.06), t);
+        } else if (uLight > 0.5) {
+          vec3 c0 = vec3(0.32, 0.49, 0.35);
+          vec3 c1 = vec3(0.60, 0.56, 0.44);
+          vec3 c2 = vec3(0.82, 0.80, 0.78);
+          col = t < 0.5 ? mix(c0, c1, t * 2.0) : mix(c1, c2, (t - 0.5) * 2.0);
+        } else {
+          vec3 c0 = vec3(0.14, 0.27, 0.22);
+          vec3 c1 = vec3(0.34, 0.36, 0.30);
+          vec3 c2 = vec3(0.62, 0.64, 0.68);
+          col = t < 0.5 ? mix(c0, c1, t * 2.0) : mix(c1, c2, (t - 0.5) * 2.0);
+        }
+
+        // Crisp 50m topographic contour lines
+        float cm = mod(vElev, 50.0);
+        float contour = 1.0 - smoothstep(0.0, 3.2, min(cm, 50.0 - cm));
+        float major = (1.0 - smoothstep(0.0, 3.8, min(mod(vElev, 200.0), 200.0 - mod(vElev, 200.0))));
+        col *= (1.0 - contour * 0.14 - major * 0.16);
+
+        gl_FragColor = vec4(col * shade, 1.0);
+      }
+    `);
+
+    // Solid / Emissive shader (masts, center ray, pinch ring, SOTA collar)
+    const progSolid = link(`
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      uniform mat4 uVP;
+      varying vec3 vNorm;
+      void main() {
+        vNorm = aNorm;
+        gl_Position = uVP * vec4(aPos, 1.0);
+      }
+    `, `
+      precision mediump float;
+      varying vec3 vNorm;
+      uniform vec4 uColor;
+      uniform float uEmissive;
+      void main() {
+        float l = mix(0.62 + 0.38 * abs(dot(normalize(vNorm), normalize(vec3(-0.4, 0.8, -0.4)))), 1.0, uEmissive);
+        gl_FragColor = vec4(uColor.rgb * l, uColor.a);
+      }
+    `);
+
+    // Translucent rim-glow Fresnel ellipsoid tube shader
+    const progFresnel = link(`
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      uniform mat4 uVP;
+      varying vec3 vPos;
+      varying vec3 vNorm;
+      void main() {
+        vPos = aPos;
+        vNorm = aNorm;
+        gl_Position = uVP * vec4(aPos, 1.0);
+      }
+    `, `
+      precision mediump float;
+      varying vec3 vPos;
+      varying vec3 vNorm;
+      uniform vec3 uEye;
+      uniform vec4 uColor;
+      uniform float uRimPower;
+      uniform float uBaseAlpha;
+      uniform float uStripe;
+      void main() {
+        vec3 n = normalize(vNorm);
+        vec3 v = normalize(uEye - vPos);
+        float ndv = abs(dot(n, v));
+        float rim = pow(clamp(1.0 - ndv, 0.0, 1.0), uRimPower);
+        // Subtle longitudinal wave banding along the tube to convey RF propagation
+        float band = 0.86 + 0.14 * sin((vPos.x * 16.0 - uStripe) * 1.5);
+        float alpha = clamp((uBaseAlpha + rim * 0.58) * band, 0.0, 0.88);
+        vec3 col = mix(uColor.rgb * 0.85, uColor.rgb * 1.25 + vec3(0.12), rim * 0.5);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `);
+
+    // ---------------------------------------------------------
+    // 3. Synthetic Mountain Canyon Heightfield (8 km x 6 km)
+    //    World coords: X in [-4, 4] (km), Z in [-3, 3] (km), Y = (elev - 1200) / 1000 * exag
+    // ---------------------------------------------------------
+    const NX = 120, NZ = 90;
+    const W_KM = 8.0, D_KM = 6.0;
+    const BASE_ELEV = 1200.0;
+    const heightsM = new Float32Array(NX * NZ);
+
+    function terrainHeightM(wx, wz) {
+      // Peak A (West peak) & Peak B (East dome) with a deep Yosemite-like valley and a dramatic central granite spur
+      const peakA = 830 * Math.exp(-(Math.pow((wx + 2.85) / 1.05, 2) + Math.pow((wz + 0.08) / 1.15, 2)));
+      const peakB = 910 * Math.exp(-(Math.pow((wx - 2.85) / 1.12, 2) + Math.pow((wz - 0.05) / 1.20, 2)));
+      // Central knife-edge spur that pinches the 146 MHz Fresnel tube cleanly at ridge pinch scenario
+      const spur = 710 * Math.exp(-(Math.pow((wx - 0.15) / 0.36, 2) + Math.pow((wz + 0.22) / 1.55, 2)));
+      // High canyon rims on north and south framing the view
+      const rimN = 520 * Math.exp(-Math.pow((wz + 2.55) / 0.95, 2)) * (0.85 + 0.15 * Math.sin(wx * 1.4));
+      const rimS = 460 * Math.exp(-Math.pow((wz - 2.65) / 0.95, 2)) * (0.85 + 0.15 * Math.cos(wx * 1.2));
+      const rugged =
+        34 * Math.sin(wx * 3.1 + wz * 2.2) * Math.cos(wz * 2.7 - wx * 1.3) +
+        16 * Math.sin(wx * 6.5 - wz * 5.2);
+      return BASE_ELEV + 65 + peakA + peakB + spur + rimN + rimS + rugged;
+    }
+
+    function worldY(elevM, exag) {
+      return ((elevM - BASE_ELEV) / 1000.0) * exag;
+    }
+
+    // ---------------------------------------------------------
+    // 4. Scenarios & State
+    // ---------------------------------------------------------
+    const C_LIGHT = 299792458;
+    const R_EFF = 8494667; // 4/3 Earth
+
+    const PRESETS = {
+      clear915:   { ax: -2.85, az: 0.35,  bx: 2.85, bz: 0.48,  freq: 915.0,  txAgl: 20, rxAgl: 20 },
+      pinch146:   { ax: -2.85, az: -0.08, bx: 2.85, bz: -0.02, freq: 146.0,  txAgl: 18, rxAgl: 16 },
+      blocked440: { ax: -2.85, az: -0.35, bx: 2.85, bz: -0.35, freq: 440.0,  txAgl: 6,  rxAgl: 6  },
+      aredn5800:  { ax: -2.85, az: -0.02, bx: 2.85, bz: 0.05,  freq: 5800.0, txAgl: 42, rxAgl: 38 },
+    };
+
+    const state = {
+      preset: 'pinch146',
+      ax: -2.85, az: -0.08,
+      bx: 2.85,  bz: -0.02,
+      freq: 146.0,
+      txAgl: 18,
+      rxAgl: 16,
+      exag: 1.35,
+      showOuter: true,
+      showSota: true,
+      oled: false,
+      autoOrbit: true,
+      // Camera spherical coords around target
+      yaw: 0.48,
+      pitch: 0.42,
+      dist: 8.6,
+      target: [0, 0.72, 0],
+    };
+
+    // ---------------------------------------------------------
+    // 5. Mesh Buffers
+    // ---------------------------------------------------------
+    function makeBuf(data) {
+      const b = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      return b;
+    }
+    function makeIdx(data) {
+      const b = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      return b;
+    }
+
+    let terrainBuf = null, terrainIdx = null, terrainCount = 0;
+    let sotaBuf = null, sotaCount = 0;
+    let solidMastsBuf = null, solidMastsCount = 0;
+    let chordBuf = null, chordCount = 0;
+    let f60Buf = null, f60Count = 0;
+    let f100Buf = null, f100Count = 0;
+    let pinchBuf = null, pinchCount = 0;
+    let lastRf = null;
+
+    function rebuildTerrain() {
+      const exag = state.exag;
+      const verts = new Float32Array(NX * NZ * 7); // x,y,z, nx,ny,nz, elevM
+      const dx = W_KM / (NX - 1), dz = D_KM / (NZ - 1);
+
+      for (let z = 0; z < NZ; z++) {
+        const wz = -D_KM / 2 + z * dz;
+        for (let x = 0; x < NX; x++) {
+          const wx = -W_KM / 2 + x * dx;
+          heightsM[z * NX + x] = terrainHeightM(wx, wz);
+        }
+      }
+      for (let z = 0; z < NZ; z++) {
+        const wz = -D_KM / 2 + z * dz;
+        for (let x = 0; x < NX; x++) {
+          const wx = -W_KM / 2 + x * dx;
+          const e = heightsM[z * NX + x];
+          const el = heightsM[z * NX + Math.max(0, x - 1)];
+          const er = heightsM[z * NX + Math.min(NX - 1, x + 1)];
+          const ed = heightsM[Math.max(0, z - 1) * NX + x];
+          const eu = heightsM[Math.min(NZ - 1, z + 1) * NX + x];
+          const hdx = ((er - el) / 1000 * exag) / (2 * dx);
+          const hdz = ((eu - ed) / 1000 * exag) / (2 * dz);
+          const nl = Math.hypot(-hdx, 1, -hdz) || 1;
+          const o = (z * NX + x) * 7;
+          verts[o] = wx;
+          verts[o + 1] = worldY(e, exag);
+          verts[o + 2] = wz;
+          verts[o + 3] = -hdx / nl;
+          verts[o + 4] = 1 / nl;
+          verts[o + 5] = -hdz / nl;
+          verts[o + 6] = e;
+        }
+      }
+      const indices = new Uint16Array((NX - 1) * (NZ - 1) * 6);
+      let k = 0;
+      for (let z = 0; z < NZ - 1; z++) {
+        for (let x = 0; x < NX - 1; x++) {
+          const a = z * NX + x, b = a + 1, c = a + NX, d = c + 1;
+          indices[k++] = a; indices[k++] = c; indices[k++] = b;
+          indices[k++] = b; indices[k++] = c; indices[k++] = d;
+        }
+      }
+      if (terrainBuf) gl.deleteBuffer(terrainBuf);
+      if (terrainIdx) gl.deleteBuffer(terrainIdx);
+      terrainBuf = makeBuf(verts);
+      terrainIdx = makeIdx(indices);
+      terrainCount = indices.length;
+
+      // Build 3D SOTA 25m Activation Zone collar ribbon around Peak B (eastern dome)
+      const peakX = 2.85, peakZ = -0.05;
+      const peakE = terrainHeightM(peakX, peakZ);
+      const azFloor = peakE - 25.0;
+      const segs = 64;
+      const collarPts = [];
+      for (let i = 0; i <= segs; i++) {
+        const ang = (i / segs) * Math.PI * 2;
+        let r = 0.05;
+        for (let step = 0; step < 30; step++) {
+          const rr = r + 0.025;
+          if (terrainHeightM(peakX + Math.cos(ang) * rr, peakZ + Math.sin(ang) * rr) < azFloor) break;
+          r = rr;
+        }
+        const px = peakX + Math.cos(ang) * r;
+        const pz = peakZ + Math.sin(ang) * r;
+        const py = worldY(terrainHeightM(px, pz), exag);
+        collarPts.push([px, py, pz]);
+      }
+      const cVerts = [];
+      const ribbonH = 0.055;
+      for (let i = 0; i < segs; i++) {
+        const p0 = collarPts[i], p1 = collarPts[i + 1];
+        // Two triangles per segment
+        const nx = p0[0] - peakX, nz = p0[2] - peakZ, nl = Math.hypot(nx, nz) || 1;
+        cVerts.push(
+          p0[0], p0[1], p0[2], nx / nl, 0.2, nz / nl,
+          p0[0], p0[1] + ribbonH, p0[2], nx / nl, 0.2, nz / nl,
+          p1[0], p1[1], p1[2], nx / nl, 0.2, nz / nl,
+          p1[0], p1[1], p1[2], nx / nl, 0.2, nz / nl,
+          p0[0], p0[1] + ribbonH, p0[2], nx / nl, 0.2, nz / nl,
+          p1[0], p1[1] + ribbonH, p1[2], nx / nl, 0.2, nz / nl
+        );
+      }
+      if (sotaBuf) gl.deleteBuffer(sotaBuf);
+      sotaBuf = makeBuf(new Float32Array(cVerts));
+      sotaCount = cVerts.length / 6;
+    }
+
+    function pushCylinder(out, p0, p1, r0, r1, sides) {
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+      const len = Math.hypot(dx, dy, dz) || 1;
+      const fx = dx / len, fy = dy / len, fz = dz / len;
+      const ux = Math.abs(fy) < 0.9 ? 0 : 1, uy = Math.abs(fy) < 0.9 ? 1 : 0, uz = 0;
+      let rx = uy * fz - uz * fy, ry = uz * fx - ux * fz, rz = ux * fy - uy * fx;
+      const rl = Math.hypot(rx, ry, rz) || 1;
+      rx /= rl; ry /= rl; rz /= rl;
+      const bx = fy * rz - fz * ry, by = fz * rx - fx * rz, bz = fx * ry - fy * rx;
+      for (let i = 0; i < sides; i++) {
+        const a0 = (i / sides) * Math.PI * 2;
+        const a1 = ((i + 1) / sides) * Math.PI * 2;
+        const n0x = Math.cos(a0) * rx + Math.sin(a0) * bx;
+        const n0y = Math.cos(a0) * ry + Math.sin(a0) * by;
+        const n0z = Math.cos(a0) * rz + Math.sin(a0) * bz;
+        const n1x = Math.cos(a1) * rx + Math.sin(a1) * bx;
+        const n1y = Math.cos(a1) * ry + Math.sin(a1) * by;
+        const n1z = Math.cos(a1) * rz + Math.sin(a1) * bz;
+        const v00 = [p0[0] + n0x * r0, p0[1] + n0y * r0, p0[2] + n0z * r0];
+        const v01 = [p0[0] + n1x * r0, p0[1] + n1y * r0, p0[2] + n1z * r0];
+        const v10 = [p1[0] + n0x * r1, p1[1] + n0y * r1, p1[2] + n0z * r1];
+        const v11 = [p1[0] + n1x * r1, p1[1] + n1y * r1, p1[2] + n1z * r1];
+        out.push(
+          v00[0], v00[1], v00[2], n0x, n0y, n0z,
+          v10[0], v10[1], v10[2], n0x, n0y, n0z,
+          v01[0], v01[1], v01[2], n1x, n1y, n1z,
+          v01[0], v01[1], v01[2], n1x, n1y, n1z,
+          v10[0], v10[1], v10[2], n0x, n0y, n0z,
+          v11[0], v11[1], v11[2], n1x, n1y, n1z
+        );
+      }
+    }
+
+    function buildFresnelTube(samples, scale, sides) {
+      const out = [];
+      const first = samples[0], last = samples[samples.length - 1];
+      const dx = last.wx - first.wx, dz = last.wz - first.wz;
+      const len = Math.hypot(dx, dz) || 1;
+      const fx = dx / len, fz = dz / len;
+      // Right vector in XZ plane (horizontal)
+      const rx = -fz, rz = fx;
+      for (let i = 0; i < samples.length - 1; i++) {
+        const s0 = samples[i], s1 = samples[i + 1];
+        const rH0 = (s0.f1M * scale) / 1000.0;
+        const rV0 = rH0 * state.exag;
+        const rH1 = (s1.f1M * scale) / 1000.0;
+        const rV1 = rH1 * state.exag;
+        for (let j = 0; j < sides; j++) {
+          const a0 = (j / sides) * Math.PI * 2;
+          const a1 = ((j + 1) / sides) * Math.PI * 2;
+          const c0 = Math.cos(a0), sn0 = Math.sin(a0);
+          const c1 = Math.cos(a1), sn1 = Math.sin(a1);
+          const p00 = [s0.wx + rx * c0 * rH0, s0.wy + sn0 * rV0, s0.wz + rz * c0 * rH0];
+          const p01 = [s0.wx + rx * c1 * rH0, s0.wy + sn1 * rV0, s0.wz + rz * c1 * rH0];
+          const p10 = [s1.wx + rx * c0 * rH1, s1.wy + sn0 * rV1, s1.wz + rz * c0 * rH1];
+          const p11 = [s1.wx + rx * c1 * rH1, s1.wy + sn1 * rV1, s1.wz + rz * c1 * rH1];
+          const n0x = rx * c0, n0y = sn0, n0z = rz * c0;
+          const n1x = rx * c1, n1y = sn1, n1z = rz * c1;
+          out.push(
+            p00[0], p00[1], p00[2], n0x, n0y, n0z,
+            p10[0], p10[1], p10[2], n0x, n0y, n0z,
+            p01[0], p01[1], p01[2], n1x, n1y, n1z,
+            p01[0], p01[1], p01[2], n1x, n1y, n1z,
+            p10[0], p10[1], p10[2], n0x, n0y, n0z,
+            p11[0], p11[1], p11[2], n1x, n1y, n1z
+          );
+        }
+      }
+      return new Float32Array(out);
+    }
+
+    function knifeEdgeLossDb(v) {
+      if (v <= -0.78) return 0;
+      const t = v - 0.1;
+      return Math.max(0, 6.9 + 20 * Math.log10(Math.sqrt(t * t + 1) + t));
+    }
+
+    function rebuildRfGeometry() {
+      const segs = 64;
+      const exag = state.exag;
+      const lam = C_LIGHT / (state.freq * 1e6);
+      const totalD = Math.hypot((state.bx - state.ax) * 1000, (state.bz - state.az) * 1000);
+      const gA = terrainHeightM(state.ax, state.az);
+      const gB = terrainHeightM(state.bx, state.bz);
+      const eA = gA + state.txAgl;
+      const eB = gB + state.rxAgl;
+
+      const samples = [];
+      let maxF1 = 0, maxV = -99, minClrRatio = 99, minClrM = 1e9, pinchPt = null;
+
+      for (let i = 0; i <= segs; i++) {
+        const f = i / segs;
+        const wx = state.ax + (state.bx - state.ax) * f;
+        const wz = state.az + (state.bz - state.az) * f;
+        const d1 = f * totalD, d2 = totalD - d1;
+        const bulge = (d1 * d2) / (2 * R_EFF);
+        const terrM = terrainHeightM(wx, wz);
+        const losM = eA + (eB - eA) * f - bulge;
+        const f1M = (d1 > 0 && d2 > 0) ? Math.sqrt((lam * d1 * d2) / totalD) : 0;
+        if (f1M > maxF1) maxF1 = f1M;
+        const wy = worldY(losM, exag);
+        samples.push({ f, wx, wy, wz, losM, terrM, f1M });
+
+        if (i > 0 && i < segs && f1M > 0) {
+          const hObs = terrM - losM; // >0 = piercing LOS chord
+          const v = hObs * Math.sqrt((2 * totalD) / (lam * d1 * d2));
+          const clrM = losM - terrM;
+          const clrR = clrM / f1M;
+          if (v > maxV) {
+            maxV = v;
+            pinchPt = { wx, wy: worldY(terrM + 10, exag), wz, clrM, clrR, v };
+          }
+          if (clrR < minClrRatio) { minClrRatio = clrR; minClrM = clrM; }
+        }
+      }
+
+      const diffDb = knifeEdgeLossDb(maxV);
+      const fspl = 32.44 + 20 * Math.log10(totalD / 1000) + 20 * Math.log10(state.freq);
+      const txDbm = 37.0; // 5 W
+      const rxSens = state.freq >= 900 ? -112 : -118;
+      const margin = (txDbm - 1.5 + 5 + 5 - 1.5 - fspl - diffDb) - rxSens;
+      const status = minClrRatio >= 0.6 ? 'CLEAR' : (diffDb <= 16 && margin > 6 ? 'DIFFRACTION' : 'BLOCKED');
+
+      lastRf = { totalD, maxF1, minClrRatio, minClrM, diffDb, margin, status, pinchPt };
+
+      // Build vertical TX & RX antenna masts (tall enough to clearly read in 3D canyon)
+      const mastVerts = [];
+      const topA = worldY(eA, exag), baseA = worldY(gA, exag);
+      const topB = worldY(eB, exag), baseB = worldY(gB, exag);
+      pushCylinder(mastVerts, [state.ax, baseA - 0.02, state.az], [state.ax, topA, state.az], 0.026, 0.018, 10);
+      pushCylinder(mastVerts, [state.bx, baseB - 0.02, state.bz], [state.bx, topB, state.bz], 0.026, 0.018, 10);
+      // Beacon caps
+      pushCylinder(mastVerts, [state.ax, topA, state.az], [state.ax, topA + 0.065, state.az], 0.055, 0.01, 8);
+      pushCylinder(mastVerts, [state.bx, topB, state.bz], [state.bx, topB + 0.065, state.bz], 0.055, 0.01, 8);
+      if (solidMastsBuf) gl.deleteBuffer(solidMastsBuf);
+      solidMastsBuf = makeBuf(new Float32Array(mastVerts));
+      solidMastsCount = mastVerts.length / 6;
+
+      // Build center LOS chord tube
+      const chordVerts = [];
+      pushCylinder(chordVerts, [state.ax, topA, state.az], [state.bx, topB, state.bz], 0.014, 0.014, 8);
+      if (chordBuf) gl.deleteBuffer(chordBuf);
+      chordBuf = makeBuf(new Float32Array(chordVerts));
+      chordCount = chordVerts.length / 6;
+
+      // Build 60% and 100% 1st-Fresnel ellipsoid tubes (exact physical meter radius)
+      const f60Data = buildFresnelTube(samples, 0.6, 22);
+      const f100Data = buildFresnelTube(samples, 1.0, 22);
+      if (f60Buf) gl.deleteBuffer(f60Buf);
+      if (f100Buf) gl.deleteBuffer(f100Buf);
+      f60Buf = makeBuf(f60Data);
+      f60Count = f60Data.length / 6;
+      f100Buf = makeBuf(f100Data);
+      f100Count = f100Data.length / 6;
+
+      // Build diffraction pinch halo ring at dominant ridge point
+      const pVerts = [];
+      if (pinchPt) {
+        const rr = 0.22;
+        const rSeg = 24;
+        for (let i = 0; i < rSeg; i++) {
+          const a0 = (i / rSeg) * Math.PI * 2;
+          const a1 = ((i + 1) / rSeg) * Math.PI * 2;
+          pushCylinder(
+            pVerts,
+            [pinchPt.wx + Math.cos(a0) * rr, pinchPt.wy, pinchPt.wz + Math.sin(a0) * rr],
+            [pinchPt.wx + Math.cos(a1) * rr, pinchPt.wy, pinchPt.wz + Math.sin(a1) * rr],
+            0.022, 0.022, 6
+          );
+        }
+      }
+      if (pinchBuf) gl.deleteBuffer(pinchBuf);
+      pinchBuf = makeBuf(new Float32Array(pVerts));
+      pinchCount = pVerts.length / 6;
+
+      // Update UI telemetry
+      document.getElementById('mDist').textContent = `${(totalD / 1000).toFixed(2)} km`;
+      document.getElementById('mF1').textContent = `${maxF1.toFixed(1)} m`;
+      document.getElementById('mClr').textContent = `${Math.round(minClrRatio * 100)}% (${minClrM >= 0 ? '+' : ''}${minClrM.toFixed(0)} m)`;
+      document.getElementById('mDiff').textContent = `${diffDb.toFixed(1)} dB`;
+      document.getElementById('mMargin').textContent = `${margin >= 0 ? '+' : ''}${margin.toFixed(1)} dB`;
+      const st = document.getElementById('mStatus');
+      st.textContent = status === 'DIFFRACTION' ? 'KNIFE-EDGE OK' : status;
+      st.className = 'font-semibold ' + (
+        state.oled ? '' :
+        status === 'CLEAR' ? 'text-emerald-500' : status === 'DIFFRACTION' ? 'text-amber-500' : 'text-rose-500'
+      );
+    }
+
+    function bindPosNorm(prog, buf, stride) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      const aPos = gl.getAttribLocation(prog, 'aPos');
+      const aNorm = gl.getAttribLocation(prog, 'aNorm');
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(aNorm);
+      gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, stride, 12);
+    }
+
+    // ---------------------------------------------------------
+    // 6. Render Loop
+    // ---------------------------------------------------------
+    let startTime = performance.now();
+    function render(now) {
+      const t = (now - startTime) * 0.001;
+      if (state.autoOrbit) state.yaw += 0.0032;
+
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const cw = canvas.clientWidth || 960;
+      const ch = Math.round(cw * 0.58);
+      if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+        canvas.width = Math.round(cw * dpr);
+        canvas.height = Math.round(ch * dpr);
+      }
+      gl.viewport(0, 0, canvas.width, canvas.height);
+
+      const hostLight = document.documentElement.classList.contains('light');
+      if (state.oled) {
+        gl.clearColor(0.0, 0.0, 0.0, 1.0);
+      } else if (hostLight) {
+        gl.clearColor(0.84, 0.89, 0.93, 1.0);
+      } else {
+        gl.clearColor(0.05, 0.08, 0.12, 1.0);
+      }
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+
+      const eye = [
+        state.target[0] + Math.cos(state.pitch) * Math.sin(state.yaw) * state.dist,
+        state.target[1] + Math.sin(state.pitch) * state.dist,
+        state.target[2] + Math.cos(state.pitch) * Math.cos(state.yaw) * state.dist,
+      ];
+      const proj = mat4.perspective(0.76, canvas.width / Math.max(1, canvas.height), 0.1, 45.0);
+      const view = mat4.lookAt(eye, state.target, [0, 1, 0]);
+      const vp = mat4.mul(proj, view);
+
+      // Pass 1: Opaque Terrain (writes depth buffer so mountains occlude the Fresnel tube!)
+      gl.useProgram(progTerrain);
+      gl.uniformMatrix4fv(gl.getUniformLocation(progTerrain, 'uVP'), false, vp);
+      gl.uniform1f(gl.getUniformLocation(progTerrain, 'uOled'), state.oled ? 1.0 : 0.0);
+      gl.uniform1f(gl.getUniformLocation(progTerrain, 'uLight'), hostLight ? 1.0 : 0.0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, terrainBuf);
+      const tPos = gl.getAttribLocation(progTerrain, 'aPos');
+      const tNorm = gl.getAttribLocation(progTerrain, 'aNorm');
+      const tElev = gl.getAttribLocation(progTerrain, 'aElev');
+      gl.enableVertexAttribArray(tPos); gl.vertexAttribPointer(tPos, 3, gl.FLOAT, false, 28, 0);
+      gl.enableVertexAttribArray(tNorm); gl.vertexAttribPointer(tNorm, 3, gl.FLOAT, false, 28, 12);
+      gl.enableVertexAttribArray(tElev); gl.vertexAttribPointer(tElev, 1, gl.FLOAT, false, 28, 24);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, terrainIdx);
+      gl.drawElements(gl.TRIANGLES, terrainCount, gl.UNSIGNED_SHORT, 0);
+      gl.disableVertexAttribArray(tElev);
+
+      // Pass 1b: Opaque TX/RX Masts & Center LOS Chord
+      gl.useProgram(progSolid);
+      gl.uniformMatrix4fv(gl.getUniformLocation(progSolid, 'uVP'), false, vp);
+
+      bindPosNorm(progSolid, solidMastsBuf, 24);
+      gl.uniform4fv(gl.getUniformLocation(progSolid, 'uColor'), state.oled ? [1, 0.25, 0.25, 1] : [0.95, 0.98, 1.0, 1]);
+      gl.uniform1f(gl.getUniformLocation(progSolid, 'uEmissive'), 0.4);
+      gl.drawArrays(gl.TRIANGLES, 0, solidMastsCount);
+
+      const stCol = state.oled
+        ? [1.0, 0.22, 0.22]
+        : lastRf.status === 'CLEAR' ? [0.18, 0.88, 0.50]
+        : lastRf.status === 'DIFFRACTION' ? [0.98, 0.74, 0.16]
+        : [0.96, 0.26, 0.28];
+
+      bindPosNorm(progSolid, chordBuf, 24);
+      gl.uniform4fv(gl.getUniformLocation(progSolid, 'uColor'), [stCol[0], stCol[1], stCol[2], 1.0]);
+      gl.uniform1f(gl.getUniformLocation(progSolid, 'uEmissive'), 0.95);
+      gl.drawArrays(gl.TRIANGLES, 0, chordCount);
+
+      // Pulsing Diffraction Pinch Ring (when obstructing or grazing F1)
+      if (lastRf && lastRf.minClrRatio < 0.85 && pinchCount > 0) {
+        const pulse = 0.6 + 0.4 * Math.sin(t * 4.5);
+        bindPosNorm(progSolid, pinchBuf, 24);
+        gl.uniform4fv(gl.getUniformLocation(progSolid, 'uColor'), state.oled ? [1, 0.15, 0.15, 1] : [1.0, 0.48 + pulse * 0.35, 0.1, 1.0]);
+        gl.uniform1f(gl.getUniformLocation(progSolid, 'uEmissive'), 1.0);
+        gl.drawArrays(gl.TRIANGLES, 0, pinchCount);
+      }
+
+      // Pass 2: Translucent Overlays (depthMask false, terrain occludes cleanly)
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+
+      // Optional 3D SOTA 25m Activation Zone Collar
+      if (state.showSota) {
+        gl.useProgram(progSolid);
+        gl.uniformMatrix4fv(gl.getUniformLocation(progSolid, 'uVP'), false, vp);
+        bindPosNorm(progSolid, sotaBuf, 24);
+        gl.uniform4fv(gl.getUniformLocation(progSolid, 'uColor'), state.oled ? [1.0, 0.22, 0.22, 0.72] : [0.14, 0.84, 0.95, 0.78]);
+        gl.uniform1f(gl.getUniformLocation(progSolid, 'uEmissive'), 0.9);
+        gl.drawArrays(gl.TRIANGLES, 0, sotaCount);
+      }
+
+      // 60% & 100% 1st-Fresnel Rim-Glow Ellipsoids
+      gl.useProgram(progFresnel);
+      gl.uniformMatrix4fv(gl.getUniformLocation(progFresnel, 'uVP'), false, vp);
+      gl.uniform3fv(gl.getUniformLocation(progFresnel, 'uEye'), eye);
+      gl.uniform1f(gl.getUniformLocation(progFresnel, 'uStripe'), t * 2.2);
+
+      // 60% inner core tube
+      bindPosNorm(progFresnel, f60Buf, 24);
+      gl.uniform4fv(gl.getUniformLocation(progFresnel, 'uColor'), [stCol[0], stCol[1], stCol[2], 1.0]);
+      gl.uniform1f(gl.getUniformLocation(progFresnel, 'uRimPower'), 1.6);
+      gl.uniform1f(gl.getUniformLocation(progFresnel, 'uBaseAlpha'), 0.26);
+      gl.drawArrays(gl.TRIANGLES, 0, f60Count);
+
+      // 100% outer Fresnel envelope
+      if (state.showOuter) {
+        bindPosNorm(progFresnel, f100Buf, 24);
+        gl.uniform4fv(gl.getUniformLocation(progFresnel, 'uColor'), state.oled ? [1.0, 0.35, 0.35, 1.0] : [0.30, 0.76, 1.0, 1.0]);
+        gl.uniform1f(gl.getUniformLocation(progFresnel, 'uRimPower'), 2.5);
+        gl.uniform1f(gl.getUniformLocation(progFresnel, 'uBaseAlpha'), 0.06);
+        gl.drawArrays(gl.TRIANGLES, 0, f100Count);
+      }
+
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      requestAnimationFrame(render);
+    }
+
+    // ---------------------------------------------------------
+    // 7. Pointer Orbit + UI Wiring
+    // ---------------------------------------------------------
+    let dragging = false, lastX = 0, lastY = 0;
+    canvas.addEventListener('pointerdown', e => {
+      dragging = true; lastX = e.clientX; lastY = e.clientY;
+      state.autoOrbit = false;
+      syncAutoOrbitBtn();
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      state.yaw -= (e.clientX - lastX) * 0.008;
+      state.pitch = Math.max(0.08, Math.min(1.48, state.pitch + (e.clientY - lastY) * 0.006));
+      lastX = e.clientX; lastY = e.clientY;
+    });
+    canvas.addEventListener('pointerup', () => { dragging = false; });
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      state.dist = Math.max(2.4, Math.min(15.0, state.dist + e.deltaY * 0.006));
+    }, { passive: false });
+
+    function syncAutoOrbitBtn() {
+      const b = document.getElementById('btnAutoOrbit');
+      b.setAttribute('aria-pressed', String(state.autoOrbit));
+      b.textContent = `Auto-Orbit: ${state.autoOrbit ? 'ON' : 'OFF'}`;
+    }
+
+    document.getElementById('btnAutoOrbit').addEventListener('click', () => {
+      state.autoOrbit = !state.autoOrbit;
+      syncAutoOrbitBtn();
+    });
+
+    document.getElementById('btnOled').addEventListener('click', e => {
+      state.oled = !state.oled;
+      document.getElementById('app').dataset.oled = String(state.oled);
+      e.currentTarget.setAttribute('aria-pressed', String(state.oled));
+      e.currentTarget.textContent = `Red-Light OLED: ${state.oled ? 'ON' : 'OFF'}`;
+    });
+
+    const CAMS = {
+      flyover: { yaw: 0.48, pitch: 0.42, dist: 8.6, target: [0, 0.72, 0] },
+      pinch:   { yaw: 0.72, pitch: 0.19, dist: 3.1, target: [0.15, 1.05, -0.1] },
+      side:    { yaw: 0.0,  pitch: 0.08, dist: 9.2, target: [0, 0.85, 0] },
+      top:     { yaw: 0.0,  pitch: 1.44, dist: 10.2, target: [0, 0.4, 0] },
+    };
+    document.querySelectorAll('[data-cam]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const c = CAMS[btn.dataset.cam];
+        if (!c) return;
+        state.yaw = c.yaw; state.pitch = c.pitch; state.dist = c.dist; state.target = c.target.slice();
+        state.autoOrbit = false; syncAutoOrbitBtn();
+        document.querySelectorAll('[data-cam]').forEach(b => {
+          const on = b === btn;
+          b.classList.toggle('p-accent', on);
+          b.classList.toggle('font-semibold', on);
+          b.classList.toggle('p-surface', !on);
+        });
+      });
+    });
+
+    document.querySelectorAll('[data-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = PRESETS[btn.dataset.preset];
+        if (!p) return;
+        Object.assign(state, { ax: p.ax, az: p.az, bx: p.bx, bz: p.bz, freq: p.freq, txAgl: p.txAgl, rxAgl: p.rxAgl });
+        document.getElementById('bandSel').value = p.freq.toFixed(1);
+        document.getElementById('sTxAgl').value = p.txAgl;
+        document.getElementById('sRxAgl').value = p.rxAgl;
+        document.getElementById('vTxAgl').textContent = `${p.txAgl} m`;
+        document.getElementById('vRxAgl').textContent = `${p.rxAgl} m`;
+        document.querySelectorAll('[data-preset]').forEach(b => {
+          const on = b === btn;
+          b.classList.toggle('p-accent', on);
+          b.classList.toggle('font-semibold', on);
+          b.classList.toggle('p-surface', !on);
+        });
+        rebuildRfGeometry();
+      });
+    });
+
+    document.getElementById('bandSel').addEventListener('change', e => {
+      state.freq = Number(e.target.value);
+      rebuildRfGeometry();
+    });
+    document.getElementById('sTxAgl').addEventListener('input', e => {
+      state.txAgl = Number(e.target.value);
+      document.getElementById('vTxAgl').textContent = `${state.txAgl} m`;
+      rebuildRfGeometry();
+    });
+    document.getElementById('sRxAgl').addEventListener('input', e => {
+      state.rxAgl = Number(e.target.value);
+      document.getElementById('vRxAgl').textContent = `${state.rxAgl} m`;
+      rebuildRfGeometry();
+    });
+    document.getElementById('sExag').addEventListener('input', e => {
+      state.exag = Number(e.target.value);
+      document.getElementById('vExag').textContent = `${state.exag.toFixed(2)}×`;
+      rebuildTerrain();
+      rebuildRfGeometry();
+    });
+
+    document.getElementById('tOuter').addEventListener('click', e => {
+      state.showOuter = !state.showOuter;
+      e.currentTarget.setAttribute('aria-pressed', String(state.showOuter));
+      e.currentTarget.querySelector('span:last-child').textContent = state.showOuter ? 'ON' : 'OFF';
+    });
+    document.getElementById('tSota').addEventListener('click', e => {
+      state.showSota = !state.showSota;
+      e.currentTarget.setAttribute('aria-pressed', String(state.showSota));
+      e.currentTarget.querySelector('span:last-child').textContent = state.showSota ? 'ON' : 'OFF';
+    });
+
+    window.addEventListener('themechange', () => {});
+
+    rebuildTerrain();
+    rebuildRfGeometry();
+    requestAnimationFrame(render);
+  })();
+  </script>
+</body>
+</html>

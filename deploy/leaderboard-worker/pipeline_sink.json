@@ -1,0 +1,57 @@
+{
+  "schema_version": "nosignalmesh.leaderboard.pipeline-sink.v1",
+  "pipeline_name": "nosignalmesh-receipts-parquet",
+  "source": {
+    "type": "binding",
+    "binding": "RECEIPT_PIPELINE",
+    "format": "json"
+  },
+  "destination": {
+    "type": "r2",
+    "bucket": "nosignalmesh-leaderboard-parquet",
+    "format": "parquet",
+    "table_format": "iceberg",
+    "compression": "zstd",
+    "partitioning": {
+      "style": "hive",
+      "path_pattern": "receipts/dt=${dt}/hr=${hr}/",
+      "fields": ["dt", "hr"],
+      "dt_format": "YYYY-MM-DD",
+      "hr_format": "HH"
+    },
+    "batch": {
+      "max_bytes": 52428800,
+      "max_duration_seconds": 300
+    }
+  },
+  "columns": [
+    { "name": "seeder_lid", "type": "string", "nullable": false },
+    { "name": "downloader_lid", "type": "string", "nullable": false },
+    { "name": "pack_blake3_root", "type": "string", "nullable": false },
+    { "name": "pack_size_bytes", "type": "int64", "nullable": false },
+    { "name": "verified_bytes", "type": "int64", "nullable": false },
+    { "name": "credited_bytes", "type": "int64", "nullable": false },
+    { "name": "hour_epoch", "type": "int64", "nullable": false },
+    { "name": "rarity_multiplier", "type": "double", "nullable": false },
+    { "name": "asn_hmac", "type": "string", "nullable": false },
+    { "name": "receipt_sha256", "type": "string", "nullable": false },
+    { "name": "ingested_at", "type": "timestamp", "nullable": false },
+    { "name": "dt", "type": "string", "nullable": false, "partition": true },
+    { "name": "hr", "type": "string", "nullable": false, "partition": true }
+  ],
+  "privacy_invariants": {
+    "raw_ip_persisted": false,
+    "pii_fields_allowed": false,
+    "forbidden_columns": [
+      "ip",
+      "ip_address",
+      "client_ip",
+      "remote_addr",
+      "endpoint_id",
+      "shipping_address",
+      "email",
+      "name",
+      "phone"
+    ]
+  }
+}

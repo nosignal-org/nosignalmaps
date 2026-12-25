@@ -1,0 +1,226 @@
+/* Same-origin lazy-loaded Desktop Community Custom UI Directory drawer.
+ * Served at /api/catalog/ui-directory.css (0 B added to viewer/dist/). */
+
+.ns-uidir-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(6, 10, 14, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px))
+    calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+}
+
+.ns-uidir-backdrop[hidden] {
+  display: none;
+}
+
+.ns-uidir-modal {
+  width: min(640px, 100%);
+  max-height: min(84vh, 720px);
+  display: flex;
+  flex-direction: column;
+  background: #0f161f;
+  color: #e8eef4;
+  border: 1px solid rgba(148, 175, 200, 0.28);
+  border-radius: 12px;
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.ns-uidir-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(148, 175, 200, 0.22);
+  background: #141e29;
+}
+
+.ns-uidir-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.ns-uidir-sub {
+  font-size: 11px;
+  color: #93a7ba;
+}
+
+.ns-uidir-close {
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 175, 200, 0.28);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+.ns-uidir-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(148, 175, 200, 0.16);
+}
+
+.ns-uidir-input {
+  flex: 1 1 200px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 175, 200, 0.26);
+  background: #0a1017;
+  color: inherit;
+  font-size: 12px;
+}
+
+.ns-uidir-btn {
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 175, 200, 0.3);
+  background: #192533;
+  color: #e8eef4;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ns-uidir-btn.primary {
+  background: #2fd180;
+  border-color: #2fd180;
+  color: #06140d;
+}
+
+.ns-uidir-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ns-uidir-status {
+  font-size: 11px;
+  color: #93a7ba;
+  min-height: 16px;
+}
+
+.ns-uidir-status.err {
+  color: #f87171;
+}
+
+.ns-uidir-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.ns-uidir-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 175, 200, 0.22);
+  background: #141e29;
+}
+
+.ns-uidir-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ns-uidir-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.ns-uidir-card-name {
+  font-size: 13px;
+  font-weight: 700;
+  flex: 1;
+}
+
+.ns-uidir-card-desc {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #a9bacb;
+}
+
+.ns-uidir-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ns-uidir-tag {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(148, 175, 200, 0.14);
+  color: #cbd5e1;
+}
+
+.ns-uidir-paste {
+  width: 100%;
+  min-height: 76px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 175, 200, 0.24);
+  background: #0a1017;
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  resize: vertical;
+}
+
+.ns-uidir-section {
+  border-top: 1px solid rgba(148, 175, 200, 0.18);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+body.theme-red-light .ns-uidir-modal,
+body[data-oled-mode="true"] .ns-uidir-modal {
+  background: #000000;
+  color: #fca5a5;
+  border-color: #ef4444;
+}
+
+body.theme-red-light .ns-uidir-head,
+body.theme-red-light .ns-uidir-card,
+body.theme-red-light .ns-uidir-input,
+body.theme-red-light .ns-uidir-paste,
+body.theme-red-light .ns-uidir-btn,
+body[data-oled-mode="true"] .ns-uidir-head,
+body[data-oled-mode="true"] .ns-uidir-card,
+body[data-oled-mode="true"] .ns-uidir-input,
+body[data-oled-mode="true"] .ns-uidir-paste,
+body[data-oled-mode="true"] .ns-uidir-btn {
+  background: #000000;
+  color: #fca5a5;
+  border-color: #b91c1c;
+}
+
+body.theme-red-light .ns-uidir-btn.primary,
+body[data-oled-mode="true"] .ns-uidir-btn.primary {
+  background: #dc2626;
+  border-color: #ef4444;
+  color: #000000;
+}

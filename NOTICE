@@ -1,0 +1,35 @@
+NoSignalMaps / TerraZIM & NoSignalMesh
+Copyright 2026 NoSignalMaps & NoSignalMesh Contributors
+
+Licensing Map (Pragmatic Split)
+-------------------------------
+This repository contains multiple independently distributable components:
+
+1. Python ZIM Forge Pipeline (`terrazim/`, `scripts/`) and
+   Android ATAK Plugin (`plugins/atak-terrazim/`):
+   GNU General Public License v3.0 or later (`GPL-3.0-or-later`).
+   See root `LICENSE` and `plugins/atak-terrazim/LICENSE`.
+   (Aligns cleanly with `python-libzim`, `java-libzim`, and `ATAK-CIV` GPL-3.0.)
+
+2. NoSignalMesh Rust Node & UniFFI Core (`rust/openmapzim-iroh/`):
+   Dual-licensed under `MIT OR Apache-2.0` at your option.
+   See `rust/openmapzim-iroh/LICENSE-APACHE`, `LICENSE-MIT`, and `NOTICE`.
+   (Contains zero GPL/AGPL dependencies; `uniffi` crates are file-level MPL-2.0.)
+
+3. Offline Field Viewer (`viewer/`), Mobile Companion (`apps/mobile-companion/`),
+   and Leaderboard Worker (`deploy/leaderboard-worker/`):
+   Apache License, Version 2.0 (`Apache-2.0`).
+   See `viewer/LICENSE`, `apps/mobile-companion/LICENSE`, and
+   `deploy/leaderboard-worker/LICENSE`.
+   Note: Mobile App Store / Play Store builds use the pure-Swift / pure-Kotlin
+   ZIM reader + BSD-3-Clause Zstd and MUST NOT bundle `Libzim.xcframework` or
+   `libkiwix` to remain 100% GPL-free.
+
+4. Documentation & OKF Knowledge Bundle (`docs/`, `okf/`):
+   Creative Commons Attribution-ShareAlike 4.0 International (`CC-BY-SA-4.0`).
+
+5. Brand Names, Logos, Wordmarks & Emblems:
+   All Rights Reserved. See `TRADEMARKS.md`.
+
+6. Third-Party Software, Fonts & Geospatial Data Attributions:
+   See `THIRD_PARTY_NOTICES.md`.

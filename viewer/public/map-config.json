@@ -1,0 +1,18 @@
+{
+  "region": "us-ca-yosemite",
+  "title": "NoSignalMaps Offline Viewer",
+  "bounds": [-119.65, 37.70, -119.50, 37.78],
+  "center": [-119.585, 37.738],
+  "zoom": 13.5,
+  "minZoom": 8,
+  "maxZoom": 16,
+  "lidarMinZoom": 14,
+  "lidarMaxZoom": 15,
+  "baseMaxZoom": 13,
+  "sources": {
+    "terrainLidar": "tiles/terrain-lidar/{z}/{x}/{y}.webp",
+    "terrainCompare30m": "tiles/terrain-30m-compare/{z}/{x}/{y}.webp",
+    "terrainBase": "tiles/terrain-base/{z}/{x}/{y}.webp",
+    "backcountryPois": "data/backcountry_pois.geojson"
+  }
+}

@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    name: Public Hygiene Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pytest
+      - run: pytest tests/test_public_repo_hygiene.py -v
+
+  python-tests:
+    name: Python Forge & UHD Tests
+    needs: [viewer-build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download built viewer/dist-topo artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: viewer-dist-topo
+          path: viewer/dist-topo
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install system GIS & libzim dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgdal-dev gdal-bin libzim-dev
+      - name: Install package & dev dependencies
+        run: pip install -e ".[dev]"
+      - name: Run core UHD, optimization & hygiene tests
+        run: |
+          pytest tests/test_uhd_lidar_cloud_tdd.py \
+                 tests/test_public_repo_hygiene.py \
+                 tests/test_corpus_optimization_tdd.py \
+                 tests/test_topo_ui_pack.py \
+                 -v
+
+  viewer-build:
+    name: Viewer Typecheck, Build & Unit Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: viewer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: viewer/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run build:topo
+      - run: npm run build:ham
+      - name: Verify viewer dist bundle stays under 1.5 MB budget
+        run: |
+          python3 -c '
+          from pathlib import Path
+          total = sum(p.stat().st_size for p in Path("dist").rglob("*") if p.is_file())
+          print(f"viewer/dist total bytes: {total}")
+          assert total < 1_500_000, f"viewer/dist exceeded 1.5 MB budget: {total}"
+          '
+      - name: Run viewer UHD unit tests
+        run: npm test
+      - name: Upload viewer/dist-topo for Python pack tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: viewer-dist-topo
+          path: viewer/dist-topo
+          retention-days: 1
+          if-no-files-found: error
+
+  rust-tests-and-clippy:
+    name: Rust Mesh Tests & Clippy
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust/openmapzim-iroh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Run Rust unit & integration tests
+        run: cargo test --all-features --locked -- --test-threads=4
+      - name: Run Rust Clippy
+        run: cargo clippy --all-targets --all-features --locked

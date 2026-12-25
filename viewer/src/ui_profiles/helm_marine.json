@@ -1,0 +1,59 @@
+{
+  "schema": "openmapzim.ui-profile.v1",
+  "id": "helm-marine",
+  "name": "Helm Marine",
+  "version": "1.0.0",
+  "description": "Wet-hand 56px night-watch OLED Red-Light layout for coastal passages, anchorages, bathymetry/depth context, WMM25 compass, VHF Ch 16, and vessel CoT pins.",
+  "author": "NoSignalMaps",
+  "display": {
+    "defaultTheme": "red-light",
+    "oledMode": true,
+    "batterySaver": false,
+    "disableBackdropBlur": true
+  },
+  "touch": {
+    "glovedMode": true,
+    "minTargetPx": 56
+  },
+  "tokens": {
+    "accent": "#f87171",
+    "accentContrast": "#000000",
+    "bgPanel": "#000000",
+    "bgElevated": "#000000",
+    "border": "#991b1b",
+    "textPrimary": "#fca5a5",
+    "textMuted": "#f87171",
+    "radiusPx": 10,
+    "fontScale": 1.05
+  },
+  "palettes": {
+    "trailDifficulty": {
+      "easy": "#0ea5e9",
+      "moderate": "#0284c7",
+      "hard": "#f59e0b",
+      "extreme": "#ef4444"
+    },
+    "slopeHazard": {
+      "low": "#0ea5e9",
+      "moderate": "#0284c7",
+      "elevated": "#f59e0b",
+      "high": "#ef4444",
+      "extreme": "#dc2626"
+    }
+  },
+  "widgets": [
+    "marine_depth_card",
+    "compass_wmm25",
+    "vhf_ch16_shortcut",
+    "convoy_toggle",
+    "oled_red_light",
+    "cache_pill"
+  ],
+  "defaults": {
+    "landMode": "topo_sun",
+    "mvumFilter": "all",
+    "castShadows": false,
+    "convoyPinsVisible": false,
+    "trailCardExpanded": true
+  }
+}
