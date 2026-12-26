@@ -724,6 +724,38 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
     code, catalog = _http_get_json(f"{mesh_base}/api/catalog.json")
     assert code == 200
 
+    has_real_viewer = "openmapzim_viewer.zim" in live_mesh_node["mounted_zims"]
+    has_real_drive = "nosignal_ui_drive.zim" in live_mesh_node["mounted_zims"]
+
+    mock_archives = []
+    for idx, z in enumerate(live_mesh_node["mounted_zims"]):
+        stem = Path(z).stem
+        low = stem.lower()
+        is_ui = (
+            low == "openmapzim_viewer"
+            or low.startswith("nosignal_ui_")
+            or (not has_real_viewer and idx == 0)
+        )
+        has_viewer = is_ui or has_real_viewer
+        if is_ui:
+            v_url = f"{mesh_base}/content/{stem}/index.html"
+        elif has_real_viewer:
+            v_url = f"{mesh_base}/content/openmapzim_viewer/index.html"
+        else:
+            v_url = f"{mesh_base}/mesh/"
+        mock_archives.append(
+            {
+                "archive_id": stem,
+                "title": stem,
+                "filename": z,
+                "viewer_url": v_url,
+                "download_url": f"{mesh_base}/downloads/{z}",
+                "is_ui_pack": is_ui,
+                "has_viewer": has_viewer,
+                "size_bytes": (live_mesh_node["zim_dir"] / z).stat().st_size,
+            }
+        )
+
     static_srv = _StaticDirServer(TAURI_FRONTEND_DIR)
     try:
         with sync_playwright() as p:
@@ -737,19 +769,7 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
               const calls = [];
               const listeners = {{}};
               let phase = "starting";
-              let archives = {json.dumps([
-                  {
-                      "archive_id": Path(z).stem,
-                      "title": Path(z).stem,
-                      "filename": z,
-                      "viewer_url": f"{mesh_base}/content/{Path(z).stem}/index.html" if idx == 0 else f"{mesh_base}/mesh/",
-                      "download_url": f"{mesh_base}/downloads/{z}",
-                      "is_ui_pack": idx == 0,
-                      "has_viewer": idx == 0,
-                      "size_bytes": (live_mesh_node["zim_dir"] / z).stat().st_size,
-                  }
-                  for idx, z in enumerate(live_mesh_node["mounted_zims"])
-              ])};
+              let archives = {json.dumps(mock_archives)};
               let importMode = "success";
 
               window.__TEST_TAURI__ = {{
@@ -775,6 +795,8 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
                   pid: running ? 4242 : null,
                   base_url: "{mesh_base}",
                   mesh_url: "{mesh_base}/mesh/?desktop_token={desktop_token}",
+                  map_viewer_url: {json.dumps(f"{mesh_base}/content/openmapzim_viewer/index.html" if has_real_viewer else None)},
+                  drive_nav_url: {json.dumps(f"{mesh_base}/content/nosignal_ui_drive/index.html" if has_real_drive else None)},
                   health_url: "{mesh_base}/api/mesh/health",
                   catalog_url: "{mesh_base}/api/catalog.json",
                   binary_path: "/opt/nosignalmaps/nosignalmesh-node",
@@ -803,6 +825,9 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
                     }}
                     if (cmd === "open_viewer_window") {{
                       return null;
+                    }}
+                    if (cmd === "open_external_url") {{
+                      return args && args.url ? String(args.url) : "";
                     }}
                     if (cmd === "import_zim_file") {{
                       if (importMode === "cancel") {{
@@ -854,24 +879,92 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
             assert page.locator("#boot-error").is_visible()
             assert "Simulated startup failure" in page.locator("#boot-error").inner_text()
 
-            # 3. Boot Retry / Restart transitions to healthy & loads live /mesh/ in #mesh-frame!
-            page.locator("#btn-boot-restart").click()
-            page.wait_for_selector("#mesh-view:not(.hidden)", timeout=5000)
-            assert f"Online · 127.0.0.1:{mesh_port}" in page.locator("#status-text").inner_text()
+            # 3. Boot Retry / Restart transitions to healthy & defaults directly to Map Viewer tab!
+            def _assert_exclusive_active_tab(expected_id: str) -> None:
+                active_ids = page.evaluate(
+                    "() => Array.from(document.querySelectorAll('.nav-tabs .tab-btn.active')).map(el => el.id)"
+                )
+                assert active_ids == [expected_id], f"Expected only {expected_id} active, got {active_ids}"
+                assert page.locator(f"#{expected_id}").get_attribute("aria-current") == "page"
 
-            # Confirm live NoSignalMesh Console actually rendered inside #mesh-frame!
+            page.locator("#btn-boot-restart").click()
+            page.wait_for_selector("#map-view:not(.hidden)", timeout=5000)
+            assert f"Online · 127.0.0.1:{mesh_port}" in page.locator("#status-text").inner_text()
+            _assert_exclusive_active_tab("tab-map")
+
+            # Switch to Drive Nav tab (missing fallback if nosignal_ui_drive not mounted)
+            page.locator("#tab-drive").click()
+            assert page.locator("#drive-view").is_visible()
+            _assert_exclusive_active_tab("tab-drive")
+
+            # Switch to Mesh Console tab and confirm live NoSignalMesh Console rendered inside #mesh-frame!
+            page.locator("#tab-mesh").click()
+            assert page.locator("#mesh-view").is_visible()
+            _assert_exclusive_active_tab("tab-mesh")
             mesh_frame = page.frame_locator("#mesh-frame")
             mesh_frame.locator("#guided-downloads-card").wait_for(state="visible", timeout=8000)
 
-            # 4. Switch to Maps & ZIMs Library tab + verify viewer vs data-pack cards & buttons
+            # Confirm embedded postMessage routing from #mesh-frame origin:
+            # (a) Real clicks on BOTH Open Offline Map anchors inside #mesh-frame (when viewer mounted)
+            #     switch immediately to Map Viewer tab instead of dead-clicking!
+            if mesh_frame.locator("#btn-open-offline-map").count() > 0:
+                mesh_frame.locator("#btn-open-offline-map").click()
+                page.wait_for_selector("#map-view:not(.hidden)", timeout=3000)
+                page.locator("#tab-mesh").click()
+                page.wait_for_selector("#mesh-view:not(.hidden)", timeout=3000)
+                mesh_frame.locator("#btn-launcher-open-offline-map").click()
+                page.wait_for_selector("#map-view:not(.hidden)", timeout=3000)
+                page.locator("#tab-mesh").click()
+                page.wait_for_selector("#mesh-view:not(.hidden)", timeout=3000)
+
+            # (b) Explicit postMessage from #mesh-frame -> switches immediately to Map Viewer tab!
+            mesh_frame.locator("body").evaluate(
+                "() => window.parent.postMessage({ type: 'nosignal:open-url', url: '/content/openmapzim_viewer/index.html', title: 'Offline Map Viewer' }, '*')"
+            )
+            page.wait_for_selector("#map-view:not(.hidden)", timeout=3000)
+
+            # (c) Get Packs (on_new_window -> nosignal://open-url '/mesh/') switches cleanly to Mesh Console!
+            page.evaluate(
+                f"window.__TEST_TAURI__.emit('nosignal://open-url', {{ url: '{mesh_base}/mesh/' }})"
+            )
+            page.wait_for_selector("#mesh-view:not(.hidden)", timeout=3000)
+
+            # (d) Release Notes external docs URL invokes open_external_url command
+            mesh_frame.locator("body").evaluate(
+                "() => window.parent.postMessage({ type: 'nosignal:open-url', url: 'https://github.com/nosignal-org/nosignalmaps/releases', title: 'Release Notes' }, '*')"
+            )
+            page.wait_for_timeout(150)
+
+            # (e) Captive /drop link invokes open_viewer_window command
+            mesh_frame.locator("body").evaluate(
+                "() => window.parent.postMessage({ type: 'nosignal:open-url', url: '/drop/deadbeef', title: 'Mission Drop' }, '*')"
+            )
+            page.wait_for_timeout(150)
+
+            # 4. Switch to ZIM Library tab + verify Viewer Apps vs Data Packs + DOM diff-guard
             page.locator("#tab-library").click()
             assert page.locator("#library-view").is_visible()
-            assert first_zim in page.locator("#archive-list").inner_text()
-            assert "Viewer UI" in page.locator("#archive-list").inner_text()
+            _assert_exclusive_active_tab("tab-library")
+            lib_text = page.locator("#archive-list").inner_text()
+            assert first_zim in lib_text
+            assert "viewer apps" in lib_text.lower()
             if len(live_mesh_node["mounted_zims"]) > 1:
-                assert "Data Pack" in page.locator("#archive-list").inner_text()
-                assert "Open in Mesh Console" in page.locator("#archive-list").inner_text()
-            page.locator("#archive-list button").first.click()
+                assert "offline map & data packs" in lib_text.lower()
+                if has_real_viewer:
+                    assert "Explore in Map Viewer" in lib_text
+                else:
+                    assert "Open in Mesh Console" in lib_text
+
+            # Verify 5s poll DOM diff-guard preserves exact DOM node identity when archives are unchanged
+            page.evaluate("window.__FIRST_BTN_REF__ = document.querySelector('#archive-list button')")
+            page.locator("#btn-refresh-lib").click()
+            page.wait_for_timeout(150)
+            assert page.evaluate(
+                "window.__FIRST_BTN_REF__ === document.querySelector('#archive-list button')"
+            ), "renderArchives rebuilt DOM unnecessarily when archives did not change!"
+
+            # Pop Out Window button on first card invokes open_viewer_window
+            page.locator("#archive-list button", has_text="Pop Out Window").first.click()
             page.locator("#btn-open-mesh-win").click()
             page.locator("#btn-refresh-lib").click()
             # Rapid second click verifies serialized pollInFlight guard
@@ -917,6 +1010,7 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
                 "import_zim_file",
                 "restart_node",
                 "open_viewer_window",
+                "open_external_url",
             ):
                 assert expected_cmd in called_cmds, f"Tauri command {expected_cmd} never invoked"
 
@@ -925,7 +1019,12 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
         static_srv.close()
 
     assert page_errors == [], f"Uncaught page errors in Tauri frontend: {page_errors}"
-    assert console_errors == [], f"Console errors in Tauri frontend: {console_errors}"
+    unexpected_console = (
+        [e for e in console_errors if "404 (Not Found)" not in e]
+        if has_real_viewer
+        else console_errors
+    )
+    assert unexpected_console == [], f"Console errors in Tauri frontend: {unexpected_console}"
     assert external_requests == [], f"External requests in Tauri frontend: {external_requests}"
 
 

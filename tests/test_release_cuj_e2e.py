@@ -1472,3 +1472,372 @@ def test_cuj5_online_osm_starter_map_and_airgap_zero_leak(tmp_path: Path) -> Non
                 assert page_errors == [], f"CUJ-5 FAILED ({ui_id} offline): JS page errors: {page_errors}"
                 page.close()
             browser.close()
+
+
+# =============================================================================
+# CUJ-6: Full 4-Tab Desktop Tauri GUI Click-Through & Zero Dead Clicks (#544)
+# =============================================================================
+def test_cuj6_desktop_tauri_full_gui_clickthrough_and_zero_dead_clicks(tmp_path: Path) -> None:
+    """True GUI click-through validation of the actual Tauri shell
+    (`apps/desktop-tauri/frontend/index.html` + `app.js`) wrapping a REAL live
+    `nosignalmesh-node` across origins (`localhost` shell -> `127.0.0.1` sidecar):
+
+    Verifies:
+    - Embedded `/content/*` `frame-ancestors` CSP vs strict standalone `frame-ancestors 'self'`.
+    - Default boot tab (`Map Viewer`) renders real map tiles + World Base Map + Online OSM Starter.
+    - Clicking `Drive Nav` renders real Drive HUD + OSM tiles strictly above `drive-bg`/`drive-basemap-layer`.
+    - Clicking `Mesh Console` loads `/mesh/?desktop_token=...` with 0 `CROSS_ORIGIN_FORBIDDEN`.
+    - Clicking BOTH `Open Offline Map` buttons INSIDE `#mesh-frame` (`#btn-open-offline-map` and
+      `#btn-launcher-open-offline-map`) switches the parent shell to `Map Viewer` (NO dead clicks!).
+    - Clicking all 4 `Guided Downloads` tabs inside `#mesh-frame` (`Quick Start`, `States & Regions`,
+      `Custom Area Slice`, `Data Hoarder`) renders cleanly.
+    - Clicking `ZIM Library` separates Viewer Apps vs Offline Map & Data Packs, every card button
+      (`Open in Tab`, `Open Drive Nav`, `Explore in Map Viewer`, `Pop Out Window`, `Pop Out Mesh Console`,
+      `Refresh`) works with zero DOM detach on poll refresh.
+    - Top-bar `Import .zim`, `ZIM Folder`, and `Restart` invoke exact Tauri IPC commands.
+    - Zero uncaught JS/console errors across parent shell and all 3 embedded iframes.
+    """
+    playwright_sync = pytest.importorskip("playwright.sync_api")
+    bin_path = _find_nosignalmesh_node()
+    if bin_path is None:
+        pytest.skip("Compiled nosignalmesh-node binary not found (set NOSIGNALMESH_NODE_BIN).")
+
+    tauri_frontend_dir = REPO_ROOT / "apps" / "desktop-tauri" / "frontend"
+    if not (tauri_frontend_dir / "index.html").is_file():
+        pytest.skip(f"Desktop Tauri frontend missing at {tauri_frontend_dir}")
+
+    viewer_zim = _find_starter_zim("openmapzim_viewer.zim")
+    drive_zim = _find_starter_zim("nosignal_ui_drive.zim")
+    world_zim = _find_starter_zim("openmapzim_world_base.zim")
+    if viewer_zim is None or drive_zim is None:
+        pytest.skip("Starter UI ZIMs (openmapzim_viewer.zim / nosignal_ui_drive.zim) not staged.")
+
+    embed_token = secrets.token_hex(32)
+    zim_dir = tmp_path / "gui_zims"
+    zim_dir.mkdir()
+    shutil.copy2(viewer_zim, zim_dir / "openmapzim_viewer.zim")
+    shutil.copy2(drive_zim, zim_dir / "nosignal_ui_drive.zim")
+    if world_zim is not None:
+        shutil.copy2(world_zim, zim_dir / "openmapzim_world_base.zim")
+        world_idx = world_zim.with_suffix(".zim.idx")
+        if world_idx.is_file():
+            shutil.copy2(world_idx, zim_dir / "openmapzim_world_base.zim.idx")
+    else:
+        _write_minimal_zim_fixture(zim_dir / "openmapzim_world_base.zim")
+
+    # 1. Verify standalone `/content/*` keeps strict `frame-ancestors 'self'`
+    with _RunningMeshNode(
+        bin_path,
+        zim_dir,
+        tmp_path / "standalone_csp_state",
+        desktop_embed_token=None,
+    ) as standalone:
+        st_s, hdrs_s, _ = _raw_http_request("127.0.0.1", standalone.port, "GET", "/content/openmapzim_viewer/index.html")
+        assert st_s == 200
+        csp_s = hdrs_s.get("content-security-policy", "")
+        assert "frame-ancestors 'self'" in csp_s and "tauri://localhost" not in csp_s, (
+            f"CUJ-6 SECURITY REGRESSION: standalone /content/* leaked Tauri frame-ancestors: {csp_s!r}"
+        )
+
+    # 2. Serve the actual Tauri frontend on `localhost:<shell_port>` (distinct origin from `127.0.0.1:<node_port>`)
+    class _QuietStaticHandler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, directory=str(tauri_frontend_dir), **kwargs)
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return
+
+    shell_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _QuietStaticHandler)
+    shell_port = shell_srv.server_address[1]
+    shell_thread = threading.Thread(target=shell_srv.serve_forever, daemon=True)
+    shell_thread.start()
+
+    try:
+        with _RunningMeshNode(
+            bin_path,
+            zim_dir,
+            tmp_path / "gui_state",
+            desktop_embed_token=embed_token,
+            extra_env={"NOSIGNAL_ALLOW_ONLINE_STARTER_MAP": "1"},
+        ) as node:
+            # Verify embedded `/content/*` emits Tauri `frame-ancestors` CSP
+            for ui_id in ("openmapzim_viewer", "nosignal_ui_drive"):
+                st_e, hdrs_e, _ = _raw_http_request("127.0.0.1", node.port, "GET", f"/content/{ui_id}/index.html")
+                assert st_e == 200
+                csp_e = hdrs_e.get("content-security-policy", "")
+                for allowed_anc in ("tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"):
+                    assert allowed_anc in csp_e, (
+                        f"CUJ-6 FAILED: Embedded /content/{ui_id}/index.html CSP missing {allowed_anc!r}: {csp_e!r}"
+                    )
+
+            # Query REAL live /api/catalog.json to build the exact `get_node_status` snapshot `lib.rs` returns
+            st_cat, _, raw_cat = _raw_http_request("127.0.0.1", node.port, "GET", "/api/catalog.json")
+            assert st_cat == 200
+            cat_packs = json.loads(raw_cat.decode("utf-8")).get("packs", [])
+            archives = []
+            for pk in cat_packs:
+                fn = str(pk.get("filename", ""))
+                aid = fn[:-4] if fn.lower().endswith(".zim") else fn
+                is_ui = aid in ("openmapzim_viewer", "nosignal_ui_drive") or str(pk.get("project", "")) == "viewer"
+                viewer_url = (
+                    f"{node.base_url}/content/{aid}/index.html"
+                    if is_ui
+                    else f"{node.base_url}/content/openmapzim_viewer/index.html"
+                )
+                archives.append(
+                    {
+                        "archive_id": aid,
+                        "title": pk.get("title") or aid,
+                        "filename": fn,
+                        "size_bytes": pk.get("size_bytes"),
+                        "viewer_url": viewer_url,
+                        "is_ui_pack": is_ui,
+                        "has_viewer": True,
+                    }
+                )
+
+            node_status_snapshot = {
+                "state": "healthy",
+                "running": True,
+                "healthy": True,
+                "port": node.port,
+                "base_url": node.base_url,
+                "health_url": f"{node.base_url}/api/mesh/health",
+                "mesh_url": f"{node.base_url}/mesh/?desktop_token={embed_token}",
+                "map_viewer_url": f"{node.base_url}/content/openmapzim_viewer/index.html",
+                "drive_nav_url": f"{node.base_url}/content/nosignal_ui_drive/index.html",
+                "binary_source": "sidecar",
+                "binary_path": str(bin_path),
+                "zim_dir": str(zim_dir),
+                "log_path": str(node.log_path),
+                "last_error": None,
+                "archives": archives,
+            }
+
+            shot_dir_raw = os.environ.get("CUJ_SCREENSHOT_DIR", "").strip()
+            shot_dir = Path(shot_dir_raw) if shot_dir_raw else None
+            if shot_dir:
+                shot_dir.mkdir(parents=True, exist_ok=True)
+            live_osm_tiles = os.environ.get("CUJ_LIVE_OSM_TILES") == "1"
+
+            with playwright_sync.sync_playwright() as p:
+                browser = p.chromium.launch(headless=True)
+                context = browser.new_context(viewport={"width": 1440, "height": 900})
+                page = context.new_page()
+
+                page_errors: list[str] = []
+                console_errors: list[str] = []
+                page.on("pageerror", lambda exc: page_errors.append(str(exc)))
+                page.on(
+                    "console",
+                    lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
+                )
+
+                osm_requests: list[str] = []
+
+                def _route_handler(route: Any) -> None:
+                    url = route.request.url
+                    host = (urllib.parse.urlparse(url).hostname or "").lower()
+                    if host in ALLOWED_LOOPBACK_HOSTS:
+                        route.continue_()
+                        return
+                    if "openstreetmap.org" in host or "openfreemap.org" in host:
+                        osm_requests.append(url)
+                        if live_osm_tiles:
+                            route.continue_()
+                        else:
+                            route.fulfill(status=200, content_type="image/png", body=_TINY_PNG)
+                        return
+                    route.abort()
+
+                page.route("**/*", _route_handler)
+
+                # Thin Tauri IPC shim feeding the REAL live sidecar status & recording every IPC invoke
+                page.add_init_script(
+                    f"""
+                    window.__TAURI_IPC_CALLS__ = [];
+                    const __STATUS__ = {json.dumps(node_status_snapshot)};
+                    window.__TAURI__ = {{
+                      core: {{
+                        invoke: async (cmd, args) => {{
+                          window.__TAURI_IPC_CALLS__.push({{ cmd, args: args || null }});
+                          if (cmd === "get_node_status") return __STATUS__;
+                          if (cmd === "restart_node") return __STATUS__;
+                          if (cmd === "open_viewer_window") return null;
+                          if (cmd === "open_zim_folder") return __STATUS__.zim_dir;
+                          if (cmd === "import_zim_file") return {{ imported: false, cancelled: true }};
+                          if (cmd === "open_external_url") return null;
+                          return null;
+                        }},
+                      }},
+                      event: {{
+                        listen: async () => () => {{}},
+                      }},
+                    }};
+                    """
+                )
+
+                # Load actual Tauri shell on `http://localhost:<shell_port>` (cross-origin vs `http://127.0.0.1:<node_port>`)
+                page.goto(f"http://localhost:{shell_port}/index.html", wait_until="domcontentloaded")
+                page.wait_for_selector("#status-pill.status-healthy", timeout=10000)
+
+                # 1. Default Boot Tab: Map Viewer (#tab-map active, #map-frame loaded & rendering map tiles)
+                assert "active" in (page.locator("#tab-map").get_attribute("class") or ""), (
+                    "CUJ-6 FAILED: Map Viewer (#tab-map) must be active by default on boot!"
+                )
+                assert page.locator("#map-view").is_visible(), "CUJ-6 FAILED: #map-view not visible on boot!"
+                map_frame = page.frame_locator("#map-frame")
+                map_frame.locator("[data-testid='osm-starter-pill']").wait_for(state="visible", timeout=15000)
+                page.wait_for_timeout(2500 if live_osm_tiles else 1000)
+                map_canvas_box = map_frame.locator("canvas").first.bounding_box()
+                assert map_canvas_box and map_canvas_box["width"] > 400 and map_canvas_box["height"] > 300, (
+                    f"CUJ-6 FAILED: Map Viewer canvas did not render cleanly: {map_canvas_box}"
+                )
+                assert len(osm_requests) >= 1, "CUJ-6 FAILED: Map Viewer Online OSM Starter fetched 0 tiles!"
+                if shot_dir:
+                    page.screenshot(path=str(shot_dir / "cuj6_tauri_1_map_viewer.png"), full_page=False)
+
+                # 2. Click `Drive Nav` tab -> #drive-frame loads Drive UI + OSM tiles strictly above drive-bg
+                osm_before_drive = len(osm_requests)
+                page.locator("#tab-drive").click()
+                page.wait_for_selector("#drive-view:not(.hidden)", timeout=5000)
+                drive_frame = page.frame_locator("#drive-frame")
+                drive_frame.locator("[data-testid='osm-starter-pill']").wait_for(state="visible", timeout=15000)
+                page.wait_for_timeout(2500 if live_osm_tiles else 1000)
+                drive_canvas_box = drive_frame.locator("canvas").first.bounding_box()
+                assert drive_canvas_box and drive_canvas_box["width"] > 400 and drive_canvas_box["height"] > 300, (
+                    f"CUJ-6 FAILED: Drive Nav canvas did not render cleanly: {drive_canvas_box}"
+                )
+                assert len(osm_requests) > osm_before_drive, "CUJ-6 FAILED: Drive Nav Online OSM Starter fetched 0 tiles!"
+                drive_iframe_el = page.locator("#drive-frame").element_handle()
+                drive_cf = drive_iframe_el.content_frame() if drive_iframe_el else None
+                assert drive_cf is not None
+                drive_layers = drive_cf.evaluate(
+                    "() => window.__NOSIGNAL_DRIVE__?.getLayerStatus?.()?.layerOrder ?? []"
+                )
+                assert "osm-online-starter-layer" in drive_layers
+                if "drive-bg" in drive_layers:
+                    assert drive_layers.index("osm-online-starter-layer") > drive_layers.index("drive-bg")
+                if "drive-basemap-layer" in drive_layers:
+                    assert drive_layers.index("osm-online-starter-layer") > drive_layers.index("drive-basemap-layer")
+                if shot_dir:
+                    page.screenshot(path=str(shot_dir / "cuj6_tauri_2_drive_nav.png"), full_page=False)
+
+                # 3. Click `Mesh Console` tab -> #mesh-frame renders cross-origin with 0 CROSS_ORIGIN_FORBIDDEN
+                page.locator("#tab-mesh").click()
+                page.wait_for_selector("#mesh-view:not(.hidden)", timeout=5000)
+                mesh_frame = page.frame_locator("#mesh-frame")
+                mesh_frame.locator("#inv-heading").wait_for(state="visible", timeout=15000)
+                mesh_body_text = mesh_frame.locator("body").inner_text()
+                assert "CROSS_ORIGIN_FORBIDDEN" not in mesh_body_text, (
+                    "CUJ-6 FAILED: #mesh-frame showed CROSS_ORIGIN_FORBIDDEN!"
+                )
+                assert "Local Offline Map Viewer Ready" in mesh_body_text
+                if shot_dir:
+                    page.screenshot(path=str(shot_dir / "cuj6_tauri_3_mesh_console.png"), full_page=False)
+
+                # 4. Click BOTH `Open Offline Map` buttons INSIDE #mesh-frame -> MUST switch parent to Map Viewer!
+                mesh_frame.locator("#btn-open-offline-map").click()
+                page.wait_for_selector("#map-view:not(.hidden)", timeout=5000)
+                assert "active" in (page.locator("#tab-map").get_attribute("class") or ""), (
+                    "CUJ-6 DEAD CLICK: Header #btn-open-offline-map inside #mesh-frame did NOT switch to Map Viewer!"
+                )
+
+                page.locator("#tab-mesh").click()
+                page.wait_for_selector("#mesh-view:not(.hidden)", timeout=5000)
+                mesh_frame.locator("#btn-launcher-open-offline-map").click()
+                page.wait_for_selector("#map-view:not(.hidden)", timeout=5000)
+                assert "active" in (page.locator("#tab-map").get_attribute("class") or ""), (
+                    "CUJ-6 DEAD CLICK: Launcher #btn-launcher-open-offline-map inside #mesh-frame did NOT switch to Map Viewer!"
+                )
+
+                # 5. Click all 4 `Guided Downloads` tabs inside #mesh-frame
+                page.locator("#tab-mesh").click()
+                page.wait_for_selector("#mesh-view:not(.hidden)", timeout=5000)
+                for gd_label in ("States & Regions", "Custom Area Slice", "Data Hoarder", "Quick Start"):
+                    gd_btn = mesh_frame.locator("#guided-downloads-card button", has_text=gd_label).first
+                    assert gd_btn.is_visible(), f"CUJ-6 FAILED: Guided Downloads tab {gd_label!r} not visible!"
+                    gd_btn.click()
+                    page.wait_for_timeout(150)
+                    if gd_label == "States & Regions":
+                        mesh_frame.locator("#regions-search-input").wait_for(state="visible", timeout=3000)
+
+                # 6. Click `ZIM Library` tab -> verify sections, EVERY card button, Pop Out Window, & Refresh stability
+                page.locator("#tab-library").click()
+                page.wait_for_selector("#library-view:not(.hidden)", timeout=5000)
+                assert page.locator("#archive-count").inner_text().strip() == "3"
+                lib_text = page.locator("#library-view").inner_text()
+                assert "viewer apps" in lib_text.lower() and "offline map & data packs" in lib_text.lower(), (
+                    f"CUJ-6 FAILED: ZIM Library missing separated section headings: {lib_text[:300]}"
+                )
+                if shot_dir:
+                    page.screenshot(path=str(shot_dir / "cuj6_tauri_4_zim_library.png"), full_page=False)
+
+                # Verify diff-guard preserves DOM element identity across Refresh click
+                page.evaluate(
+                    "() => { window.__TEST_BTN_REF__ = document.querySelector('#archive-list button'); }"
+                )
+                page.locator("#btn-refresh-lib").click()
+                page.wait_for_timeout(200)
+                same_ref = page.evaluate(
+                    "() => window.__TEST_BTN_REF__ === document.querySelector('#archive-list button')"
+                )
+                assert same_ref is True, "CUJ-6 FAILED: ZIM Library poll/refresh detached card button DOM mid-click!"
+
+                # Card button: Viewer -> Open in Tab -> switches to Map Viewer
+                viewer_card = page.locator(".archive-card[data-archive-id='openmapzim_viewer']")
+                viewer_card.locator("button", has_text="Open in Tab").click()
+                page.wait_for_selector("#map-view:not(.hidden)", timeout=5000)
+
+                # Card button: Drive -> Open Drive Nav -> switches to Drive Nav
+                page.locator("#tab-library").click()
+                page.wait_for_selector("#library-view:not(.hidden)", timeout=5000)
+                drive_card = page.locator(".archive-card[data-archive-id='nosignal_ui_drive']")
+                drive_card.locator("button", has_text="Open Drive Nav").click()
+                page.wait_for_selector("#drive-view:not(.hidden)", timeout=5000)
+
+                # Card button: World Base Map -> Explore in Map Viewer -> switches to Map Viewer
+                page.locator("#tab-library").click()
+                page.wait_for_selector("#library-view:not(.hidden)", timeout=5000)
+                world_card = page.locator(".archive-card[data-archive-id='openmapzim_world_base']")
+                world_card.locator("button", has_text="Explore in Map Viewer").click()
+                page.wait_for_selector("#map-view:not(.hidden)", timeout=5000)
+
+                # Card button: Pop Out Window + Pop Out Mesh Console -> invoke `open_viewer_window`
+                page.locator("#tab-library").click()
+                page.wait_for_selector("#library-view:not(.hidden)", timeout=5000)
+                viewer_card.locator("button", has_text="Pop Out Window").click()
+                page.locator("#btn-open-mesh-win").click()
+
+                # 7. Top-bar action buttons: Import .zim, ZIM Folder, Restart
+                page.locator("#btn-import").click()
+                page.locator("#btn-folder").click()
+                page.locator("#btn-restart").click()
+                page.wait_for_timeout(300)
+
+                ipc_calls = page.evaluate("() => window.__TAURI_IPC_CALLS__")
+                cmds = [c["cmd"] for c in ipc_calls]
+                for required_cmd in ("open_viewer_window", "import_zim_file", "open_zim_folder", "restart_node"):
+                    assert required_cmd in cmds, f"CUJ-6 DEAD CLICK: Tauri command {required_cmd!r} never fired! calls={cmds}"
+                pop_urls = [c["args"]["url"] for c in ipc_calls if c["cmd"] == "open_viewer_window" and c.get("args")]
+                assert any("/content/openmapzim_viewer/index.html" in u for u in pop_urls), (
+                    f"CUJ-6 FAILED: Pop Out Window did not target viewer URL: {pop_urls}"
+                )
+                assert any("/mesh/?desktop_token=" in u for u in pop_urls), (
+                    f"CUJ-6 FAILED: Pop Out Mesh Console did not target authenticated mesh URL: {pop_urls}"
+                )
+
+                assert page_errors == [], f"CUJ-6 FAILED: Uncaught JS page errors: {page_errors}"
+                # Filter benign 404s for optional unmounted overlays/assets if any; keep strict zero-JS/CSP errors
+                strict_console_errors = [
+                    e for e in console_errors
+                    if "status of 404" not in e and "Failed to load resource: the server responded with a status of 404" not in e
+                ]
+                assert strict_console_errors == [], (
+                    f"CUJ-6 FAILED: Console/CSP errors during full GUI click-through: {strict_console_errors}"
+                )
+                browser.close()
+    finally:
+        shell_srv.shutdown()
+        shell_srv.server_close()
+

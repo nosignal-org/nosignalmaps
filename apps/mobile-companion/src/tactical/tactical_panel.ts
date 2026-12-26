@@ -26,6 +26,7 @@ export type TacticalTabId = 'los' | 'viewshed' | 'route';
 export interface TacticalToolsOptions {
   getTrailsGeoJson?: () => GeoJSON.FeatureCollection | undefined;
   onToast?: (msg: string) => void;
+  onToggle?: (open: boolean) => void;
   railContainer?: HTMLElement | null;
   sheetContainer?: HTMLElement | null;
 }
@@ -269,11 +270,15 @@ export function createTacticalToolsPanel(
   };
 
   const setSheetOpen = (open: boolean) => {
+    const changed = sheetOpen !== open;
     sheetOpen = open;
     sheet.hidden = !open;
     railBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (!open && !pickModeActive) {
       pickBanner.hidden = true;
+    }
+    if (changed) {
+      opts.onToggle?.(open);
     }
     render();
   };
@@ -290,9 +295,11 @@ export function createTacticalToolsPanel(
   const stopPickMode = (reopenSheet: boolean) => {
     pickModeActive = false;
     if (reopenSheet) {
+      const changed = !sheetOpen;
       sheetOpen = true;
       sheet.hidden = false;
       railBtn.setAttribute('aria-expanded', 'true');
+      if (changed) opts.onToggle?.(true);
     }
     render();
   };

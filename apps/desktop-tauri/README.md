@@ -10,14 +10,16 @@ Native desktop application for **NoSignalMaps** and **NoSignalMesh**, built with
   - Polls `/api/mesh/health` and `/api/catalog.json` strictly on `127.0.0.1`.
   - Terminates and reaps the sidecar cleanly via `ShutdownGuard` (`SIGTERM` + grace wait + kill fallback on Unix, `kill` + `wait` on Windows) on `RunEvent::Exit` and `Drop`.
   - Exposes Tauri commands:
-    - `get_node_status` — node health, port, PID, binary source, directories, and discovered `.zim` archives.
+    - `get_node_status` — node health, port, PID, binary source, directories, primary viewer URLs, and discovered `.zim` archives.
     - `open_zim_folder` — opens the local ZIM directory in Finder / Explorer / xdg-open.
-    - `import_zim_file` — native OS `.zim` file picker or drag-and-drop path import with atomic `.importing` temp copy.
+    - `import_zim_file` — native OS `.zim` file picker or drag-and-drop path import with atomic `.importing` temp copy and immediate loopback `POST /api/mesh/blobs/import-dir` refresh.
     - `restart_node` — clean sidecar restart.
-    - `open_viewer_window` — opens `/content/<archive_id>/index.html` or `/mesh/` in a dedicated native window (strictly restricted to `http://127.0.0.1:<active_port>/*`).
+    - `open_viewer_window` — opens `/content/<archive_id>/index.html`, `/drop/<root>`, or `/mesh/` in a dedicated native window (strictly restricted to `http://127.0.0.1:<active_port>/*`).
+    - `open_external_url` — opens allowlisted official docs/release notes (`https://github.com/nosignal-org/*`, `https://nosignalmaps.com/*`) in the OS default browser.
+  - Intercepts `on_new_window` on the main window so `window.open(...)` / `<a target="_blank">` links inside embedded iframes route cleanly into in-app tabs or pop-out windows across macOS, Windows, and Linux.
 - **Frontend Shell (`frontend/`)**:
   - Minimal zero-CDN OLED dark shell (`#0b0e0d`, `#e06d3b` terracotta, `#5ec296` sage).
-  - Embeds `/mesh/` once healthy, provides the **Maps & ZIMs** archive launcher for `/content/<archive_id>/index.html`, and supports window-wide drag-and-drop `.zim` import.
+  - 4-tab main workspace: **Map Viewer** (default on boot), **Drive Nav**, **Mesh Console**, and **ZIM Library** (separated Viewer Apps vs Offline Map & Data Packs with poll diff-guard), plus window-wide drag-and-drop `.zim` import.
 
 ## Prerequisites
 

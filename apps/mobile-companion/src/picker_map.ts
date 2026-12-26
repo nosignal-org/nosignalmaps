@@ -839,6 +839,8 @@ export class RegionPickerController {
   private tacticalTools: TacticalToolsHandle | null = null;
   private driveNav: MobileDriveHandle | null = null;
   private driveRequestPacksCb: ((hint?: string) => void) | null = null;
+  private tacticalToggleCb: ((open: boolean) => void) | null = null;
+  private driveToggleCb: ((open: boolean) => void) | null = null;
   private layerVis: LayerVisibilityState = {
     landSurface: 'satellite',
     imagery: true,
@@ -918,6 +920,7 @@ export class RegionPickerController {
     });
     this.tacticalTools = mountTacticalTools(map, {
       getTrailsGeoJson: () => this.getMountedTrailsGeoJson(),
+      onToggle: (open) => this.tacticalToggleCb?.(open),
     });
     this.driveNav = mountMobileDriveNav(map, {
       getLoopbackBaseUrl: () => this.loopbackBaseUrl,
@@ -925,12 +928,21 @@ export class RegionPickerController {
       getAddressesArchives: () => this.getMountedAddressesArchives(),
       getTrailsGeoJson: () => this.getMountedTrailsGeoJson(),
       onRequestPacks: (hint) => this.driveRequestPacksCb?.(hint),
+      onToggle: (open) => this.driveToggleCb?.(open),
     });
     this.refreshMapOverlays();
   }
 
   setDriveRequestPacksHandler(cb: ((hint?: string) => void) | null): void {
     this.driveRequestPacksCb = cb;
+  }
+
+  setOverlayToggleHandlers(handlers: {
+    onTacticalToggle?: (open: boolean) => void;
+    onDriveToggle?: (open: boolean) => void;
+  }): void {
+    this.tacticalToggleCb = handlers.onTacticalToggle ?? null;
+    this.driveToggleCb = handlers.onDriveToggle ?? null;
   }
 
   getTacticalTools(): TacticalToolsHandle | null {

@@ -129,7 +129,7 @@ import {
   validateRemoteProviderConfig,
   ZimIdxCache,
 } from './remote_range_reader';
-import { mountFieldNotes } from './fieldnotes';
+import { mountFieldNotes, type FieldNotesController } from './fieldnotes';
 import { TakMartiClient } from './tak_marti_client';
 import { MobileTrackRecorder, type MobileRecordedTrack } from './track_recorder';
 import { ZimStorageCatalog } from './zim_storage';
@@ -511,7 +511,7 @@ async function initCompanionApp(): Promise<void> {
   const appUpdateSubEl = document.getElementById('app-update-sub');
   const appUpdateLinkEl = document.getElementById('app-update-link') as HTMLAnchorElement | null;
   const btnAppUpdateDismiss = document.getElementById('btn-app-update-dismiss') as HTMLButtonElement | null;
-  const CURRENT_APP_VERSION = '0.1.1';
+  const CURRENT_APP_VERSION = '0.1.2';
   let appUpdateDismissed = false;
   let allowR2OnMeteredPolicy = false;
   let r2PausedForMetered = false;
@@ -945,10 +945,34 @@ async function initCompanionApp(): Promise<void> {
   renderOffroadTiltGauge(0, 0);
   syncOffroadTiltToggles();
 
+  let pendingRequiresUnmetered = false;
+  let layerStoreCtrl: LayerStoreController | null = null;
+  let fieldNotesCtrl: FieldNotesController | null = null;
+  let activeStoreLayerIds = new Set<StoreLayerId>();
+  let rawDiscoveredPacks: RemoteCatalogPack[] = [];
+  let catalogFilterCategory: CatalogFilterCategoryId = 'all';
+  let catalogSearchQuery = '';
+  let catalogVisibleLimit = DEFAULT_CATALOG_PAGE_SIZE;
+
+  const closeFloatingOverlays = (except?: 'tactical' | 'fieldnotes' | 'drive') => {
+    if (except !== 'tactical') {
+      const tac = picker.getTacticalTools();
+      if (tac?.isOpen()) tac.close();
+    }
+    if (except !== 'fieldnotes') {
+      if (fieldNotesCtrl?.isOpen()) fieldNotesCtrl.close();
+    }
+    if (except !== 'drive') {
+      const drv = picker.getDriveNav();
+      if (drv?.isOpen()) drv.close();
+    }
+  };
+
   const setLayersPanelOpen = (open: boolean) => {
     if (!layersPanel) return;
     if (open) {
       if (activeTab) openSheet(null);
+      closeFloatingOverlays();
       if (profileDropdownMenu && !profileDropdownMenu.hidden) {
         profileDropdownMenu.hidden = true;
         btnProfilePill?.setAttribute('aria-expanded', 'false');
@@ -967,17 +991,12 @@ async function initCompanionApp(): Promise<void> {
     syncOffroadTiltHudVisibility();
   };
 
-  let pendingRequiresUnmetered = false;
-  let layerStoreCtrl: LayerStoreController | null = null;
-  let activeStoreLayerIds = new Set<StoreLayerId>();
-  let rawDiscoveredPacks: RemoteCatalogPack[] = [];
-  let catalogFilterCategory: CatalogFilterCategoryId = 'all';
-  let catalogSearchQuery = '';
-  let catalogVisibleLimit = DEFAULT_CATALOG_PAGE_SIZE;
-
   // Collapsible Bottom Sheet controller (CLOSED by default on launch)
   const openSheet = (tab: SheetTab | null) => {
-    if (tab) setLayersPanelOpen(false);
+    if (tab) {
+      setLayersPanelOpen(false);
+      closeFloatingOverlays();
+    }
     activeTab = tab;
     dockTabs.forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
     (['maps', 'share', 'team', 'more'] as SheetTab[]).forEach((name) => {
@@ -5285,20 +5304,28 @@ async function initCompanionApp(): Promise<void> {
       showToast('Use Start Hotspot for direct phone-to-phone transfer on Android');
       return;
     }
-    if (!isDropMultipeerActive) {
-      const res = await nativeBridge.startMultipeerDrop({ missionName: lastDropManifest?.mission_name });
-      isDropMultipeerActive = res.active;
-      if (btnDropMultipeer) btnDropMultipeer.textContent = res.active ? 'Stop Local Transfer' : 'Enable Local Transfer';
-      btnDropMultipeer?.classList.toggle('active', res.active);
-      showToast(res.active ? `Local transfer active (${res.peerCount} peers)` : 'Requires native iOS app');
-    } else {
-      await nativeBridge.stopMultipeerDrop();
+    try {
+      if (!isDropMultipeerActive) {
+        const res = await nativeBridge.startMultipeerDrop({ missionName: lastDropManifest?.mission_name });
+        isDropMultipeerActive = Boolean(res?.active);
+        if (btnDropMultipeer) btnDropMultipeer.textContent = isDropMultipeerActive ? 'Stop Local Transfer' : 'Enable Local Transfer';
+        btnDropMultipeer?.classList.toggle('active', isDropMultipeerActive);
+        showToast(isDropMultipeerActive ? `Local transfer active (${res.peerCount ?? 0} peers)` : 'Requires native iOS app');
+      } else {
+        await nativeBridge.stopMultipeerDrop();
+        isDropMultipeerActive = false;
+        if (btnDropMultipeer) btnDropMultipeer.textContent = 'Enable Local Transfer';
+        btnDropMultipeer?.classList.remove('active');
+        showToast('Local transfer stopped');
+      }
+      await refreshDropTransportBanner();
+    } catch (err) {
       isDropMultipeerActive = false;
       if (btnDropMultipeer) btnDropMultipeer.textContent = 'Enable Local Transfer';
       btnDropMultipeer?.classList.remove('active');
-      showToast('Local transfer stopped');
+      const msg = (err as Error)?.message || 'Local transfer unavailable — check Local Network permission.';
+      showToast(msg, 3600);
     }
-    await refreshDropTransportBanner();
   });
 
   btnDropScanQr?.addEventListener('click', async () => {
@@ -6430,7 +6457,24 @@ async function initCompanionApp(): Promise<void> {
     });
   }
 
-  const fieldNotesCtrl = mountFieldNotes({
+  picker.setOverlayToggleHandlers({
+    onTacticalToggle: (open) => {
+      if (open) {
+        if (activeTab) openSheet(null);
+        setLayersPanelOpen(false);
+        closeFloatingOverlays('tactical');
+      }
+    },
+    onDriveToggle: (open) => {
+      if (open) {
+        if (activeTab) openSheet(null);
+        setLayersPanelOpen(false);
+        closeFloatingOverlays('drive');
+      }
+    },
+  });
+
+  fieldNotesCtrl = mountFieldNotes({
     getMapCenter: () => {
       if (map) {
         const c = map.getCenter();
@@ -6454,6 +6498,13 @@ async function initCompanionApp(): Promise<void> {
       return 'http://127.0.0.1:8092';
     },
     showToast: (msg, ms) => showToast(msg, ms),
+    onToggle: (open) => {
+      if (open) {
+        if (activeTab) openSheet(null);
+        setLayersPanelOpen(false);
+        closeFloatingOverlays('fieldnotes');
+      }
+    },
   });
 
   (window as unknown as Record<string, unknown>).__nosignalCompanion = {

@@ -48,6 +48,8 @@ export interface MobileDriveBridgeOptions {
   searchPlaces?: ExternalPlaceSearcher;
   /** Opens Layer Store / Pack Manager when Drive search has no offline match. */
   onRequestPacks?: (hint?: string) => void;
+  /** Optional hook notified whenever Drive Nav opens or closes. */
+  onToggle?: (open: boolean) => void;
   railContainer?: HTMLElement | null;
   onToast?: (msg: string) => void;
 }
@@ -318,6 +320,7 @@ export function mountMobileDriveNav(
       railBtn.classList.remove('active');
       poiTour?.closePane();
       poiTour?.setToolbarVisible(false);
+      opts.onToggle?.(false);
     },
   });
 
@@ -472,6 +475,7 @@ export function mountMobileDriveNav(
     poiTour?.setToolbarVisible(true);
     railBtn.setAttribute('aria-expanded', 'true');
     railBtn.classList.add('active');
+    opts.onToggle?.(true);
   };
 
   const close = () => {

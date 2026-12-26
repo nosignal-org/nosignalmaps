@@ -71,11 +71,13 @@ if [[ -d "${REPO_ROOT}/deploy/seeder-node" ]]; then
 fi
 
 # 4. Release workflow & cross-platform build script
-if [[ -f "${REPO_ROOT}/.github/workflows/nosignalmesh-release.yml" ]]; then
-  mkdir -p "${TARGET_DIR}/.github/workflows"
-  cp -p "${REPO_ROOT}/.github/workflows/nosignalmesh-release.yml" \
-    "${TARGET_DIR}/.github/workflows/nosignalmesh-release.yml"
-fi
+for wf in nosignalmesh-release.yml nosignalmesh-docker.yml; do
+  if [[ -f "${REPO_ROOT}/.github/workflows/${wf}" ]]; then
+    mkdir -p "${TARGET_DIR}/.github/workflows"
+    cp -p "${REPO_ROOT}/.github/workflows/${wf}" \
+      "${TARGET_DIR}/.github/workflows/${wf}"
+  fi
+done
 if [[ -f "${REPO_ROOT}/scripts/build_nosignalmesh_release.sh" ]]; then
   mkdir -p "${TARGET_DIR}/scripts"
   cp -p "${REPO_ROOT}/scripts/build_nosignalmesh_release.sh" \
@@ -118,9 +120,9 @@ cat > "${TARGET_DIR}/README.md" <<'EOF'
 
 Paired with [NoSignalMaps](https://github.com/nosignal-org/nosignalmaps), `nosignalmesh-node` runs on macOS, Linux (x86_64, ARM64, ARMv7 static musl), Raspberry Pi, Windows, and Docker — and includes both an embedded local operator console (`/mesh/`) and native `/content/<archive_id>/` offline browser viewing.
 
-## Quickstart (v0.1.1)
+## Quickstart (v0.1.2)
 
-Download the prebuilt binary for your platform from [Releases](https://github.com/nosignal-org/nosignalmesh/releases/tag/v0.1.1) and verify its SHA-256 checksum, or build from source:
+Download the prebuilt binary for your platform from [Releases](https://github.com/nosignal-org/nosignalmesh/releases/tag/v0.1.2) and verify its SHA-256 checksum, or build from source:
 
 ```bash
 # Run with default local data directory (auto-opens http://127.0.0.1:8094/mesh/)

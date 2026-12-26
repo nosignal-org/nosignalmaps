@@ -10,6 +10,27 @@ body.ns-mobile-companion .ns-poi-root {
   --ns-poi-safe-bottom: var(--safe-bottom, env(safe-area-inset-bottom, 0px));
 }
 
+/* Keep Mobile Companion top search bar & profile pill unobstructed above Drive Planner,
+ * ensure profile dropdown / bottom sheets / bottom dock stack cleanly above Drive UI,
+ * and keep Drive Planner strictly above the bottom dock on 390x844+ viewports. */
+body.ns-mobile-companion .ns-drive-root {
+  z-index: 28;
+}
+
+body.ns-mobile-companion .ns-poi-toolbar,
+body.ns-mobile-companion .ns-poi-pane,
+body.ns-mobile-companion .ns-poi-proximity-card {
+  z-index: 29;
+}
+
+body.ns-mobile-companion .ns-drive-root .nsd-planner {
+  top: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + var(--tap-size, 44px) + 18px);
+  max-height: calc(
+    100dvh - var(--safe-top, env(safe-area-inset-top, 0px)) - var(--tap-size, 44px) - 26px
+    - var(--safe-bottom, env(safe-area-inset-bottom, 0px)) - var(--nsd-bottom-clearance, 72px) - 60px
+  );
+}
+
 .tactical-rail-fallback {
   position: fixed;
   right: calc(var(--safe-right, 0px) + 12px);

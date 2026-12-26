@@ -100,3 +100,44 @@ jobs:
         run: cargo test --all-features --locked -- --test-threads=4
       - name: Run Rust Clippy
         run: cargo clippy --all-targets --all-features --locked
+
+  rust-security-audit:
+    name: Rust Security Audit (cargo-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: Audit apps/desktop-tauri/src-tauri/Cargo.lock (strict, zero ignores)
+        run: cargo audit --deny warnings -f apps/desktop-tauri/src-tauri/Cargo.lock
+      - name: Audit rust/openmapzim-iroh/Cargo.lock (zero vulnerabilities; explicit upstream-only warning allowlist)
+        run: |
+          # Never ignore real vulnerabilities (e.g. RUSTSEC-2026-0344, RUSTSEC-2026-0620 — both patched).
+          # Only explicitly documented unmaintained/unreachable upstream transitive warnings are ignored:
+          # - Unmaintained upstream crates (no patched replacement yet):
+          #     RUSTSEC-2023-0089 (atomic-polyfill 1.0.3 via postcard/heapless)
+          #     RUSTSEC-2024-0370 (proc-macro-error 0.4.12 via proc-macro deps)
+          #     RUSTSEC-2026-0374 (basic-toml 0.1.10 via uniffi_bindgen)
+          #     RUSTSEC-2026-0543 (chrono 0.4.46)
+          #     RUSTSEC-2026-0555 (chrono-tz 0.10.4)
+          # - Unreachable heapless 0.7.17 data-structure unsoundness warnings pinned by postcard 1.2.0 -> iroh 1.7.0
+          #   (openmapzim-iroh does not use heapless SortedLinkedList/Deque/IndexMap/TreiberStack/Spsc/FindMutView):
+          #     RUSTSEC-2026-0574..RUSTSEC-2026-0582
+          cargo audit --deny warnings \
+            --ignore RUSTSEC-2023-0089 \
+            --ignore RUSTSEC-2024-0370 \
+            --ignore RUSTSEC-2026-0374 \
+            --ignore RUSTSEC-2026-0543 \
+            --ignore RUSTSEC-2026-0555 \
+            --ignore RUSTSEC-2026-0574 \
+            --ignore RUSTSEC-2026-0575 \
+            --ignore RUSTSEC-2026-0576 \
+            --ignore RUSTSEC-2026-0577 \
+            --ignore RUSTSEC-2026-0578 \
+            --ignore RUSTSEC-2026-0579 \
+            --ignore RUSTSEC-2026-0580 \
+            --ignore RUSTSEC-2026-0581 \
+            --ignore RUSTSEC-2026-0582 \
+            -f rust/openmapzim-iroh/Cargo.lock

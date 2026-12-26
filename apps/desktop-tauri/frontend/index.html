@@ -18,9 +18,11 @@
     </div>
 
     <nav class="nav-tabs" aria-label="Workspace view">
-      <button id="tab-mesh" class="tab-btn active" type="button">Mesh Console</button>
+      <button id="tab-map" class="tab-btn active" type="button" aria-current="page">Map Viewer</button>
+      <button id="tab-drive" class="tab-btn" type="button">Drive Nav</button>
+      <button id="tab-mesh" class="tab-btn" type="button">Mesh Console</button>
       <button id="tab-library" class="tab-btn" type="button">
-        Maps &amp; ZIMs <span id="archive-count" class="count-badge">0</span>
+        ZIM Library <span id="archive-count" class="count-badge">0</span>
       </button>
     </nav>
 
@@ -68,8 +70,52 @@
       </div>
     </section>
 
+    <!-- Embedded Offline Map Viewer (/content/openmapzim_viewer/index.html) -->
+    <section id="map-view" class="embed-view hidden">
+      <iframe
+        id="map-frame"
+        title="NoSignalMaps Offline Map Viewer"
+        sandbox="allow-same-origin allow-scripts allow-forms allow-downloads allow-popups"
+        allow="geolocation; accelerometer; gyroscope; magnetometer"
+      ></iframe>
+      <div id="map-missing-panel" class="panel-center hidden">
+        <div class="empty-drop">
+          <p class="empty-title">Offline Map Viewer Pack Not Installed</p>
+          <p class="muted">
+            Install <code>openmapzim_viewer.zim</code> via the <strong>Mesh Console</strong> or drop it into this window to explore offline maps directly in this tab.
+          </p>
+          <div class="empty-actions">
+            <button id="btn-map-go-mesh" class="btn btn-accent" type="button">Open Mesh Console</button>
+            <button id="btn-map-import" class="btn" type="button">Import .zim…</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Embedded Drive Navigation (/content/nosignal_ui_drive/index.html) -->
+    <section id="drive-view" class="embed-view hidden">
+      <iframe
+        id="drive-frame"
+        title="NoSignalMaps Drive Navigation"
+        sandbox="allow-same-origin allow-scripts allow-forms allow-downloads allow-popups"
+        allow="geolocation; accelerometer; gyroscope; magnetometer"
+      ></iframe>
+      <div id="drive-missing-panel" class="panel-center hidden">
+        <div class="empty-drop">
+          <p class="empty-title">Drive Navigation Pack Not Installed</p>
+          <p class="muted">
+            Install <code>nosignal_ui_drive.zim</code> via the <strong>Mesh Console</strong> or import a local copy for turn-by-turn offline road navigation.
+          </p>
+          <div class="empty-actions">
+            <button id="btn-drive-go-mesh" class="btn btn-accent" type="button">Open Mesh Console</button>
+            <button id="btn-drive-import" class="btn" type="button">Import .zim…</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Embedded NoSignalMesh Console (/mesh/) -->
-    <section id="mesh-view" class="mesh-view hidden">
+    <section id="mesh-view" class="embed-view hidden">
       <iframe
         id="mesh-frame"
         title="NoSignalMesh Operator Console"
@@ -77,24 +123,24 @@
       ></iframe>
     </section>
 
-    <!-- Local ZIM Archives & Map Viewers (/content/<id>/index.html) -->
+    <!-- Local ZIM Library (/content/<id>/index.html + installed data packs) -->
     <section id="library-view" class="library-view hidden">
       <div class="library-inner">
         <div class="library-header">
           <div>
-            <h2>Offline Maps &amp; ZIM Archives</h2>
+            <h2>ZIM Library &amp; Installed Packs</h2>
             <p class="muted">
               Served strictly on loopback (<span id="lib-base-url" class="mono">http://127.0.0.1:8094</span>).
               Drop <code>.zim</code> files anywhere on this window to import.
             </p>
           </div>
           <div class="library-header-actions">
-            <button id="btn-open-mesh-win" class="btn" type="button">Open Mesh in Window</button>
+            <button id="btn-open-mesh-win" class="btn" type="button">Pop Out Mesh Console</button>
             <button id="btn-refresh-lib" class="btn" type="button">Refresh</button>
           </div>
         </div>
 
-        <div id="archive-list" class="archive-grid"></div>
+        <div id="archive-list" class="library-sections"></div>
 
         <div id="empty-library" class="empty-drop hidden">
           <p class="empty-title">No local .zim archives yet</p>

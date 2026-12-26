@@ -10,7 +10,8 @@ use std::sync::atomic::AtomicI32;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::webview::NewWindowResponse;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 
 pub const DEFAULT_LOOPBACK_PORT: u16 = 8094;
@@ -58,6 +59,8 @@ pub struct NodeStatusSnapshot {
     pub pid: Option<u32>,
     pub base_url: String,
     pub mesh_url: String,
+    pub map_viewer_url: Option<String>,
+    pub drive_nav_url: Option<String>,
     pub health_url: String,
     pub catalog_url: String,
     pub binary_path: Option<String>,
@@ -233,7 +236,8 @@ pub fn format_content_url(port: u16, archive_id: &str) -> Result<String, String>
     Ok(format!("{}/content/{trimmed}/index.html", format_base_url(port)))
 }
 
-/// Strict air-gap navigation validator: permits ONLY `http://127.0.0.1:<active_port>/...`.
+/// Strict air-gap navigation validator: permits ONLY `http://127.0.0.1:<active_port>/...`
+/// (normalizing `http://localhost:<active_port>/...` to `127.0.0.1`).
 pub fn validate_local_navigation_url(port: u16, candidate: &str) -> Result<String, String> {
     let trimmed = candidate.trim();
     if trimmed.is_empty() {
@@ -242,16 +246,102 @@ pub fn validate_local_navigation_url(port: u16, candidate: &str) -> Result<Strin
     if trimmed.starts_with('/') && !trimmed.starts_with("//") {
         return Ok(format!("{}{}", format_base_url(port), trimmed));
     }
-    let expected_prefix = format!("{}/", format_base_url(port));
-    if trimmed == format_base_url(port) {
+    let base_v4 = format_base_url(port);
+    let expected_prefix = format!("{base_v4}/");
+    if trimmed == base_v4 {
         return Ok(format_mesh_url(port));
     }
     if trimmed.starts_with(&expected_prefix) {
         return Ok(trimmed.to_string());
     }
+    let localhost_base = format!("http://localhost:{port}");
+    let localhost_prefix = format!("{localhost_base}/");
+    if trimmed == localhost_base {
+        return Ok(format_mesh_url(port));
+    }
+    if let Some(rest) = trimmed.strip_prefix(&localhost_prefix) {
+        return Ok(format!("{expected_prefix}{rest}"));
+    }
     Err(format!(
         "blocked non-loopback navigation URL (only {expected_prefix}* is permitted)"
     ))
+}
+
+/// Strict external browser URL allowlist for official NoSignalMaps release notes and docs links.
+/// Blocks every non-HTTPS URL and every origin outside `github.com/nosignal-org/` and `nosignalmaps.com/`.
+pub fn validate_external_docs_url(candidate: &str) -> Result<String, String> {
+    let trimmed = candidate.trim();
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("invalid external URL".to_string());
+    }
+    let allowed = trimmed == "https://nosignalmaps.com"
+        || trimmed.starts_with("https://nosignalmaps.com/")
+        || trimmed == "https://github.com/nosignal-org"
+        || trimmed.starts_with("https://github.com/nosignal-org/");
+    if !allowed {
+        return Err(
+            "blocked external URL (only https://github.com/nosignal-org/* and https://nosignalmaps.com/* are permitted)"
+                .to_string(),
+        );
+    }
+    Ok(trimmed.to_string())
+}
+
+fn open_os_url(url: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = Command::new("open");
+        c.arg(url);
+        c
+    };
+
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = Command::new("rundll32");
+        c.args(["url.dll,FileProtocolHandler", url]);
+        c
+    };
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = {
+        let mut c = Command::new("xdg-open");
+        c.arg(url);
+        c
+    };
+
+    cmd.spawn()
+        .map_err(|e| format!("failed to launch OS browser for {url}: {e}"))?;
+    Ok(())
+}
+
+/// Resolves the canonical in-app `Map Viewer` and `Drive Nav` URLs from discovered archives.
+pub fn resolve_primary_app_urls(
+    port: u16,
+    archives: &[ZimArchiveSummary],
+) -> (Option<String>, Option<String>) {
+    let mut map_viewer: Option<String> = None;
+    let mut drive_nav: Option<String> = None;
+    let mut fallback_ui: Option<String> = None;
+
+    for item in archives {
+        let lower = item.archive_id.to_ascii_lowercase();
+        if lower == "openmapzim_viewer" || lower.starts_with("openmapzim_viewer.") || lower.starts_with("nosignal_viewer") {
+            if map_viewer.is_none() {
+                map_viewer = format_content_url(port, &item.archive_id).ok();
+            }
+        } else if lower == "nosignal_ui_drive" || lower.starts_with("nosignal_ui_drive.") {
+            if drive_nav.is_none() {
+                drive_nav = format_content_url(port, &item.archive_id).ok();
+            }
+        } else if item.is_ui_pack && fallback_ui.is_none() {
+            fallback_ui = format_content_url(port, &item.archive_id).ok();
+        }
+    }
+
+    if map_viewer.is_none() {
+        map_viewer = fallback_ui;
+    }
+    (map_viewer, drive_nav)
 }
 
 /// Picks `preferred` loopback port if free, otherwise allocates an ephemeral OS loopback port.
@@ -605,6 +695,46 @@ pub fn probe_loopback_json(
     let json = serde_json::from_slice(&body_bytes)
         .map_err(|e| format!("invalid JSON from {path} (HTTP {status_code}): {e}"))?;
     Ok((status_code, json))
+}
+
+/// Best-effort loopback `POST /api/mesh/blobs/import-dir` so newly imported `.zim` archives are
+/// immediately mounted in `zim_registry` and visible in `/api/catalog.json` & `Map Viewer`.
+pub fn trigger_loopback_import_dir(
+    port: u16,
+    embed_token: &str,
+    timeout: Duration,
+) -> Result<u16, String> {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let mut stream =
+        TcpStream::connect_timeout(&addr, timeout).map_err(|e| format!("connect error: {e}"))?;
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+
+    let token_header = if embed_token.trim().is_empty() {
+        String::new()
+    } else {
+        format!("X-NoSignal-Desktop-Token: {}\r\n", embed_token.trim())
+    };
+    let req = format!(
+        "POST /api/mesh/blobs/import-dir HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{token_header}Content-Length: 0\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
+    );
+    stream
+        .write_all(req.as_bytes())
+        .map_err(|e| format!("write error: {e}"))?;
+
+    let mut raw = Vec::new();
+    let _ = stream.read_to_end(&mut raw);
+    let header_str = String::from_utf8_lossy(&raw);
+    let status_line = header_str
+        .lines()
+        .next()
+        .ok_or_else(|| "empty HTTP response from import-dir".to_string())?;
+    let status_code = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok())
+        .ok_or_else(|| format!("unparseable HTTP status line: {status_line}"))?;
+    Ok(status_code)
 }
 
 fn decode_http_chunked(mut input: &[u8]) -> Result<Vec<u8>, String> {
@@ -1079,6 +1209,14 @@ impl NodeState {
             .port
     }
 
+    pub fn embed_token(&self) -> String {
+        self.inner
+            .lock()
+            .expect("node runtime mutex poisoned")
+            .embed_token
+            .clone()
+    }
+
     pub fn shutdown(&self) {
         if let Ok(mut rt) = self.inner.lock() {
             rt.guard.terminate();
@@ -1100,6 +1238,8 @@ fn snapshot_locked(rt: &mut NodeRuntime, archives: Vec<ZimArchiveSummary>) -> No
         "stopped"
     };
 
+    let (map_viewer_url, drive_nav_url) = resolve_primary_app_urls(rt.port, &archives);
+
     NodeStatusSnapshot {
         state: state.to_string(),
         running,
@@ -1108,6 +1248,8 @@ fn snapshot_locked(rt: &mut NodeRuntime, archives: Vec<ZimArchiveSummary>) -> No
         pid: if running { rt.guard.pid() } else { None },
         base_url: format_base_url(rt.port),
         mesh_url: format_mesh_url_with_token(rt.port, &rt.embed_token),
+        map_viewer_url,
+        drive_nav_url,
         health_url: format_health_url(rt.port),
         catalog_url: format_catalog_url(rt.port),
         binary_path: rt
@@ -1262,9 +1404,24 @@ async fn import_zim_file(
         }
     };
 
-    tauri::async_runtime::spawn_blocking(move || import_zim_path_to_dir(&source_path, &zim_dir))
-        .await
-        .map_err(|e| format!("import task join error: {e}"))?
+    let port = state.active_port();
+    let embed_token = state.embed_token();
+    tauri::async_runtime::spawn_blocking(move || {
+        let res = import_zim_path_to_dir(&source_path, &zim_dir)?;
+        if !res.cancelled && !res.already_present {
+            let _ = trigger_loopback_import_dir(port, &embed_token, Duration::from_secs(5));
+        }
+        Ok(res)
+    })
+    .await
+    .map_err(|e| format!("import task join error: {e}"))?
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<String, String> {
+    let validated = validate_external_docs_url(&url)?;
+    open_os_url(&validated)?;
+    Ok(validated)
 }
 
 static NEXT_VIEWER_WINDOW_ID: AtomicU64 = AtomicU64::new(1);
@@ -1317,7 +1474,34 @@ pub fn run() {
                 let _ = node_state.seed_bundled_starter_zims(&res_dir);
             }
             node_state.start_or_restart();
+            let nav_state = node_state.clone();
             app.manage(node_state);
+
+            if let Some(main_cfg) = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|w| w.label == "main")
+                .cloned()
+            {
+                let nav_app = app.handle().clone();
+                WebviewWindowBuilder::from_config(app, &main_cfg)?
+                    .on_new_window(move |url, _features| {
+                        let raw = url.as_str();
+                        let port = nav_state.active_port();
+                        if let Ok(local_url) = validate_local_navigation_url(port, raw) {
+                            let _ = nav_app.emit(
+                                "nosignal://open-url",
+                                serde_json::json!({ "url": local_url }),
+                            );
+                        } else if let Ok(ext_url) = validate_external_docs_url(raw) {
+                            let _ = open_os_url(&ext_url);
+                        }
+                        NewWindowResponse::Deny
+                    })
+                    .build()?;
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1325,7 +1509,8 @@ pub fn run() {
             open_zim_folder,
             import_zim_file,
             restart_node,
-            open_viewer_window
+            open_viewer_window,
+            open_external_url
         ])
         .build(tauri::generate_context!())
         .expect("error while building NoSignalMaps desktop application");
@@ -1675,5 +1860,89 @@ mod tests {
         assert_ne!(a, b);
         assert!(a.starts_with("viewer-"));
         assert!(b.starts_with("viewer-"));
+    }
+
+    #[test]
+    fn external_docs_url_validator_enforces_strict_allowlist() {
+        assert_eq!(
+            validate_external_docs_url("https://github.com/nosignal-org/nosignalmaps/releases")
+                .unwrap(),
+            "https://github.com/nosignal-org/nosignalmaps/releases"
+        );
+        assert_eq!(
+            validate_external_docs_url("https://nosignalmaps.com/docs").unwrap(),
+            "https://nosignalmaps.com/docs"
+        );
+        assert!(validate_external_docs_url("http://nosignalmaps.com/").is_err());
+        assert!(validate_external_docs_url("https://evil.example/nosignalmaps.com").is_err());
+        assert!(validate_external_docs_url("https://nosignalmaps.com.evil.test/").is_err());
+        assert!(validate_external_docs_url("https://github.com/other-org/repo").is_err());
+        assert!(validate_external_docs_url("javascript:alert(1)").is_err());
+    }
+
+    #[test]
+    fn resolve_primary_app_urls_distinguishes_map_viewer_and_drive_nav() {
+        let catalog = serde_json::json!({
+            "viewer_url": "/content/openmapzim_viewer/index.html",
+            "archives": [
+                {
+                    "archive_id": "openmapzim_world_base",
+                    "filename": "openmapzim_world_base.zim",
+                    "title": "World Basemap",
+                    "is_ui_pack": false,
+                    "viewer_url": "/content/openmapzim_viewer/index.html"
+                },
+                {
+                    "archive_id": "nosignal_ui_drive",
+                    "filename": "nosignal_ui_drive.zim",
+                    "title": "Drive Navigation",
+                    "is_ui_pack": true,
+                    "viewer_url": "/content/nosignal_ui_drive/index.html"
+                },
+                {
+                    "archive_id": "openmapzim_viewer",
+                    "filename": "openmapzim_viewer.zim",
+                    "title": "Offline Map Viewer",
+                    "is_ui_pack": true,
+                    "viewer_url": "/content/openmapzim_viewer/index.html"
+                }
+            ]
+        });
+        let archives = parse_catalog_archives(&catalog, 8094);
+        let (map_url, drive_url) = resolve_primary_app_urls(8094, &archives);
+        assert_eq!(
+            map_url.as_deref(),
+            Some("http://127.0.0.1:8094/content/openmapzim_viewer/index.html")
+        );
+        assert_eq!(
+            drive_url.as_deref(),
+            Some("http://127.0.0.1:8094/content/nosignal_ui_drive/index.html")
+        );
+        assert_eq!(
+            validate_local_navigation_url(8094, "http://localhost:8094/mesh/").unwrap(),
+            "http://127.0.0.1:8094/mesh/"
+        );
+    }
+
+    #[test]
+    fn trigger_loopback_import_dir_sends_post_with_desktop_token() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 1024];
+            let n = stream.read(&mut buf).unwrap();
+            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            let resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 15\r\nConnection: close\r\n\r\n{\"status\":\"ok\"}";
+            stream.write_all(resp.as_bytes()).unwrap();
+            req
+        });
+
+        let code = trigger_loopback_import_dir(port, "deadbeef1234", Duration::from_secs(2))
+            .unwrap();
+        let req = handle.join().unwrap();
+        assert_eq!(code, 200);
+        assert!(req.starts_with("POST /api/mesh/blobs/import-dir HTTP/1.1\r\n"));
+        assert!(req.contains("X-NoSignal-Desktop-Token: deadbeef1234\r\n"));
     }
 }
