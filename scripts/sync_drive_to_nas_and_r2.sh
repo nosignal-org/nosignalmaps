@@ -17,6 +17,8 @@
 # ==============================================================================
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 SOURCE="gdrive:TerraZIM/releases/2026-12"
 STAGING_DIR=""
 DOWNLOADS_DIR=""
@@ -27,6 +29,11 @@ VERSION_TAG="$(date -u +%Y-%m)"
 ALLOW_NO_IDX=0
 SYNC_MANIFESTS=1
 SYNC_OUTBOARDS=1
+REQUIRE_OUTBOARD_EXPLICIT=0
+AUTO_GENERATE_OUTBOARD=0
+ALLOW_MISSING_OUTBOARD=0
+BAO_CHUNK_GROUP_BYTES=16384
+PYTHON_BIN="${TERRAZIM_PYTHON:-}"
 PUSH_R2=0
 TRANSFERS=4
 PULL_BWLIMIT=""
@@ -70,6 +77,10 @@ Optional flags:
                             (sets R2 prefix to packs/maps/<layer>/<version-tag> unless --r2-prefix is passed)
   --version-tag <YYYY-MM>   Release version tag for layer prefixes & manifests/<tag>/ (default: ${VERSION_TAG})
   --allow-no-idx            Allow publishing .zim packs without a companion .zim.idx (auto-enabled for viewer/ui/marine_charts)
+  --require-outboard        Require verified sibling <pack>.outboard even for <= 16 KiB archives (always on for > 16 KiB)
+  --auto-generate-outboard  Generate verified 16 KiB Bao <pack>.outboard when missing or stale before publishing/uploading
+  --allow-missing-outboard  Bypass mandatory sibling <pack>.outboard preflight on > 16 KiB archives (NOT recommended)
+  --python <path>           Python interpreter used for terrazim.mesh.outboard_verify (default: repo .venv or python3)
   --push-r2                 Upload completed pairs from staging to Cloudflare R2
                             (requires CLOUDFLARE_ACCOUNT_ID,
                             CLOUDFLARE_R2_ACCESS_KEY_ID, and
@@ -135,6 +146,23 @@ while [[ $# -gt 0 ]]; do
     --allow-no-idx)
       ALLOW_NO_IDX=1
       shift
+      ;;
+    --require-outboard)
+      REQUIRE_OUTBOARD_EXPLICIT=1
+      shift
+      ;;
+    --auto-generate-outboard)
+      AUTO_GENERATE_OUTBOARD=1
+      shift
+      ;;
+    --allow-missing-outboard)
+      ALLOW_MISSING_OUTBOARD=1
+      shift
+      ;;
+    --python)
+      require_arg "$1" "$#"
+      PYTHON_BIN="$2"
+      shift 2
       ;;
     --push-r2)
       PUSH_R2=1
@@ -284,6 +312,31 @@ if [[ "${PUSH_R2}" -eq 1 ]]; then
   check_r2_env || exit 1
 fi
 
+if [[ -z "${PYTHON_BIN}" ]]; then
+  if [[ -x "${REPO_ROOT}/.venv/bin/python" ]]; then
+    PYTHON_BIN="${REPO_ROOT}/.venv/bin/python"
+  else
+    PYTHON_BIN="python3"
+  fi
+fi
+
+file_size_bytes() {
+  local path="$1"
+  stat -c '%s' "$path" 2>/dev/null || stat -f '%z' "$path"
+}
+
+verify_outboard_pair() {
+  local zim_path="$1"
+  local ob_path="$2"
+  PYTHONPATH="${REPO_ROOT}:${PYTHONPATH:-}" "${PYTHON_BIN}" -m terrazim.mesh.outboard_verify verify "${zim_path}" --outboard "${ob_path}" >/dev/null
+}
+
+generate_outboard_pair() {
+  local zim_path="$1"
+  local ob_path="$2"
+  PYTHONPATH="${REPO_ROOT}:${PYTHONPATH:-}" "${PYTHON_BIN}" -m terrazim.mesh.outboard_verify generate "${zim_path}" --out "${ob_path}" >/dev/null
+}
+
 file_size_mtime() {
   local path="$1"
   stat -c '%s:%Y' "$path" 2>/dev/null || stat -f '%z:%m' "$path"
@@ -432,11 +485,14 @@ run_sync_cycle() {
     local zim_base
     zim_base="$(basename "${zim_path}")"
     local has_idx=0
+    local has_ob=0
+    local zim_size=0
     if [[ ! -s "${zim_path}" ]]; then
       skipped_count=$((skipped_count + 1))
       warn "Skipping empty/incomplete pair: ${zim_base}"
       continue
     fi
+    zim_size="$(file_size_bytes "${zim_path}")"
     if [[ -f "${idx_path}" ]]; then
       if [[ ! -s "${idx_path}" ]]; then
         skipped_count=$((skipped_count + 1))
@@ -450,17 +506,75 @@ run_sync_cycle() {
       continue
     fi
 
+    # Enforce verified 16 KiB BLAKE3/Bao sibling .outboard for WebSeed anti-poisoning parity.
+    local enforce_ob=0
+    if [[ "${ALLOW_MISSING_OUTBOARD}" -eq 0 ]]; then
+      if [[ "${zim_size}" -gt "${BAO_CHUNK_GROUP_BYTES}" || "${REQUIRE_OUTBOARD_EXPLICIT}" -eq 1 ]]; then
+        enforce_ob=1
+      fi
+    fi
+
+    if [[ "${enforce_ob}" -eq 1 ]]; then
+      if [[ "${AUTO_GENERATE_OUTBOARD}" -eq 1 ]]; then
+        if [[ -f "${ob_path}" ]] && verify_outboard_pair "${zim_path}" "${ob_path}" 2>/dev/null; then
+          has_ob=1
+        elif [[ "${DRY_RUN}" -eq 1 ]]; then
+          log "[dry-run] would auto-generate verified 16 KiB Bao outboard: ${ob_path}"
+          has_ob=1
+        else
+          if ! generate_outboard_pair "${zim_path}" "${ob_path}"; then
+            err "Outboard generation failed for ${zim_base}; refusing to publish/upload without verified ${zim_base}.outboard"
+            published_errors=$((published_errors + 1))
+            continue
+          fi
+          if ! verify_outboard_pair "${zim_path}" "${ob_path}"; then
+            err "Outboard post-generation verification failed for ${zim_base}; refusing to publish/upload"
+            published_errors=$((published_errors + 1))
+            continue
+          fi
+          log "Generated verified Bao outboard: ${zim_base}.outboard"
+          has_ob=1
+        fi
+      else
+        if ! verify_outboard_pair "${zim_path}" "${ob_path}"; then
+          err "Outboard preflight FAILED for ${zim_base}: missing, truncated, or corrupted ${zim_base}.outboard (refusing to publish/upload)"
+          published_errors=$((published_errors + 1))
+          continue
+        fi
+        has_ob=1
+      fi
+    elif [[ "${SYNC_OUTBOARDS}" -eq 1 ]]; then
+      if [[ "${AUTO_GENERATE_OUTBOARD}" -eq 1 && "${DRY_RUN}" -eq 0 && ! -f "${ob_path}" ]]; then
+        if generate_outboard_pair "${zim_path}" "${ob_path}"; then
+          log "Generated verified Bao outboard: ${zim_base}.outboard"
+          has_ob=1
+        else
+          err "Outboard generation failed for ${zim_base}"
+          published_errors=$((published_errors + 1))
+          continue
+        fi
+      elif [[ -f "${ob_path}" ]]; then
+        has_ob=1
+      fi
+    fi
+
     paired_count=$((paired_count + 1))
 
-    # Publish index first (when present) so the .zim never appears in downloads without its .idx.
+    # Publish index and sibling .outboard BEFORE .zim so the .zim never appears without its metadata/proofs.
     if [[ "${has_idx}" -eq 1 ]]; then
       if ! publish_one_file "${idx_path}"; then
         published_errors=$((published_errors + 1))
         continue
       fi
     fi
-    if [[ "${SYNC_OUTBOARDS}" -eq 1 && -f "${ob_path}" && -s "${ob_path}" ]]; then
-      publish_one_file "${ob_path}" || warn "Non-fatal: failed publishing outboard ${ob_path}"
+    if [[ "${SYNC_OUTBOARDS}" -eq 1 && "${has_ob}" -eq 1 ]]; then
+      if [[ "${DRY_RUN}" -eq 1 && ! -f "${ob_path}" ]]; then
+        log "[dry-run] publish ${ob_path} -> ${DOWNLOADS_DIR}/${zim_base}.outboard (auto-generated)"
+      elif ! publish_one_file "${ob_path}"; then
+        err "Failed publishing required sibling outboard: ${ob_path}"
+        published_errors=$((published_errors + 1))
+        continue
+      fi
     fi
     if ! publish_one_file "${zim_path}"; then
       published_errors=$((published_errors + 1))
@@ -470,15 +584,22 @@ run_sync_cycle() {
     if [[ "${PUSH_R2}" -eq 1 ]]; then
       if should_include_in_r2_shard "${zim_base}"; then
         r2_selected_count=$((r2_selected_count + 1))
-        if [[ -n "${pair_list}" ]]; then
-          local rel_zim="${zim_path#"${staging_root}/"}"
+        local rel_zim="${zim_path#"${staging_root}/"}"
+        local rel_idx="${idx_path#"${staging_root}/"}"
+        local rel_ob="${ob_path#"${staging_root}/"}"
+        if [[ "${DRY_RUN}" -eq 1 ]]; then
+          local r2_plan_target
+          r2_plan_target="$(build_r2_target)"
+          log "[dry-run] R2 upload plan: ${r2_plan_target}/${rel_zim}"
+          if [[ "${SYNC_OUTBOARDS}" -eq 1 && "${has_ob}" -eq 1 ]]; then
+            log "[dry-run] R2 upload plan: ${r2_plan_target}/${rel_ob}"
+          fi
+        elif [[ -n "${pair_list}" ]]; then
           printf '%s\n' "${rel_zim}" >> "${pair_list}"
           if [[ "${has_idx}" -eq 1 ]]; then
-            local rel_idx="${idx_path#"${staging_root}/"}"
             printf '%s\n' "${rel_idx}" >> "${pair_list}"
           fi
-          if [[ "${SYNC_OUTBOARDS}" -eq 1 && -f "${ob_path}" && -s "${ob_path}" ]]; then
-            local rel_ob="${ob_path#"${staging_root}/"}"
+          if [[ "${SYNC_OUTBOARDS}" -eq 1 && "${has_ob}" -eq 1 ]]; then
             printf '%s\n' "${rel_ob}" >> "${pair_list}"
           fi
         fi
@@ -591,9 +712,13 @@ trap handle_signal INT TERM
 
 log "TerraZIM sync starting: source=${SOURCE} staging=${STAGING_DIR} downloads=${DOWNLOADS_DIR} transfers=${TRANSFERS} pull_bwlimit=${PULL_BWLIMIT:-off} r2_bwlimit=${R2_BWLIMIT:-off} r2_shard=${R2_SHARD:-all} watch=${WATCH_SECONDS}s push_r2=${PUSH_R2} dry_run=${DRY_RUN}"
 
+LAST_CYCLE_RC=0
 while true; do
   if ! run_sync_cycle; then
+    LAST_CYCLE_RC=1
     warn "Sync cycle completed with errors"
+  else
+    LAST_CYCLE_RC=0
   fi
 
   if [[ "${WATCH_SECONDS}" -eq 0 || "${STOP_REQUESTED}" -eq 1 ]]; then
@@ -611,3 +736,6 @@ while true; do
 done
 
 log "TerraZIM sync exited."
+if [[ "${WATCH_SECONDS}" -eq 0 && "${LAST_CYCLE_RC}" -ne 0 ]]; then
+  exit "${LAST_CYCLE_RC}"
+fi

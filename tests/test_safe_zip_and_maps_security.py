@@ -97,7 +97,7 @@ def test_safe_extract_zip_blocks_zip_bomb_and_file_count_cap(tmp_path: Path) -> 
 
 
 def test_offline_viewers_enforce_airgapped_csp_meta() -> None:
-    for rel in ("viewer/index.html", "viewer/ham.html", "viewer/topo.html"):
+    for rel in ("viewer/index.html", "viewer/ham.html", "viewer/topo.html", "viewer/drive.html"):
         html = (REPO_ROOT / rel).read_text(encoding="utf-8")
         m = re.search(
             r'http-equiv="Content-Security-Policy"\s+content="([^"]+)"',
@@ -112,7 +112,17 @@ def test_offline_viewers_enforce_airgapped_csp_meta() -> None:
         assert "object-src 'none'" in csp
         assert "base-uri 'none'" in csp
         assert "unsafe-eval" not in csp
-        assert "http:" not in csp and "https:" not in csp
+        # Only viewer/index.html and viewer/drive.html may allow https://tile.openstreetmap.org
+        # strictly inside img-src for the Online OSM Starter Basemap (0 offline packs + online).
+        csp_without_osm_img = csp
+        if rel in ("viewer/index.html", "viewer/drive.html"):
+            csp_without_osm_img = csp.replace(
+                "img-src 'self' data: blob: https://tile.openstreetmap.org",
+                "img-src 'self' data: blob:",
+            )
+        assert "http:" not in csp_without_osm_img and "https:" not in csp_without_osm_img, (
+            f"Unexpected external origin in CSP for {rel}: {csp}"
+        )
 
 
 def test_release_workflow_avoids_inline_input_shell_interpolation() -> None:

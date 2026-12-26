@@ -1727,6 +1727,59 @@ class NoSignalNativePlugin : Plugin() {
             return out
         }
 
+        internal fun normalizeCatalogProject(
+            rawProject: String?,
+            layerKind: String?,
+            filename: String
+        ): String {
+            fun classify(raw: String?): String? {
+                val t = raw?.trim()?.lowercase(Locale.US) ?: return null
+                if (t.isEmpty()) return null
+                return when {
+                    t == "terrain-uhd" || t == "terrain_uhd" -> "terrain"
+                    t == "marine-uhd" || t == "marine_uhd" || t == "marine-s102-uhd" || t == "marine_s102_uhd" || t == "s102-uhd" -> "marinezim"
+                    t == "basemap" || t == "world_base" || t == "world-base" -> "basemap"
+                    t == "viewer" || t == "ui" || t == "ui_pack" || t == "apps" -> "viewer"
+                    t == "knowledge" || t == "wiki" || t == "kiwix" -> "knowledge"
+                    t == "routing" || t == "routing-szci" || t == "routing_szci" || t == "szci-routing" || t == "szci_routing" || t == "szci" || t.startsWith("routing-") || t.startsWith("routing_") -> "routing"
+                    t == "addresses" || t == "address" || t.contains("address") -> "addresses"
+                    t == "streetzim" || t == "streets" || t == "streets-vector" || t == "streets_vector" || t.startsWith("streets-") || t.startsWith("streets_") -> "streetzim"
+                    t == "pois" || t == "poi" || t.startsWith("pois_") || t.startsWith("pois-") -> "pois"
+                    t == "boundaries" || t == "boundary" || t == "lands" || t == "public-lands" || t == "public_lands" -> "boundaries"
+                    t == "landcover" || t == "land-cover" || t == "land_cover" || t == "rf_clutter" || t == "rf-clutter" -> "landcover"
+                    t == "ham" || t == "hamzim" || t == "rf" -> "ham"
+                    t == "trails" || t == "trail" || t == "trailzim" || t.startsWith("trails_") || t.startsWith("trails-") -> "trails"
+                    t == "imagery" || t == "naip" || t == "satellite" || t == "ortho" -> "imagery"
+                    t == "marinezim" || t == "marine" || t.startsWith("marine") -> "marinezim"
+                    t == "terrain" || t == "terrazim" -> "terrain"
+                    else -> null
+                }
+            }
+            val fn = filename.lowercase(Locale.US)
+            val fromFn = when {
+                fn.contains("world_base") || fn.contains("basemap") -> "basemap"
+                fn.contains("viewer") || fn.contains("_ui_") -> "viewer"
+                fn.startsWith("nosignal_routing") || fn.startsWith("routing_") || fn.contains("_routing_") -> "routing"
+                fn.startsWith("nosignal_addresses") || fn.startsWith("addresses_") || fn.startsWith("overture_addresses") || fn.contains("_addresses_") -> "addresses"
+                fn.startsWith("nosignal_streets") || fn.startsWith("streetzim") || fn.contains("_streets_") -> "streetzim"
+                fn.startsWith("nosignal_pois") || fn.contains("_pois_") -> "pois"
+                fn.startsWith("nosignal_lands") || fn.startsWith("nosignal_boundaries") -> "boundaries"
+                fn.startsWith("nosignal_landcover") || fn.startsWith("rf_clutter") -> "landcover"
+                fn.startsWith("ham_") || fn.startsWith("hamzim_") || fn.startsWith("nosignal_ham") -> "ham"
+                fn.contains("trails") -> "trails"
+                fn.contains("imagery") || fn.contains("naip") -> "imagery"
+                fn.contains("marine") -> "marinezim"
+                else -> "terrain"
+            }
+            val fromProj = classify(rawProject)
+            val fromLk = classify(layerKind)
+            if (fromProj == "knowledge") return "knowledge"
+            if (fromProj != null && fromProj != "terrain") return fromProj
+            if (fromLk != null && fromLk != "terrain") return fromLk
+            if (fromFn != "terrain") return fromFn
+            return fromProj ?: fromLk ?: "terrain"
+        }
+
         /**
          * Parses `nosignal.bootstrap.v1` / `catalog.json` or HTTP origin `/api/catalog.json`
          * pack entries cleanly WITHOUT fabricating broken `/v1/catalog.json/downloads/<file>` URLs.
@@ -1756,9 +1809,12 @@ class NoSignalNativePlugin : Plugin() {
                 }
 
                 val category = p.optString("category", "").trim()
-                val project = p.optString("project", "").trim().ifEmpty {
-                    category.ifEmpty { "terrain" }
-                }
+                val explicitLayerKind = listOf("layer_kind", "layerKind", "layer_type", "layerType")
+                    .firstNotNullOfOrNull { key -> p.optString(key, "").trim().takeIf { it.isNotEmpty() } }
+                val inferredLayerKind = explicitLayerKind
+                    ?: if (filename.lowercase(Locale.US).startsWith("nosignal_terrain_uhd_")) "terrain-uhd" else null
+                val rawProject = p.optString("project", "").trim().ifEmpty { category }
+                val project = normalizeCatalogProject(rawProject, inferredLayerKind, filename)
                 val id = p.optString("id", "").trim().ifEmpty { filename.removeSuffix(".zim") }
                 val title = p.optString("title", "").trim().ifEmpty { filename }
                 val region = p.optString("region", "").trim().ifEmpty { filename.removeSuffix(".zim") }
@@ -1790,11 +1846,17 @@ class NoSignalNativePlugin : Plugin() {
 
                 p.optString("blake3_root", p.optString("blake3Root", ""))
                     .trim().takeIf { it.isNotEmpty() }?.let { obj.put("blake3Root", it) }
-                val explicitLayerKind = listOf("layer_kind", "layerKind", "layer_type", "layerType")
-                    .firstNotNullOfOrNull { key -> p.optString(key, "").trim().takeIf { it.isNotEmpty() } }
-                val inferredLayerKind = explicitLayerKind
-                    ?: if (filename.lowercase(Locale.US).startsWith("nosignal_terrain_uhd_")) "terrain-uhd" else null
                 inferredLayerKind?.let { obj.put("layerKind", it) }
+                if (p.has("has_routing") || p.has("hasRouting")) {
+                    obj.put("hasRouting", p.optBoolean("has_routing", p.optBoolean("hasRouting", false)))
+                }
+                (p.optJSONArray("routing_modes") ?: p.optJSONArray("routingModes"))?.let { modes ->
+                    val jsModes = JSArray()
+                    for (j in 0 until modes.length()) {
+                        modes.optString(j)?.trim()?.takeIf { it.isNotEmpty() }?.let { jsModes.put(it) }
+                    }
+                    if (jsModes.length() > 0) obj.put("routingModes", jsModes)
+                }
 
                 val rawUhdBoxes = p.optJSONArray("uhd_coverage_boxes")
                     ?: p.optJSONArray("uhdCoverageBoxes")

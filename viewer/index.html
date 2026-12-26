@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="dark" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'"
     />
     <title>NoSignalMaps · Offline 3D LiDAR Field Viewer</title>
   </head>
@@ -724,18 +724,16 @@
             <button type="button" id="btn-ui-guide-close" data-testid="btn-ui-guide-close" class="icon-btn" aria-label="Close custom UI guide">✕</button>
           </div>
           <div class="attr-body">
-            <div class="attr-section-title">Tier 1 · Declarative JSON Profile (All Platforms)</div>
+            <div class="attr-section-title">Tier 1 · Declarative JSON Profile</div>
             <ul class="attr-list">
-              <li><strong>Zero Code · App Store Safe</strong><span class="attr-tag">ui-profile.v1</span><br />Click <em>Export JSON</em> as a starter, edit tokens, OLED/gloved settings &amp; HUD widgets (<code>nosignalmaps.ui-profile.v1</code> or <code>openmapzim.ui-profile.v1</code>), and test via <em>Import JSON</em>.</li>
-              <li><strong>Share with Others</strong><span class="attr-tag">Directory / QR / Mesh</span><br />Host <code>nosignal-ui.json</code> in a Git repo and open a PR in <code>nosignal-org/nosignal-ui-directory</code>, share via compact offline QR, or distribute over NoSignalMesh.</li>
+              <li><strong>Zero Code · App Store Safe</strong><span class="attr-tag">ui-profile.v1</span><br /><em>Export JSON</em>, customize tokens/OLED/widgets, and test via <em>Import JSON</em>.</li>
+              <li><strong>Share</strong><span class="attr-tag">Directory / QR / Mesh</span><br />PR <code>nosignal-ui.json</code> to <code>nosignal-org/nosignal-ui-directory</code> or share via QR/Mesh.</li>
             </ul>
             <div class="attr-section-title">Tier 2 · Custom Web UI .zim (&lt; 2 MB)</div>
             <ul class="attr-list">
-              <li><strong>Full Custom App</strong><span class="attr-tag">Vite + MapLibre</span><br />Build an offline HTML/CSS/TS UI over <code>CatalogComposer</code> &amp; <code>terrain_relief_proto</code>, then pack with <code>terrazim pack-ui --profile ui.json --viewer-dir dist</code> (strictly 0 external URLs, &lt; 2 MB) and share via NoSignalMesh or NoSignalDrop.</li>
+              <li><strong>Full Custom App</strong><span class="attr-tag">Vite + MapLibre</span><br />Pack with <code>terrazim pack-ui --profile ui.json --viewer-dir dist</code> (0 external URLs, &lt; 2 MB).</li>
             </ul>
-            <div class="attr-brand-note">
-              <strong>iOS App Store Note (Guideline 2.5.2):</strong> Tier 1 declarative JSON profiles work natively on iOS, Android, Desktop, Web &amp; Pi. Because Apple restricts downloaded JS plugins inside App Store apps, run Tier 2 custom JS <code>.zim</code> UIs on Desktop, Web, Android, or a Raspberry Pi/LAN node opened in iOS Safari.
-            </div>
+            <div class="attr-brand-note"><strong>iOS Note:</strong> Tier 1 JSON works on all platforms; run Tier 2 JS <code>.zim</code> UIs on Desktop, Web, Android, or LAN Pi.</div>
           </div>
         </div>
       </div>

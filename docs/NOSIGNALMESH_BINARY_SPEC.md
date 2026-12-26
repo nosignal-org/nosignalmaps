@@ -3,7 +3,7 @@
 - **Document Status:** Canonical v1.0
 - **Binary:** `nosignalmesh-node` (legacy alias `openmapzim-iroh`)
 - **Schemas Defined:** `nosignal.bootstrap.v1` (verified consumer), `nosignal.catalog.v1` (verified consumer), `nosignalmesh.bootstrap-status.v1`, `nosignalmesh.quickstart.v1`, `nosignalmesh.release-manifest.v1`
-- **Companion Docs:** [Plan (`NOSIGNALMESH_BINARY_PLAN.md`)](NOSIGNALMESH_BINARY_PLAN.md) · [Validation Spec (`NOSIGNALMESH_BINARY_VALIDATION_SPEC.md`)](NOSIGNALMESH_BINARY_VALIDATION_SPEC.md) · [Consolidation Spec (`MESH_CONSOLIDATION_SPEC.md`)](MESH_CONSOLIDATION_SPEC.md) · [Seed-Gate Spec (`SEED_GATE_SPEC.md`)](SEED_GATE_SPEC.md)
+- **Companion Docs:** [Plan (`NOSIGNALMESH_BINARY_PLAN.md`)](NOSIGNALMESH_BINARY_PLAN.md) · [Validation Spec (`NOSIGNALMESH_BINARY_VALIDATION_SPEC.md`)](NOSIGNALMESH_BINARY_VALIDATION_SPEC.md) · [BitTorrent Comparison (`NOSIGNALMESH_VS_BITTORRENT.md`)](NOSIGNALMESH_VS_BITTORRENT.md) · [Consolidation Spec (`MESH_CONSOLIDATION_SPEC.md`)](MESH_CONSOLIDATION_SPEC.md) · [Seed-Gate Spec (`SEED_GATE_SPEC.md`)](SEED_GATE_SPEC.md)
 
 ---
 
@@ -25,7 +25,7 @@ When resolving the active `nosignal.bootstrap.v1` manifest URL, `nosignalmesh-no
    - `beta`: `https://bootstrap.nosignalmaps.com/v1/beta.json`
 5. Offline cache fallback (`<state_dir>/bootstrap_cache.json`, `dns_discovery_source = "cache_fallback"`, `stale = true`) if all network paths fail.
 
-> **Hard Security Invariant:** DNS discovery and URL overrides can **only** supply a candidate HTTPS URL. They can **never** disable, weaken, or bypass Ed25519 signature verification against the pinned publisher public keys (`DEFAULT_BOOTSTRAP_PUBKEYS`, optionally extended/replaced only by explicit operator CLI `--bootstrap-pubkey` or `NOSIGNAL_BOOTSTRAP_PUBKEY`).
+> **Hard Security & Zero-IP Catalog Invariant:** DNS discovery and URL overrides can **only** supply a candidate HTTPS URL. They can **never** disable, weaken, or bypass Ed25519 signature verification against the pinned publisher public keys (`DEFAULT_BOOTSTRAP_PUBKEYS`, optionally extended/replaced only by explicit operator CLI `--bootstrap-pubkey` or `NOSIGNAL_BOOTSTRAP_PUBKEY`). This guarantees **Zero-IP signed catalogs & no public DHT broadcast** (preventing passive DHT/catalog IP scraping), while noting that direct QUIC peers still exchange packet-layer IPs during P2P transfers (and relays observe both peers' IPs).
 
 ### 1.2 DNS TXT Pointer Format (`nsm1`)
 
@@ -361,7 +361,7 @@ Updates storage budget, optionally enables `internet_mesh` + `relay_mode = "defa
 | :--- | :--- | :--- | :--- |
 | `--quickstart` | `NOSIGNAL_QUICKSTART` | `false` | Enables `internet_mesh` + `relay_mode=default`, refreshes verified bootstrap, applies storage cap (default `50` GB = `51200` MiB), and enqueues quickstart pack sync. |
 | `--no-open` | `NOSIGNAL_NO_OPEN` | `false` | Suppresses auto-opening the browser to `http://127.0.0.1:<port>/`. |
-| `--bootstrap-url <url>` | `NOSIGNAL_BOOTSTRAP_URL` | DNS TXT discovery | Overrides discovery URL; still enforces HTTPS, zero-IP, non-raw-R2, and pinned Ed25519 signature verification. |
+| `--bootstrap-url <url>` | `NOSIGNAL_BOOTSTRAP_URL` | DNS TXT discovery | Overrides discovery URL; still enforces HTTPS, Zero-IP signed catalogs (no IP literals; direct QUIC peers still exchange packet-layer IPs), non-raw-R2, and pinned Ed25519 signature verification. |
 | `--bootstrap-channel <prod\|beta>` | `NOSIGNAL_BOOTSTRAP_CHANNEL` | `prod` | Selects `_nosignalmesh.nosignalmaps.com` (`prod`) or `_nosignalmesh-beta.nosignalmaps.com` (`beta`). |
 | `--bootstrap-pubkey <64-hex>` | `NOSIGNAL_BOOTSTRAP_PUBKEY` (comma-sep) | `DEFAULT_BOOTSTRAP_PUBKEYS` | Repeatable flag specifying trusted Ed25519 publisher key hex(es). |
 | `--storage-cap-gb <num>` | `NOSIGNAL_STORAGE_CAP_GB` | `50` (standalone/quickstart) or `0` (explicit `--max-storage-mib`) | Sets `max_storage_mib = (num * 1024.0).round() as u64` (`50` GB = `51200` MiB). |

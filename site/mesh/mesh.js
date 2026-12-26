@@ -458,14 +458,34 @@
     const uriText = $('qr-uri-text');
     const copyBtn = $('qr-copy-uri-btn');
     const dlBtn = $('qr-download-svg-btn');
+    const dropSec = $('qr-drop-section');
+    const dropOut = $('qr-drop-output');
+    const dropLink = $('qr-drop-link');
+    const dropHint = $('qr-drop-hint');
+    const catalogSec = $('qr-catalog-section');
+    const catalogPre = $('qr-catalog-json');
     if (!modal || !svgBox || !uriText) return;
 
     const reqId = ++qrRequestSeq;
-    state.qrModal = { mode, filename, uri: '', svg: '' };
+    state.qrModal = { mode, filename, uri: '', svg: '', dropUrl: '', catalogJson: '' };
 
     if (titleEl) titleEl.textContent = title;
     if (subtitleEl) subtitleEl.textContent = subtitle;
     if (modeToggle) modeToggle.hidden = mode === 'node';
+    if (dropSec) dropSec.hidden = mode === 'node';
+    if (dropOut) dropOut.hidden = true;
+    if (dropLink) {
+      dropLink.textContent = '';
+      dropLink.href = '#';
+    }
+    if (dropHint) {
+      dropHint.textContent = 'Publishes an offline mission manifest (format: any) so nearby browsers can download directly over Wi-Fi.';
+    }
+    if (catalogSec) {
+      catalogSec.hidden = mode === 'node';
+      catalogSec.open = false;
+    }
+    if (catalogPre) catalogPre.textContent = '';
     document.querySelectorAll('[data-qr-mode]').forEach((btn) => {
       btn.setAttribute('aria-selected', btn.getAttribute('data-qr-mode') === mode ? 'true' : 'false');
     });
@@ -496,6 +516,25 @@
       const verLabel = res?.qr_version ? `QR v${res.qr_version}` : 'QR';
       const usedFallback = !String(res?.svg || '').trim().startsWith('<svg');
       setPill(metaPill, `${verLabel} · ${byteCount} B${usedFallback ? ' · local' : ''}`, 'is-sage');
+
+      if (mode !== 'node' && catalogPre) {
+        const invMatch = (state.inventory?.archives || []).find((a) => a.filename === filename) || {};
+        const snippet = {
+          filename,
+          blake3_root: invMatch.blake3_root || '',
+          size_bytes: invMatch.size_bytes || 0,
+          endpoint_id: state.fullNodeId || '',
+          ticket: uri,
+          title: invMatch.title || filename,
+          mime_type: invMatch.mime_type || 'application/octet-stream',
+          file_kind: invMatch.file_kind || 'other',
+          visibility: invMatch.visibility || 'link_only',
+          ...(Array.isArray(invMatch.tags) && invMatch.tags.length > 0 ? { tags: invMatch.tags } : {}),
+        };
+        const jsonStr = JSON.stringify(snippet, null, 2);
+        state.qrModal.catalogJson = jsonStr;
+        catalogPre.textContent = jsonStr;
+      }
     } catch (err) {
       if (reqId !== qrRequestSeq) return;
       if (mode === 'node' && state.fullNodeId && window.NoSignalQr?.encodeQrSvg) {
@@ -1577,31 +1616,59 @@
       let drawerHtml = '';
       if (isInspected) {
         const info = state.inspectedFiles.get(fname) || a;
+        const meta = info.metadata || info;
         const boundsStr = Array.isArray(info.bounds) ? info.bounds.map((v) => Number(v).toFixed(3)).join(', ') : '—';
         const fullTicket = info.ticket || info.iroh_ticket || ticketVal;
+        const tagsStr = Array.isArray(meta.tags) ? meta.tags.join(', ') : '';
+        const visVal = meta.visibility === 'catalog' ? 'catalog' : 'link_only';
         drawerHtml = `
           <tr class="inspect-drawer-row" data-inspect-drawer="${escapeHtml(fname)}">
             <td colspan="7">
               <dl class="inspect-grid">
                 <div><dt>Source Directory</dt><dd class="mono">${escapeHtml(info.source_dir || '—')} (${escapeHtml(info.path_role === 'mounted_share' ? 'Read-Only Share' : 'Primary')})</dd></div>
+                <div><dt>Kind &amp; MIME</dt><dd class="mono">${escapeHtml(info.file_kind || a.file_kind || 'other')} · ${escapeHtml(info.mime_type || a.mime_type || 'application/octet-stream')}</dd></div>
                 <div><dt>Bounds [W, S, E, N]</dt><dd class="mono">${escapeHtml(boundsStr)}</dd></div>
                 <div><dt>.zim.idx Sidecar</dt><dd class="mono">${info.idx_present ? `${Number(info.idx_tile_count || 0).toLocaleString('en-US')} tiles · ${escapeHtml(formatBytes(info.idx_bytes))}` : 'Not present'}</dd></div>
+                <div><dt>Visibility &amp; License</dt><dd class="mono">${escapeHtml(visVal)}${meta.license ? ` · ${escapeHtml(meta.license)}` : ''}</dd></div>
                 <div><dt>Share Ticket</dt><dd class="mono">${escapeHtml(fullTicket || 'Unavailable')}</dd></div>
               </dl>
+              <details class="inspect-meta-details">
+                <summary>Edit Metadata (nosignalmesh.item-meta.v1)</summary>
+                <form class="inspect-meta-form" data-meta-form="${escapeHtml(fname)}">
+                  <div class="upload-meta-grid">
+                    <div class="field"><label>Title</label><input name="title" type="text" value="${escapeHtml(meta.title || '')}"></div>
+                    <div class="field"><label>Category</label><input name="category" type="text" value="${escapeHtml(meta.category || '')}"></div>
+                    <div class="field"><label>Tags (comma-separated)</label><input name="tags" type="text" value="${escapeHtml(tagsStr)}"></div>
+                    <div class="field"><label>Visibility</label><select name="visibility"><option value="link_only" ${visVal === 'link_only' ? 'selected' : ''}>Link Only</option><option value="catalog" ${visVal === 'catalog' ? 'selected' : ''}>Catalog</option></select></div>
+                    <div class="field"><label>Author</label><input name="author" type="text" value="${escapeHtml(meta.author || '')}"></div>
+                    <div class="field"><label>License</label><input name="license" type="text" value="${escapeHtml(meta.license || '')}"></div>
+                    <div class="field upload-meta-full"><label>Description</label><input name="description" type="text" value="${escapeHtml(meta.description || '')}"></div>
+                  </div>
+                  <div class="form-actions">
+                    <span class="field-hint" data-meta-status></span>
+                    <button type="submit" class="btn btn-primary btn-compact">Save Metadata</button>
+                  </div>
+                </form>
+              </details>
             </td>
           </tr>
         `;
       }
+
+      const tagChips = Array.isArray(a.tags) && a.tags.length > 0
+        ? `<div class="tag-chip-row">${a.tags.slice(0, 3).map((t) => `<span class="tag-chip">${escapeHtml(t)}</span>`).join('')}</div>`
+        : '';
 
       return `
         <tr data-archive-row="${escapeHtml(fname)}">
           <td>
             <strong>${escapeHtml(fname)}</strong>
             <span class="cell-sub">${escapeHtml(a.title || fname)}${isShare ? ' · Mounted Share (RO)' : ''}</span>
+            ${tagChips}
           </td>
           <td>
-            <span>${escapeHtml(a.project || 'terrazim')}</span>
-            <span class="cell-sub">${escapeHtml(a.region || '—')}</span>
+            <span>${escapeHtml(a.project || a.file_kind || 'other')}</span>
+            <span class="cell-sub">${escapeHtml(a.region || a.mime_type || '—')}</span>
           </td>
           <td class="num">${escapeHtml(formatBytes(a.size_bytes))}</td>
           <td>${idxHtml}</td>
@@ -1616,7 +1683,7 @@
             <div class="row-actions">
               <button type="button" class="action-btn is-primary" data-verify-root="${escapeHtml(root)}">Verify Chunks</button>
               <button type="button" class="action-btn" data-inspect-file="${escapeHtml(fname)}">${isInspected ? 'Close' : 'Inspect'}</button>
-              <button type="button" class="copy-btn qr-file-btn" data-qr-file="${escapeHtml(fname)}" data-testid="qr-file-btn">QR</button>
+              <button type="button" class="copy-btn qr-file-btn" data-qr-file="${escapeHtml(fname)}" data-testid="qr-file-btn">Share / QR</button>
               <button type="button" class="action-btn" data-copy-value="${escapeHtml(ticketVal)}">Copy Ticket</button>
               <button type="button" class="action-btn ${isArmed ? 'is-danger-armed' : 'is-danger'}" data-delete-file="${escapeHtml(fname)}" ${deletable ? '' : 'disabled title="Read-only mounted share"'}>${isArmed ? 'Confirm Delete' : 'Delete'}</button>
             </div>
@@ -2314,6 +2381,41 @@
         if (btn) btn.disabled = false;
       }
     });
+
+    // Inline metadata save inside Inspect drawer
+    $('inventory-tbody')?.addEventListener('submit', async (e) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-meta-form')) return;
+      e.preventDefault();
+      const fname = form.getAttribute('data-meta-form') || '';
+      if (!fname) return;
+      const statusEl = form.querySelector('[data-meta-status]');
+      const fd = new FormData(form);
+      const tags = String(fd.get('tags') || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12);
+      const payload = {
+        title: String(fd.get('title') || '').trim() || undefined,
+        description: String(fd.get('description') || '').trim() || undefined,
+        category: String(fd.get('category') || '').trim() || undefined,
+        tags,
+        author: String(fd.get('author') || '').trim() || undefined,
+        license: String(fd.get('license') || '').trim() || undefined,
+        visibility: fd.get('visibility') === 'catalog' ? 'catalog' : 'link_only',
+      };
+      if (statusEl) statusEl.textContent = 'Saving…';
+      try {
+        await apiFetch(`/files/${encodeURIComponent(fname)}/metadata`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        const info = await apiFetch(`/files/${encodeURIComponent(fname)}/inspect`).catch(() => null);
+        if (info) state.inspectedFiles.set(fname, info);
+        if (statusEl) statusEl.textContent = 'Saved.';
+        state.mutationEpoch += 1;
+        await refreshAll({ forceForms: false, refreshInventory: true, afterMutation: true });
+      } catch (err) {
+        if (statusEl) statusEl.textContent = err?.payload?.error || err?.message || 'Save failed';
+      }
+    });
   }
 
   function renderUploadQueue() {
@@ -2396,10 +2498,36 @@
     const files = Array.from(fileList || []);
     if (files.length === 0) return;
     const overwrite = Boolean($('upload-overwrite-toggle')?.checked);
+    const metaPayload = {
+      title: ($('upload-meta-title')?.value || '').trim() || undefined,
+      description: ($('upload-meta-description')?.value || '').trim() || undefined,
+      category: ($('upload-meta-category')?.value || '').trim() || undefined,
+      tags: ($('upload-meta-tags')?.value || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12),
+      author: ($('upload-meta-author')?.value || '').trim() || undefined,
+      license: ($('upload-meta-license')?.value || '').trim() || undefined,
+      visibility: $('upload-meta-visibility')?.value === 'catalog' ? 'catalog' : 'link_only',
+    };
+    const hasMeta = Boolean(
+      metaPayload.title || metaPayload.description || metaPayload.category
+      || metaPayload.tags.length > 0 || metaPayload.author || metaPayload.license
+      || metaPayload.visibility !== 'link_only'
+    );
     let okCount = 0;
     for (const f of files) {
       const ok = await uploadSingleFile(f, overwrite);
-      if (ok) okCount += 1;
+      if (ok) {
+        okCount += 1;
+        if (hasMeta) {
+          try {
+            await apiFetch(`/files/${encodeURIComponent(f.name)}/metadata`, {
+              method: 'PUT',
+              body: JSON.stringify(metaPayload),
+            });
+          } catch {
+            // non-fatal metadata write error
+          }
+        }
+      }
     }
     if (okCount > 0) {
       state.mutationEpoch += 1;
@@ -2706,6 +2834,61 @@
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
 
+    $('qr-create-drop-btn')?.addEventListener('click', async () => {
+      const fname = state.qrModal.filename;
+      if (!fname) return;
+      const btn = $('qr-create-drop-btn');
+      const out = $('qr-drop-output');
+      const linkEl = $('qr-drop-link');
+      const hint = $('qr-drop-hint');
+      const invMatch = (state.inventory?.archives || []).find((a) => a.filename === fname) || {};
+      const low = fname.toLowerCase();
+      const fmt = low.endsWith('.zim') ? 'zim' : low.endsWith('.mbtiles') ? 'mbtiles' : low.endsWith('.gpx') ? 'gpx' : low.endsWith('.kml') ? 'kml' : 'any';
+      if (btn) btn.disabled = true;
+      try {
+        const res = await apiFetch('/manifests', {
+          method: 'POST',
+          body: JSON.stringify({
+            schema: 'nosignalmaps.mission-manifest.v1',
+            manifest_version: 1,
+            mission_name: invMatch.title || fname,
+            created_at: new Date().toISOString(),
+            share_scope: 'manifest_only',
+            aoi: { mode: 'full_pack' },
+            packs: [{
+              filename: fname,
+              layer: invMatch.file_kind || 'other',
+              format: fmt,
+              blake3_root: invMatch.blake3_root || '',
+              size_bytes: invMatch.size_bytes || 0,
+            }],
+          }),
+        });
+        const root = res?.manifest_root || res?.root || '';
+        const rel = res?.drop_url || (root ? `/drop/${root}` : '');
+        if (rel && linkEl && out) {
+          const full = rel.startsWith('http') ? rel : `${window.location.origin}${rel.startsWith('/') ? rel : `/${rel}`}`;
+          state.qrModal.dropUrl = full;
+          linkEl.href = full;
+          linkEl.textContent = full;
+          out.hidden = false;
+          if (hint) hint.textContent = `Captive /drop manifest published (${fmt}).`;
+        }
+      } catch (err) {
+        if (hint) hint.textContent = err?.payload?.error || err?.message || 'Could not publish /drop manifest.';
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    $('qr-copy-drop-btn')?.addEventListener('click', () => {
+      if (state.qrModal.dropUrl) copyText(state.qrModal.dropUrl, $('qr-copy-drop-btn'));
+    });
+
+    $('qr-copy-catalog-btn')?.addEventListener('click', () => {
+      if (state.qrModal.catalogJson) copyText(state.qrModal.catalogJson, $('qr-copy-catalog-btn'));
+    });
+
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       const qrModal = $('qr-modal');
@@ -2716,6 +2899,41 @@
       const authModal = $('auth-modal');
       if (authModal && !authModal.hidden && authModalClosable) {
         closeAuthModal();
+      }
+    });
+
+    // Inline metadata save inside Inspect drawer
+    $('inventory-tbody')?.addEventListener('submit', async (e) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-meta-form')) return;
+      e.preventDefault();
+      const fname = form.getAttribute('data-meta-form') || '';
+      if (!fname) return;
+      const statusEl = form.querySelector('[data-meta-status]');
+      const fd = new FormData(form);
+      const tags = String(fd.get('tags') || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12);
+      const payload = {
+        title: String(fd.get('title') || '').trim() || undefined,
+        description: String(fd.get('description') || '').trim() || undefined,
+        category: String(fd.get('category') || '').trim() || undefined,
+        tags,
+        author: String(fd.get('author') || '').trim() || undefined,
+        license: String(fd.get('license') || '').trim() || undefined,
+        visibility: fd.get('visibility') === 'catalog' ? 'catalog' : 'link_only',
+      };
+      if (statusEl) statusEl.textContent = 'Saving…';
+      try {
+        await apiFetch(`/files/${encodeURIComponent(fname)}/metadata`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        const info = await apiFetch(`/files/${encodeURIComponent(fname)}/inspect`).catch(() => null);
+        if (info) state.inspectedFiles.set(fname, info);
+        if (statusEl) statusEl.textContent = 'Saved.';
+        state.mutationEpoch += 1;
+        await refreshAll({ forceForms: false, refreshInventory: true, afterMutation: true });
+      } catch (err) {
+        if (statusEl) statusEl.textContent = err?.payload?.error || err?.message || 'Save failed';
       }
     });
   }
@@ -2850,6 +3068,41 @@
           verifyBtn.disabled = false;
           verifyBtn.textContent = oldText;
         }
+      }
+    });
+
+    // Inline metadata save inside Inspect drawer
+    $('inventory-tbody')?.addEventListener('submit', async (e) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-meta-form')) return;
+      e.preventDefault();
+      const fname = form.getAttribute('data-meta-form') || '';
+      if (!fname) return;
+      const statusEl = form.querySelector('[data-meta-status]');
+      const fd = new FormData(form);
+      const tags = String(fd.get('tags') || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12);
+      const payload = {
+        title: String(fd.get('title') || '').trim() || undefined,
+        description: String(fd.get('description') || '').trim() || undefined,
+        category: String(fd.get('category') || '').trim() || undefined,
+        tags,
+        author: String(fd.get('author') || '').trim() || undefined,
+        license: String(fd.get('license') || '').trim() || undefined,
+        visibility: fd.get('visibility') === 'catalog' ? 'catalog' : 'link_only',
+      };
+      if (statusEl) statusEl.textContent = 'Saving…';
+      try {
+        await apiFetch(`/files/${encodeURIComponent(fname)}/metadata`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        const info = await apiFetch(`/files/${encodeURIComponent(fname)}/inspect`).catch(() => null);
+        if (info) state.inspectedFiles.set(fname, info);
+        if (statusEl) statusEl.textContent = 'Saved.';
+        state.mutationEpoch += 1;
+        await refreshAll({ forceForms: false, refreshInventory: true, afterMutation: true });
+      } catch (err) {
+        if (statusEl) statusEl.textContent = err?.payload?.error || err?.message || 'Save failed';
       }
     });
   }
@@ -3818,6 +4071,41 @@
       } else {
         if (idx < step) seg.classList.add('is-done');
         else if (idx === step) seg.classList.add('is-running');
+      }
+    });
+
+    // Inline metadata save inside Inspect drawer
+    $('inventory-tbody')?.addEventListener('submit', async (e) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-meta-form')) return;
+      e.preventDefault();
+      const fname = form.getAttribute('data-meta-form') || '';
+      if (!fname) return;
+      const statusEl = form.querySelector('[data-meta-status]');
+      const fd = new FormData(form);
+      const tags = String(fd.get('tags') || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12);
+      const payload = {
+        title: String(fd.get('title') || '').trim() || undefined,
+        description: String(fd.get('description') || '').trim() || undefined,
+        category: String(fd.get('category') || '').trim() || undefined,
+        tags,
+        author: String(fd.get('author') || '').trim() || undefined,
+        license: String(fd.get('license') || '').trim() || undefined,
+        visibility: fd.get('visibility') === 'catalog' ? 'catalog' : 'link_only',
+      };
+      if (statusEl) statusEl.textContent = 'Saving…';
+      try {
+        await apiFetch(`/files/${encodeURIComponent(fname)}/metadata`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        const info = await apiFetch(`/files/${encodeURIComponent(fname)}/inspect`).catch(() => null);
+        if (info) state.inspectedFiles.set(fname, info);
+        if (statusEl) statusEl.textContent = 'Saved.';
+        state.mutationEpoch += 1;
+        await refreshAll({ forceForms: false, refreshInventory: true, afterMutation: true });
+      } catch (err) {
+        if (statusEl) statusEl.textContent = err?.payload?.error || err?.message || 'Save failed';
       }
     });
   }

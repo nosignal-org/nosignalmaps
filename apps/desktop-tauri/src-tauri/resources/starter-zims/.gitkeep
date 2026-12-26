@@ -1,0 +1,1 @@
+# Staged starter UI .zim packs (openmapzim_viewer.zim, nosignal_ui_drive.zim) are copied here by scripts/stage_sidecar.sh or CI before bundling.

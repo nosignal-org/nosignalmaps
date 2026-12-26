@@ -13,6 +13,8 @@ public struct RemoteCatalogPack: Sendable, Equatable, Codable {
     public let tiers: [String]?
     public let blake3Root: String?
     public let layerKind: String?
+    public let hasRouting: Bool?
+    public let routingModes: [String]?
     public let tierZooms: [String: [Int]]?
     public let uhdCoverageBoxes: [[Double]]?
     public let overlaysBasePacks: [String]?
@@ -32,6 +34,8 @@ public struct RemoteCatalogPack: Sendable, Equatable, Codable {
         tiers: [String]? = nil,
         blake3Root: String? = nil,
         layerKind: String? = nil,
+        hasRouting: Bool? = nil,
+        routingModes: [String]? = nil,
         tierZooms: [String: [Int]]? = nil,
         uhdCoverageBoxes: [[Double]]? = nil,
         overlaysBasePacks: [String]? = nil,
@@ -50,6 +54,8 @@ public struct RemoteCatalogPack: Sendable, Equatable, Codable {
         self.tiers = tiers
         self.blake3Root = blake3Root
         self.layerKind = layerKind
+        self.hasRouting = hasRouting
+        self.routingModes = routingModes
         self.tierZooms = tierZooms
         self.uhdCoverageBoxes = uhdCoverageBoxes
         self.overlaysBasePacks = overlaysBasePacks
@@ -72,6 +78,8 @@ public struct RemoteCatalogPack: Sendable, Equatable, Codable {
         if let tiers { dict["tiers"] = tiers }
         if let blake3Root { dict["blake3Root"] = blake3Root }
         if let layerKind { dict["layerKind"] = layerKind }
+        if let hasRouting { dict["hasRouting"] = hasRouting }
+        if let routingModes { dict["routingModes"] = routingModes }
         if let tierZooms { dict["tierZooms"] = tierZooms }
         if let uhdCoverageBoxes { dict["uhdCoverageBoxes"] = uhdCoverageBoxes }
         if let overlaysBasePacks { dict["overlaysBasePacks"] = overlaysBasePacks }
@@ -89,6 +97,61 @@ public enum RemoteCatalogParser {
             s.removeLast()
         }
         return s
+    }
+
+    private static func classifyProjectToken(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !t.isEmpty else { return nil }
+
+        if t == "terrain-uhd" || t == "terrain_uhd" { return "terrain" }
+        if t == "marine-uhd" || t == "marine_uhd" || t == "marine-s102-uhd" || t == "marine_s102_uhd" || t == "s102-uhd" || t == "s102_uhd" {
+            return "marinezim"
+        }
+        if t == "basemap" || t == "world_base" || t == "world-base" { return "basemap" }
+        if t == "viewer" || t == "ui" || t == "ui_pack" || t == "ui-pack" || t == "apps" { return "viewer" }
+        if t == "knowledge" || t == "wiki" || t == "kiwix" { return "knowledge" }
+        if t == "routing" || t == "routing-szci" || t == "routing_szci" || t == "szci-routing" || t == "szci_routing" || t == "szci" || t.hasPrefix("routing-") || t.hasPrefix("routing_") {
+            return "routing"
+        }
+        if t == "addresses" || t == "address" || t == "overture-addresses" || t == "overture_addresses" || t == "addresses-overture" || t == "addresses_overture" || t.contains("address") {
+            return "addresses"
+        }
+        if t == "streetzim" || t == "streets" || t == "streets-vector" || t == "streets_vector" || t.hasPrefix("streets-") || t.hasPrefix("streets_") {
+            return "streetzim"
+        }
+        if t == "pois" || t == "poi" || t == "pois_core" || t == "pois_osm" || t.hasPrefix("pois_") || t.hasPrefix("pois-") {
+            return "pois"
+        }
+        if t == "boundaries" || t == "boundary" || t == "lands" || t == "public-lands" || t == "public_lands" || t == "parcels" {
+            return "boundaries"
+        }
+        if t == "landcover" || t == "land-cover" || t == "land_cover" || t == "rf_clutter" || t == "rf-clutter" {
+            return "landcover"
+        }
+        if t == "ham" || t == "hamzim" || t == "rf" { return "ham" }
+        if t == "trails" || t == "trail" || t == "trailzim" || t.hasPrefix("trails_") || t.hasPrefix("trails-") {
+            return "trails"
+        }
+        if t == "imagery" || t == "naip" || t == "satellite" || t == "ortho" { return "imagery" }
+        if t == "marinezim" || t == "marine" || t.hasPrefix("marine") { return "marinezim" }
+        if t == "terrain" || t == "terrazim" { return "terrain" }
+        return nil
+    }
+
+    /// Normalizes a catalog pack's `project` field across R2 manifests (`"streets"`, `"lands"`,
+    /// `"routing"`, `"addresses"`, ...) and LAN mesh servers (`"streetzim"`, `"marinezim"`, ...),
+    /// falling back to `layerKind` and then `filename` whenever `rawProject` is missing or generic.
+    public static func normalizeProject(_ rawProject: String?, layerKind: String?, filename: String) -> String {
+        let fromProj = classifyProjectToken(rawProject)
+        let fromLk = classifyProjectToken(layerKind)
+        let fromFn = inferProject(filename: filename)
+
+        if fromProj == "knowledge" || fromFn == "knowledge" { return "knowledge" }
+        if let fromProj, fromProj != "terrain" { return fromProj }
+        if let fromLk, fromLk != "terrain" { return fromLk }
+        if fromFn != "terrain" { return fromFn }
+        return fromProj ?? fromLk ?? "terrain"
     }
 
     public static func inferProject(filename: String) -> String {
@@ -124,6 +187,27 @@ public enum RemoteCatalogParser {
             || lower.contains("streets")
         {
             return "streetzim"
+        }
+        if lower.hasPrefix("nosignal_pois") || lower.hasPrefix("pois_") || lower.contains("_pois_") {
+            return "pois"
+        }
+        if lower.hasPrefix("nosignal_lands")
+            || lower.hasPrefix("nosignal_boundaries")
+            || lower.contains("_lands_")
+            || lower.contains("_boundaries_")
+        {
+            return "boundaries"
+        }
+        if lower.hasPrefix("nosignal_landcover")
+            || lower.hasPrefix("landcover_")
+            || lower.hasPrefix("rf_clutter")
+            || lower.contains("_landcover_")
+            || lower.contains("rf_clutter")
+        {
+            return "landcover"
+        }
+        if lower.hasPrefix("ham_") || lower.hasPrefix("hamzim_") || lower.hasPrefix("nosignal_ham") {
+            return "ham"
         }
         return "terrain"
     }
@@ -250,11 +334,13 @@ public enum RemoteCatalogParser {
             let sizeBytes = sizeNum?.uint64Value
             let region = (item["region"] as? String) ?? inferRegion(filename: filename)
             let title = (item["title"] as? String) ?? inferTitle(filename: filename)
-            let project = (item["project"] as? String) ?? inferProject(filename: filename)
+            let rawProject = item["project"] as? String
             let bounds = (item["bounds"] as? [NSNumber])?.map(\.doubleValue)
             let tileCount = ((item["tile_count"] as? NSNumber) ?? (item["tileCount"] as? NSNumber))?.intValue
             let tiers = item["tiers"] as? [String]
             let blake3Root = (item["blake3_root"] as? String) ?? (item["blake3Root"] as? String)
+            let hasRouting = (item["has_routing"] as? Bool) ?? (item["hasRouting"] as? Bool)
+            let routingModes = (item["routing_modes"] as? [String]) ?? (item["routingModes"] as? [String])
             let rawLayerType = ((item["layer_type"] as? String) ?? (item["layerType"] as? String))?.lowercased()
             let explicitLayerKind = (item["layer_kind"] as? String)
                 ?? (item["layerKind"] as? String)
@@ -280,6 +366,7 @@ public enum RemoteCatalogParser {
                 }
                 return explicitLayerKind
             }()
+            let project = normalizeProject(rawProject, layerKind: layerKind, filename: filename)
             let tierZooms: [String: [Int]]? = {
                 guard let raw = (item["tier_zooms"] as? [String: [NSNumber]]) ?? (item["tierZooms"] as? [String: [NSNumber]]) else {
                     return nil
@@ -325,6 +412,8 @@ public enum RemoteCatalogParser {
                     tiers: tiers,
                     blake3Root: blake3Root,
                     layerKind: layerKind,
+                    hasRouting: hasRouting,
+                    routingModes: routingModes,
                     tierZooms: tierZooms,
                     uhdCoverageBoxes: uhdCoverageBoxes,
                     overlaysBasePacks: overlaysBasePacks,

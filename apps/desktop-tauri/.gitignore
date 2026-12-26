@@ -6,6 +6,11 @@ src-tauri/gen/
 src-tauri/binaries/nosignalmesh-node*
 !src-tauri/binaries/.gitkeep
 
+# Staged starter UI & world basemap .zim resources (copied/downloaded before bundling)
+src-tauri/resources/starter-zims/*.zim
+src-tauri/resources/starter-zims/*.zim.idx
+!src-tauri/resources/starter-zims/.gitkeep
+
 # Native desktop bundle outputs
 *.app/
 *.dmg

@@ -308,4 +308,6 @@ def test_no_cdn_or_external_urls_in_viewer_dist() -> None:
             assert "cdn.jsdelivr" not in txt
             assert "unpkg.com" not in txt
             assert "fonts.googleapis.com" not in txt
-            assert "tile.openstreetmap.org" not in txt
+            if path.suffix == ".html":
+                assert "connect-src 'self'" in txt
+                assert "script-src 'self'" in txt

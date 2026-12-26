@@ -198,6 +198,63 @@ jobs:
             -Force
           Get-Item "apps/desktop-tauri/src-tauri/binaries/nosignalmesh-node-x86_64-pc-windows-msvc.exe"
 
+      - name: Stage starter UI & world basemap ZIM resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          STARTER_DIR="apps/desktop-tauri/src-tauri/resources/starter-zims"
+          mkdir -p "${STARTER_DIR}"
+          for starter in openmapzim_viewer.zim nosignal_ui_drive.zim; do
+            for cand in "dist/${starter}" "dist/ui/${starter}"; do
+              if [[ -f "${cand}" ]]; then
+                cp -f "${cand}" "${STARTER_DIR}/${starter}"
+                echo "Staged starter UI ZIM: ${starter}"
+                break
+              fi
+            done
+          done
+
+          WORLD_SHA="34294a2e7599ba4bf86facfd8d9c2792cc4068088daba80b4b6814e6f830396d"
+          WORLD_DEST="${STARTER_DIR}/openmapzim_world_base.zim"
+          WORLD_IDX_DEST="${STARTER_DIR}/openmapzim_world_base.zim.idx"
+          if [[ ! -f "${WORLD_DEST}" ]]; then
+            for cand in "dist/openmapzim_world_base.zim" "apps/mobile-companion/ios/App/App/BundledMaps/nosignal_basemap_world.zim"; do
+              if [[ -f "${cand}" ]]; then
+                cp -f "${cand}" "${WORLD_DEST}"
+                break
+              fi
+            done
+          fi
+          if [[ ! -f "${WORLD_DEST}" ]]; then
+            curl -fsSL --retry 3 -o "${WORLD_DEST}" \
+              "https://packs.nosignalmaps.com/packs/maps/basemap/2026-12/openmapzim_world_base.zim"
+          fi
+          if command -v sha256sum >/dev/null 2>&1; then
+            ACTUAL_SHA="$(sha256sum "${WORLD_DEST}" | awk '{print $1}')"
+          elif command -v shasum >/dev/null 2>&1; then
+            ACTUAL_SHA="$(shasum -a 256 "${WORLD_DEST}" | awk '{print $1}')"
+          else
+            ACTUAL_SHA="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "${WORLD_DEST}")"
+          fi
+          if [[ "${ACTUAL_SHA}" != "${WORLD_SHA}" ]]; then
+            echo "ERROR: openmapzim_world_base.zim SHA-256 mismatch: got ${ACTUAL_SHA}, expected ${WORLD_SHA}" >&2
+            exit 1
+          fi
+
+          if [[ ! -f "${WORLD_IDX_DEST}" ]]; then
+            for cand in "dist/openmapzim_world_base.zim.idx" "apps/mobile-companion/ios/App/App/BundledMaps/nosignal_basemap_world.zim.idx"; do
+              if [[ -f "${cand}" ]]; then
+                cp -f "${cand}" "${WORLD_IDX_DEST}"
+                break
+              fi
+            done
+          fi
+          if [[ ! -f "${WORLD_IDX_DEST}" ]]; then
+            curl -fsSL --retry 3 -o "${WORLD_IDX_DEST}" \
+              "https://packs.nosignalmaps.com/packs/maps/basemap/2026-12/openmapzim_world_base.zim.idx"
+          fi
+          ls -lh "${STARTER_DIR}/"
+
       - name: Run desktop Rust unit tests
         run: cargo test --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml
 
@@ -234,11 +291,18 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_PATH: ${{ secrets.APPLE_API_KEY_PATH }}
+          APPLE_API_KEY_P8_B64: ${{ secrets.APPLE_API_KEY_P8_B64 }}
         run: |
           set -euo pipefail
           if [[ -z "${APPLE_CERTIFICATE}" ]]; then
             echo "APPLE_CERTIFICATE secret not set; building unsigned macOS bundles."
             exit 0
+          fi
+          if [[ -n "${APPLE_API_KEY_P8_B64:-}" && -z "${APPLE_API_KEY_PATH:-}" ]]; then
+            KEY_PATH="${RUNNER_TEMP}/AuthKey_${APPLE_API_KEY:-notary}.p8"
+            python3 -c 'import base64, os, sys; open(sys.argv[1], "wb").write(base64.b64decode(os.environ["APPLE_API_KEY_P8_B64"]))' "${KEY_PATH}"
+            chmod 600 "${KEY_PATH}"
+            APPLE_API_KEY_PATH="${KEY_PATH}"
           fi
           for var in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_PATH; do
             val="${!var:-}"

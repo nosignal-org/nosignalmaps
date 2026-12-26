@@ -58,7 +58,18 @@ import {
   formatBytesHuman,
   type BridgeNetworkStatus,
   type BridgeStorageInfo,
+  type StoreLayerId,
 } from './layer_store_catalog';
+import {
+  CATALOG_FILTER_CHIPS,
+  DEFAULT_CATALOG_PAGE_SIZE,
+  filterAndPaginateRemoteCatalog,
+  getCatalogProjectLabel,
+  mapStoreLayerIdsToProjects,
+  normalizeRemoteCatalogPack,
+  selectAreaDownloadPacks,
+  type CatalogFilterCategoryId,
+} from './remote_catalog_filter';
 import {
   buildReceiverLayerChecklist,
   evaluateShareGuardrails,
@@ -500,7 +511,7 @@ async function initCompanionApp(): Promise<void> {
   const appUpdateSubEl = document.getElementById('app-update-sub');
   const appUpdateLinkEl = document.getElementById('app-update-link') as HTMLAnchorElement | null;
   const btnAppUpdateDismiss = document.getElementById('btn-app-update-dismiss') as HTMLButtonElement | null;
-  const CURRENT_APP_VERSION = '0.1.0';
+  const CURRENT_APP_VERSION = '0.1.1';
   let appUpdateDismissed = false;
   let allowR2OnMeteredPolicy = false;
   let r2PausedForMetered = false;
@@ -553,7 +564,12 @@ async function initCompanionApp(): Promise<void> {
   const mapsDownloadStatusEl = document.getElementById('maps-download-status') as HTMLElement | null;
   const mapsProgressTrack = document.getElementById('maps-progress-track') as HTMLElement | null;
   const mapsProgressFill = document.getElementById('maps-progress-fill') as HTMLElement | null;
+  const mapsCatalogControlsEl = document.getElementById('maps-catalog-controls') as HTMLElement | null;
+  const mapsCatalogSearchEl = document.getElementById('maps-catalog-search') as HTMLInputElement | null;
+  const mapsCatalogFiltersEl = document.getElementById('maps-catalog-filters') as HTMLElement | null;
+  const mapsCatalogMetaEl = document.getElementById('maps-catalog-meta') as HTMLElement | null;
   const mapsCatalogListEl = document.getElementById('maps-catalog-list');
+  const mapsCatalogPagerEl = document.getElementById('maps-catalog-pager') as HTMLElement | null;
   const offlineStorageSummaryEl = document.getElementById('offline-storage-summary');
   const btnClearSlices = document.getElementById('btn-clear-slices') as HTMLButtonElement | null;
   const btnAddSafFolder = document.getElementById('btn-add-saf-folder') as HTMLButtonElement | null;
@@ -953,6 +969,11 @@ async function initCompanionApp(): Promise<void> {
 
   let pendingRequiresUnmetered = false;
   let layerStoreCtrl: LayerStoreController | null = null;
+  let activeStoreLayerIds = new Set<StoreLayerId>();
+  let rawDiscoveredPacks: RemoteCatalogPack[] = [];
+  let catalogFilterCategory: CatalogFilterCategoryId = 'all';
+  let catalogSearchQuery = '';
+  let catalogVisibleLimit = DEFAULT_CATALOG_PAGE_SIZE;
 
   // Collapsible Bottom Sheet controller (CLOSED by default on launch)
   const openSheet = (tab: SheetTab | null) => {
@@ -2921,13 +2942,16 @@ async function initCompanionApp(): Promise<void> {
   };
 
   const getSelectedLayerProjects = (): ArchiveProjectKind[] => {
-    const projects: ArchiveProjectKind[] = [];
-    if ((document.getElementById('layer-terrain') as HTMLInputElement | null)?.checked) projects.push('terrain');
-    if ((document.getElementById('layer-trails') as HTMLInputElement | null)?.checked) projects.push('trails');
-    if ((document.getElementById('layer-imagery') as HTMLInputElement | null)?.checked) projects.push('imagery');
-    if ((document.getElementById('layer-marine') as HTMLInputElement | null)?.checked) projects.push('marinezim');
-    if ((document.getElementById('layer-streetzim') as HTMLInputElement | null)?.checked) projects.push('streetzim');
-    return projects;
+    const projects = new Set<ArchiveProjectKind>(mapStoreLayerIdsToProjects(activeStoreLayerIds));
+    if ((document.getElementById('layer-terrain') as HTMLInputElement | null)?.checked) projects.add('terrain');
+    if ((document.getElementById('layer-trails') as HTMLInputElement | null)?.checked) projects.add('trails');
+    if ((document.getElementById('layer-imagery') as HTMLInputElement | null)?.checked) projects.add('imagery');
+    if ((document.getElementById('layer-marine') as HTMLInputElement | null)?.checked) projects.add('marinezim');
+    if ((document.getElementById('layer-ham') as HTMLInputElement | null)?.checked) projects.add('ham');
+    if ((document.getElementById('layer-streetzim') as HTMLInputElement | null)?.checked) projects.add('streetzim');
+    if ((document.getElementById('layer-routing') as HTMLInputElement | null)?.checked) projects.add('routing');
+    if ((document.getElementById('layer-addresses') as HTMLInputElement | null)?.checked) projects.add('addresses');
+    return Array.from(projects);
   };
 
   const computePaceEstimatedMb = (coreDensityPerSqMi: number): number => {
@@ -3406,22 +3430,29 @@ async function initCompanionApp(): Promise<void> {
     showToast('Selection cleared');
   });
 
-  const layerBindings: Array<[string, ArchiveProjectKind | null]> = [
-    ['layer-terrain', 'terrain'],
-    ['layer-trails', 'trails'],
-    ['layer-imagery', 'imagery'],
-    ['layer-marine', 'marinezim'],
-    ['layer-ham', null],
-    ['layer-streetzim', 'streetzim'],
+  const layerBindings: Array<[string, ArchiveProjectKind | null, StoreLayerId[]]> = [
+    ['layer-terrain', 'terrain', ['terrain_base', 'terrain_lidar']],
+    ['layer-trails', 'trails', ['trails_fed', 'trails_osm']],
+    ['layer-imagery', 'imagery', ['imagery']],
+    ['layer-marine', 'marinezim', ['marine_charts', 'marine_bathy']],
+    ['layer-ham', 'ham', ['ham']],
+    ['layer-streetzim', 'streetzim', ['streetzim']],
+    ['layer-routing', 'routing', ['routing']],
+    ['layer-addresses', 'addresses', ['addresses']],
   ];
-  for (const [elId, kind] of layerBindings) {
+  for (const [elId, kind, mappedStoreIds] of layerBindings) {
     const el = document.getElementById(elId) as HTMLInputElement | null;
     el?.addEventListener('change', () => {
       if (kind) picker.toggleLayer(kind, el.checked);
+      for (const sid of mappedStoreIds) {
+        if (el.checked) activeStoreLayerIds.add(sid);
+        else activeStoreLayerIds.delete(sid);
+      }
       if (elId === 'layer-marine' && layerMarineUhdWrap) {
         layerMarineUhdWrap.hidden = !el.checked;
         if (!el.checked && layerMarineUhdChk?.checked) {
           layerMarineUhdChk.checked = false;
+          activeStoreLayerIds.delete('marine_s102_uhd');
           picker.setPaceMarineUhdEnabled(false);
         }
       }
@@ -3429,10 +3460,14 @@ async function initCompanionApp(): Promise<void> {
     });
   }
   layerMarineUhdChk?.addEventListener('change', () => {
+    if (layerMarineUhdChk.checked) activeStoreLayerIds.add('marine_s102_uhd');
+    else activeStoreLayerIds.delete('marine_s102_uhd');
     picker.setPaceMarineUhdEnabled(layerMarineUhdChk.checked);
     updateSizeEstimate();
   });
   layerTerrainUhdChk?.addEventListener('change', () => {
+    if (layerTerrainUhdChk.checked) activeStoreLayerIds.add('terrain_uhd');
+    else activeStoreLayerIds.delete('terrain_uhd');
     picker.setPaceTerrainUhdEnabled(layerTerrainUhdChk.checked);
     updateSizeEstimate();
   });
@@ -4215,76 +4250,126 @@ async function initCompanionApp(): Promise<void> {
     }
   };
 
-  const renderDiscoveredMaps = (packs: RemoteCatalogPack[]) => {
-    const mapPacks = packs.filter((p) => p.project !== 'knowledge');
-    const hiddenKnowledgeCount = packs.length - mapPacks.length;
-    discoveredRemotePacks = mapPacks;
-    syncMarineUhdIndicators();
+  const renderCatalogBrowseView = () => {
     if (!mapsCatalogListEl) return;
-    if (mapPacks.length === 0) {
-      mapsCatalogListEl.innerHTML = hiddenKnowledgeCount > 0
-        ? `<li style="justify-content:center;color:var(--muted);">No map packs found (${hiddenKnowledgeCount} knowledge archive${hiddenKnowledgeCount === 1 ? '' : 's'} hidden).</li>`
+    const center = map?.getCenter() ?? { lng: -113.0263, lat: 37.2982 };
+    const browse = filterAndPaginateRemoteCatalog(rawDiscoveredPacks, {
+      category: catalogFilterCategory,
+      query: catalogSearchQuery,
+      center: { lat: center.lat, lng: center.lng },
+      limit: catalogVisibleLimit,
+    });
+    discoveredRemotePacks = browse.allMapPacks;
+    syncMarineUhdIndicators();
+
+    if (browse.allMapPacks.length === 0) {
+      if (mapsCatalogControlsEl) mapsCatalogControlsEl.hidden = true;
+      if (mapsCatalogPagerEl) {
+        mapsCatalogPagerEl.hidden = true;
+        mapsCatalogPagerEl.innerHTML = '';
+      }
+      mapsCatalogListEl.innerHTML = browse.hiddenKnowledgeCount > 0
+        ? `<li style="justify-content:center;color:var(--muted);">No map packs found (${browse.hiddenKnowledgeCount} knowledge archive${browse.hiddenKnowledgeCount === 1 ? '' : 's'} hidden).</li>`
         : '<li style="justify-content:center;color:var(--muted);">No maps found at this server yet.</li>';
       return;
     }
 
-    const US_STATE_CENTROIDS: Record<string, [number, number]> = {
-      al: [32.8, -86.8], ak: [64.2, -152.5], az: [34.0, -111.1], ar: [34.8, -92.2],
-      ca: [36.8, -119.4], co: [39.1, -105.4], ct: [41.6, -72.7], de: [38.9, -75.5],
-      fl: [27.7, -81.5], ga: [32.2, -82.9], hi: [19.9, -155.6], id: [44.1, -114.7],
-      il: [40.6, -89.4], in: [40.3, -86.1], ia: [41.9, -93.1], ks: [39.0, -98.5],
-      ky: [37.8, -84.3], la: [30.9, -91.9], me: [45.3, -69.4], md: [39.0, -76.6],
-      ma: [42.4, -71.4], mi: [44.3, -85.6], mn: [46.7, -94.7], ms: [32.4, -89.4],
-      mo: [37.9, -91.8], mt: [46.9, -110.4], ne: [41.5, -99.9], nv: [38.8, -116.4],
-      nh: [43.2, -71.6], nj: [40.1, -74.4], nm: [34.5, -105.9], ny: [43.3, -74.2],
-      nc: [35.8, -79.0], nd: [47.5, -101.0], oh: [40.4, -82.9], ok: [35.0, -97.1],
-      or: [43.8, -120.6], pa: [41.2, -77.2], ri: [41.6, -71.5], sc: [33.8, -81.2],
-      sd: [43.9, -99.9], tn: [35.5, -86.6], tx: [31.9, -99.9], ut: [39.3, -111.1],
-      vt: [44.6, -72.6], va: [37.4, -78.7], wa: [47.8, -120.7], wv: [38.6, -80.5],
-      wi: [43.8, -88.8], wy: [43.1, -107.6],
-    };
-    const center = map?.getCenter() ?? { lng: -113.0263, lat: 37.2982 };
-    const packDistanceMi = (p: RemoteCatalogPack): number => {
-      if (p.bounds && p.bounds.length === 4) {
-        const [w, s, e, n] = p.bounds;
-        if (center.lng >= w && center.lng <= e && center.lat >= s && center.lat <= n) return 0;
-        return haversineMiles(center.lat, center.lng, (s + n) / 2, (w + e) / 2);
-      }
-      const m = `${p.region} ${p.filename}`.toLowerCase().match(/(?:^|[_-])us[_-]([a-z]{2})(?:[_.-]|$)/);
-      if (m && m[1] in US_STATE_CENTROIDS) {
-        const [lat, lon] = US_STATE_CENTROIDS[m[1]];
-        return haversineMiles(center.lat, center.lng, lat, lon);
-      }
-      return 99999;
-    };
-    const sorted = [...mapPacks].sort((a, b) => {
-      const aBase = a.filename.includes('world_base') || a.project === 'basemap' ? 0 : 1;
-      const bBase = b.filename.includes('world_base') || b.project === 'basemap' ? 0 : 1;
-      if (aBase !== bBase) return aBase - bBase;
-      const dDiff = packDistanceMi(a) - packDistanceMi(b);
-      if (Math.abs(dDiff) > 5) return dDiff;
-      const rank = (p: RemoteCatalogPack) => (p.project === 'terrain' ? 0 : p.project === 'imagery' ? 1 : 2);
-      return rank(a) - rank(b) || a.filename.localeCompare(b.filename);
-    });
-    mapsCatalogListEl.innerHTML = sorted
-      .slice(0, 30)
-      .map((p) => {
-        const sizeLabel = p.sizeBytes ? formatBytesCompact(p.sizeBytes) : p.project;
-        return (
-          `<li>` +
-          `<div style="min-width:0;flex:1;"><strong style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.title)}</strong>` +
-          `<span class="meta telemetry-num">${escapeHtml(p.project)} · ${escapeHtml(sizeLabel)}</span></div>` +
-          `<button type="button" class="btn primary" style="min-height:44px;padding:0 12px;font-size:12px;" data-remote-dl="${escapeHtml(p.filename)}">Get</button>` +
-          `</li>`
-        );
-      })
-      .join('');
-    mapsCatalogListEl.querySelectorAll<HTMLButtonElement>('[data-remote-dl]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const target = mapPacks.find((x) => x.filename === btn.dataset.remoteDl);
-        if (target) void downloadAndMountPack(target);
+    if (mapsCatalogControlsEl) mapsCatalogControlsEl.hidden = false;
+    if (mapsCatalogSearchEl && mapsCatalogSearchEl.placeholder !== `Search ${browse.allMapPacks.length} packs (e.g. routing, Utah, Zion)…`) {
+      mapsCatalogSearchEl.placeholder = `Search ${browse.allMapPacks.length} packs (e.g. routing, Utah, Zion)…`;
+    }
+
+    if (mapsCatalogFiltersEl) {
+      const visibleChips = CATALOG_FILTER_CHIPS.filter(
+        (c) => c.id === 'all' || c.id === catalogFilterCategory || (browse.categoryCounts[c.id] ?? 0) > 0,
+      );
+      mapsCatalogFiltersEl.innerHTML = visibleChips
+        .map((c) => {
+          const count = browse.categoryCounts[c.id] ?? 0;
+          const active = c.id === catalogFilterCategory;
+          return (
+            `<button type="button" class="chip-btn${active ? ' active' : ''}" data-catalog-cat="${escapeHtml(c.id)}" aria-pressed="${active ? 'true' : 'false'}">` +
+            `${escapeHtml(c.label)} <span class="meta telemetry-num">(${count})</span>` +
+            `</button>`
+          );
+        })
+        .join('');
+      mapsCatalogFiltersEl.querySelectorAll<HTMLButtonElement>('[data-catalog-cat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cat = btn.dataset.catalogCat as CatalogFilterCategoryId | undefined;
+          if (!cat) return;
+          catalogFilterCategory = cat;
+          catalogVisibleLimit = DEFAULT_CATALOG_PAGE_SIZE;
+          renderCatalogBrowseView();
+        });
       });
-    });
+    }
+
+    if (mapsCatalogMetaEl) {
+      const catLabel = catalogFilterCategory === 'all' ? 'packs' : `${getCatalogProjectLabel(catalogFilterCategory)} packs`;
+      const queryPart = catalogSearchQuery.trim() ? ` matching “${catalogSearchQuery.trim()}”` : '';
+      mapsCatalogMetaEl.textContent = browse.filtered.length === 0
+        ? `0 ${catLabel}${queryPart}`
+        : `Showing ${browse.visible.length} of ${browse.filtered.length} ${catLabel}${queryPart}`;
+    }
+
+    if (browse.visible.length === 0) {
+      mapsCatalogListEl.innerHTML =
+        `<li style="justify-content:center;color:var(--muted);">No matching packs. Try clearing your search or switching category.</li>`;
+    } else {
+      mapsCatalogListEl.innerHTML = browse.visible
+        .map((p) => {
+          const projectLabel = getCatalogProjectLabel(p.project);
+          const sizeLabel = p.sizeBytes ? formatBytesCompact(p.sizeBytes) : projectLabel;
+          return (
+            `<li data-catalog-project="${escapeHtml(p.project)}" data-catalog-file="${escapeHtml(p.filename)}">` +
+            `<div style="min-width:0;flex:1;"><strong style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.title)}</strong>` +
+            `<span class="meta telemetry-num">${escapeHtml(projectLabel)} · ${escapeHtml(sizeLabel)}</span></div>` +
+            `<button type="button" class="btn primary" style="min-height:44px;padding:0 12px;font-size:12px;" data-remote-dl="${escapeHtml(p.filename)}">Get</button>` +
+            `</li>`
+          );
+        })
+        .join('');
+      mapsCatalogListEl.querySelectorAll<HTMLButtonElement>('[data-remote-dl]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = browse.allMapPacks.find((x) => x.filename === btn.dataset.remoteDl);
+          if (target) void downloadAndMountPack(target);
+        });
+      });
+    }
+
+    if (mapsCatalogPagerEl) {
+      if (browse.hasMore) {
+        const nextStep = Math.min(DEFAULT_CATALOG_PAGE_SIZE, browse.remainingCount);
+        mapsCatalogPagerEl.hidden = false;
+        mapsCatalogPagerEl.innerHTML =
+          `<button type="button" id="btn-catalog-show-more" class="btn" style="flex:1;">Show ${nextStep} more</button>` +
+          `<button type="button" id="btn-catalog-show-all" class="btn" style="flex:1;">Show all (${browse.filtered.length})</button>`;
+        mapsCatalogPagerEl.querySelector<HTMLButtonElement>('#btn-catalog-show-more')?.addEventListener('click', () => {
+          catalogVisibleLimit += DEFAULT_CATALOG_PAGE_SIZE;
+          renderCatalogBrowseView();
+        });
+        mapsCatalogPagerEl.querySelector<HTMLButtonElement>('#btn-catalog-show-all')?.addEventListener('click', () => {
+          catalogVisibleLimit = browse.filtered.length;
+          renderCatalogBrowseView();
+        });
+      } else {
+        mapsCatalogPagerEl.hidden = true;
+        mapsCatalogPagerEl.innerHTML = '';
+      }
+    }
+  };
+
+  mapsCatalogSearchEl?.addEventListener('input', () => {
+    catalogSearchQuery = mapsCatalogSearchEl.value;
+    catalogVisibleLimit = DEFAULT_CATALOG_PAGE_SIZE;
+    renderCatalogBrowseView();
+  });
+
+  const renderDiscoveredMaps = (packs: RemoteCatalogPack[]) => {
+    rawDiscoveredPacks = packs.map(normalizeRemoteCatalogPack);
+    catalogVisibleLimit = DEFAULT_CATALOG_PAGE_SIZE;
+    renderCatalogBrowseView();
   };
 
   const loadMapsFromServer = async (urlRaw?: string): Promise<RemoteCatalogPack[]> => {
@@ -4757,9 +4842,14 @@ async function initCompanionApp(): Promise<void> {
     mapsConfirmListEl.innerHTML = pendingDownloadQueue
       .map((p) => {
         const checked = defaultChecked.has(p.filename) ? 'checked' : '';
-        const sizeLabel = p.sizeBytes ? formatBytesCompact(p.sizeBytes) : p.project;
+        const projectLabel = getCatalogProjectLabel(p.project);
+        const sizeLabel = p.sizeBytes ? formatBytesCompact(p.sizeBytes) : projectLabel;
         const locTag = pendingConfirmTags.get(p.filename);
-        const locBadge = locTag ? ` · ${escapeHtml(locTag)}` : '';
+        const locBadge = locTag
+          ? locTag === 'Covers center' || locTag === 'CONUS highway backbone'
+            ? ` · <strong>${escapeHtml(locTag)}</strong>`
+            : ` · ${escapeHtml(locTag)}`
+          : '';
         const uhdBadge = isMarineUhdOverlayArchive(p)
           ? ' · <strong>UHD S-102</strong>'
           : isTerrainUhdOverlayArchive(p)
@@ -4771,8 +4861,8 @@ async function initCompanionApp(): Promise<void> {
             : '';
         const canSlicePack = packSupportsRangeSlice(p, activeSeedBootstrap?.httpMirrors ?? []);
         const meta = useSlice && canSlicePack
-          ? `${escapeHtml(p.project)} · <strong>Area Slice</strong> (from ${escapeHtml(sizeLabel)})${uhdBadge}${locBadge}`
-          : `${escapeHtml(p.project)} · ${escapeHtml(sizeLabel)}${(p.sizeBytes ?? 0) > MAX_AUTO_SMALL_BYTES ? ' · <strong>Large</strong>' : ''}${uhdBadge}${locBadge}`;
+          ? `${escapeHtml(projectLabel)} · <strong>Area Slice</strong> (from ${escapeHtml(sizeLabel)})${uhdBadge}${locBadge}`
+          : `${escapeHtml(projectLabel)} · ${escapeHtml(sizeLabel)}${(p.sizeBytes ?? 0) > MAX_AUTO_SMALL_BYTES ? ' · <strong>Large</strong>' : ''}${uhdBadge}${locBadge}`;
         return (
           `<li style="padding:0 6px;">` +
           `<label class="ns-switch-row" style="width:100%;padding:4px 4px;">` +
@@ -4864,82 +4954,6 @@ async function initCompanionApp(): Promise<void> {
     const desiredProjects = new Set<ArchiveProjectKind>(getSelectedLayerProjects());
     try {
       const packs = await resolveCatalogForDownload(serverUrl);
-      const hasAnyBounds = packs.some((p) => Array.isArray(p.bounds) && p.bounds.length === 4);
-      const intersects = (a: [number, number, number, number], b?: [number, number, number, number]) =>
-        b && b.length === 4 ? !(b[2] < a[0] || b[0] > a[2] || b[3] < a[1] || b[1] > a[3]) : false;
-
-      const isMarineUhdPack = (p: RemoteCatalogPack): boolean =>
-        isMarineUhdOverlayArchive(p);
-      const isTerrainUhdPack = (p: RemoteCatalogPack): boolean =>
-        isTerrainUhdOverlayArchive(p);
-      const isMarinePack = (p: RemoteCatalogPack): boolean =>
-        p.project === 'marine' || p.project === 'marinezim' || /marinezim/i.test(p.filename) || isMarineUhdPack(p);
-      const isBaseMarinePack = (p: RemoteCatalogPack): boolean =>
-        isMarinePack(p) && !isMarineUhdPack(p);
-      const wantsMarineUhd = Boolean(layerMarineUhdChk?.checked);
-      const wantsTerrainUhd = Boolean(layerTerrainUhdChk?.checked);
-      const terrainUhdMatchesTarget = (p: RemoteCatalogPack, targetBox: [number, number, number, number]): boolean => {
-        if (!isTerrainUhdPack(p)) return false;
-        if (Array.isArray(p.uhdCoverageBoxes) && p.uhdCoverageBoxes.length > 0) {
-          return p.uhdCoverageBoxes.some((box) => intersects(targetBox, box));
-        }
-        return intersects(targetBox, p.bounds);
-      };
-      const marineMatchesTarget = (p: RemoteCatalogPack, targetBox: [number, number, number, number]): boolean => {
-        if (!isMarinePack(p)) return false;
-        if (Array.isArray(p.uhdCoverageBoxes) && p.uhdCoverageBoxes.length > 0) {
-          return p.uhdCoverageBoxes.some((box) => intersects(targetBox, box));
-        }
-        if (Array.isArray(p.bounds) && p.bounds.length === 4) {
-          return intersects(targetBox, p.bounds);
-        }
-        // Fallback region matching for older server catalogs missing bounds on marine packs
-        const key = `${p.filename} ${p.region ?? ''}`.toLowerCase();
-        if (/(?:us_se_fl|fl_keys|keys|_fl\b|-fl\b|florida)/.test(key)) {
-          return intersects(targetBox, [-88.0, 24.0, -79.5, 31.2]);
-        }
-        return currentProfile === 'marine';
-      };
-
-      const selectedByName = new Map<string, RemoteCatalogPack>();
-      const mapOnlyPacks = packs.filter((p) => p.project !== 'basemap' && p.project !== 'viewer' && p.project !== 'knowledge');
-      if (hasAnyBounds) {
-        for (const target of targets) {
-          const hits = mapOnlyPacks.filter(
-            (p) =>
-              intersects(target.bbox, p.bounds) ||
-              marineMatchesTarget(p, target.bbox) ||
-              terrainUhdMatchesTarget(p, target.bbox),
-          );
-          const preferred = desiredProjects.size > 0
-            ? hits.filter((p) => {
-                if (isMarineUhdPack(p)) return wantsMarineUhd;
-                if (isTerrainUhdPack(p)) return wantsTerrainUhd;
-                return (
-                  desiredProjects.has(p.project as ArchiveProjectKind) ||
-                  p.project === 'imagery' ||
-                  isBaseMarinePack(p)
-                );
-              })
-            : hits.filter((p) => (!isMarineUhdPack(p) || wantsMarineUhd) && (!isTerrainUhdPack(p) || wantsTerrainUhd));
-          for (const p of (preferred.length > 0 ? preferred : hits)) {
-            selectedByName.set(p.filename, p);
-          }
-        }
-      }
-
-      if (selectedByName.size === 0) {
-        const fallback =
-          mapOnlyPacks.find((p) => p.project === 'terrain' && targets.some((t) => intersects(t.bbox, p.bounds))) ||
-          mapOnlyPacks.find((p) => p.project === 'terrain') ||
-          mapOnlyPacks[0];
-        if (!fallback) {
-          showToast('No matching map packs found on server.');
-          return;
-        }
-        selectedByName.set(fallback.filename, fallback);
-      }
-
       // Compute focus point (PACE center -> Polygon centroid -> map center) for smart pack ranking
       const pacePins = picker.getBullseyeLocations();
       if (pacePins.length > 0) {
@@ -4954,37 +4968,31 @@ async function initCompanionApp(): Promise<void> {
       }
       const focusPt = gpsFocusPoint;
       const targetBox = picker.getCombinedBbox();
-
-      const containsPt = (b: [number, number, number, number] | undefined, pt: [number, number]): boolean =>
-        Boolean(b && b.length === 4 && pt[0] >= b[0] && pt[0] <= b[2] && pt[1] >= b[1] && pt[1] <= b[3]);
-
-      const coverageFraction = (b: [number, number, number, number] | undefined, target: [number, number, number, number]): number => {
-        if (!b || b.length !== 4) return 0;
-        const ixW = Math.max(b[0], target[0]);
-        const ixS = Math.max(b[1], target[1]);
-        const ixE = Math.min(b[2], target[2]);
-        const ixN = Math.min(b[3], target[3]);
-        if (ixE <= ixW || ixN <= ixS) return 0;
-        const interArea = (ixE - ixW) * (ixN - ixS);
-        const targetArea = Math.max(1e-6, (target[2] - target[0]) * (target[3] - target[1]));
-        return Math.min(1, interArea / targetArea);
-      };
-
-      pendingConfirmTags.clear();
-      const sorted = Array.from(selectedByName.values()).sort((a, b) => {
-        const aHit = containsPt(a.bounds, focusPt) ? 1 : 0;
-        const bHit = containsPt(b.bounds, focusPt) ? 1 : 0;
-        if (aHit !== bHit) return bHit - aHit;
-        const covDiff = coverageFraction(b.bounds, targetBox) - coverageFraction(a.bounds, targetBox);
-        if (Math.abs(covDiff) > 0.15) return covDiff > 0 ? 1 : -1;
-        return (a.sizeBytes ?? Number.MAX_SAFE_INTEGER) - (b.sizeBytes ?? Number.MAX_SAFE_INTEGER);
+      const activeMirrors = activeSeedBootstrap?.httpMirrors ?? [];
+      const selection = selectAreaDownloadPacks({
+        packs,
+        targets,
+        focusPoint: focusPt,
+        combinedBbox: targetBox,
+        activeStoreLayerIds,
+        desiredProjects,
+        wantsTerrainUhd: Boolean(layerTerrainUhdChk?.checked),
+        wantsMarineUhd: Boolean(layerMarineUhdChk?.checked),
+        isMarineProfile: currentProfile === 'marine',
+        packSupportsRangeSlice: (p) => packSupportsRangeSlice(p, activeMirrors),
       });
-      for (const p of sorted) {
-        pendingConfirmTags.set(p.filename, containsPt(p.bounds, focusPt) ? '<strong>Covers center</strong>' : 'Edge overlap');
+
+      if (selection.sorted.length === 0) {
+        showToast('No matching map packs found on server.');
+        return;
       }
 
-      const activeMirrors = activeSeedBootstrap?.httpMirrors ?? [];
-      const canSlice = sorted.some((p) => packSupportsRangeSlice(p, activeMirrors));
+      const { sorted, defaultChecked, tags, canSlice } = selection;
+      pendingConfirmTags.clear();
+      for (const [k, v] of tags.entries()) {
+        pendingConfirmTags.set(k, v);
+      }
+
       if (mapsConfirmSliceRowEl) mapsConfirmSliceRowEl.hidden = !canSlice;
       if (chkConfirmRangeSlice) chkConfirmRangeSlice.checked = canSlice;
       if (mapsConfirmSliceHintEl) {
@@ -4994,60 +5002,7 @@ async function initCompanionApp(): Promise<void> {
 
       const totalAreaSqMi = targets.reduce((acc, t) => acc + (t.areaSqMi || 0), 0);
       const isOversizedSlice = canSlice && totalAreaSqMi > 2500;
-      const autoCheckImagery = desiredProjects.has('imagery');
-
       const MAX_AUTO_SMALL_BYTES = 500 * 1024 * 1024; // 500 MB
-      const smallPacks = sorted.filter((p) => (p.sizeBytes ?? 0) > 0 && (p.sizeBytes ?? 0) <= MAX_AUTO_SMALL_BYTES && containsPt(p.bounds, focusPt));
-      const defaultChecked = new Set<string>();
-      if (canSlice) {
-        // Always auto-check the #1 covering terrain pack AND the #1 covering imagery pack when slicing
-        const bestTerrain =
-          sorted.find((p) => p.project === 'terrain' && containsPt(p.bounds, focusPt) && (p.sizeBytes ?? 0) > 100 * 1024 * 1024) ??
-          sorted.find((p) => p.project === 'terrain' && containsPt(p.bounds, focusPt)) ??
-          sorted.find((p) => p.project === 'terrain');
-        if (bestTerrain) defaultChecked.add(bestTerrain.filename);
-
-        const bestParkTerrain = sorted.find(
-          (p) => p.project === 'terrain' && containsPt(p.bounds, focusPt) && (p.sizeBytes ?? 0) > 0 && (p.sizeBytes ?? 0) <= 100 * 1024 * 1024,
-        );
-        if (bestParkTerrain) defaultChecked.add(bestParkTerrain.filename);
-
-        const bestImagery =
-          sorted.find((p) => p.project === 'imagery' && packSupportsRangeSlice(p, activeMirrors) && containsPt(p.bounds, focusPt)) ??
-          sorted.find((p) => p.project === 'imagery' && containsPt(p.bounds, focusPt)) ??
-          sorted.find((p) => p.project === 'imagery' && packSupportsRangeSlice(p, activeMirrors)) ??
-          (autoCheckImagery ? sorted.find((p) => p.project === 'imagery') : undefined);
-        if (bestImagery) defaultChecked.add(bestImagery.filename);
-
-        const bestMarine =
-          sorted.find((p) => isBaseMarinePack(p) && containsPt(p.bounds, focusPt)) ??
-          sorted.find((p) => isBaseMarinePack(p));
-        if (bestMarine && (currentProfile === 'marine' || targets.some((t) => marineMatchesTarget(bestMarine, t.bbox)))) {
-          defaultChecked.add(bestMarine.filename);
-        }
-        if (wantsMarineUhd) {
-          for (const p of sorted) {
-            if (isMarineUhdPack(p) && targets.some((t) => marineMatchesTarget(p, t.bbox))) {
-              defaultChecked.add(p.filename);
-            }
-          }
-        }
-        if (wantsTerrainUhd) {
-          for (const p of sorted) {
-            if (isTerrainUhdPack(p) && targets.some((t) => terrainUhdMatchesTarget(p, t.bbox))) {
-              defaultChecked.add(p.filename);
-            }
-          }
-        }
-
-        if (defaultChecked.size === 0 && sorted[0]) {
-          defaultChecked.add(sorted[0].filename);
-        }
-      } else if (smallPacks.length > 0) {
-        for (const p of smallPacks.slice(0, 3)) defaultChecked.add(p.filename);
-      } else {
-        defaultChecked.add(sorted[0].filename);
-      }
       const hasLargeDefault = !canSlice && sorted.some((p) => defaultChecked.has(p.filename) && (p.sizeBytes ?? 0) > MAX_AUTO_SMALL_BYTES);
 
       pendingDownloadQueue = sorted;
@@ -6401,6 +6356,7 @@ async function initCompanionApp(): Promise<void> {
       getDeviceStorageInfo: fetchStorageInfo,
       getNetworkStatus: fetchNetworkStatus,
       onCartChanged: (activeIds, est, bundleViewer) => {
+        activeStoreLayerIds = new Set(activeIds);
         const setChk = (id: string, val: boolean) => {
           const el = document.getElementById(id) as HTMLInputElement | null;
           if (el) el.checked = val;
@@ -6411,8 +6367,13 @@ async function initCompanionApp(): Promise<void> {
         const hasImagery = activeIds.has('imagery');
         const hasMarine = activeIds.has('marine_charts') || activeIds.has('marine_bathy');
         const hasMarineUhd = activeIds.has('marine_s102_uhd');
-        const hasHam = activeIds.has('ham') || activeIds.has('rf_clutter');
+        const hasHam = activeIds.has('ham');
         const hasStreets = activeIds.has('streetzim');
+        const hasRouting = activeIds.has('routing');
+        const hasAddresses = activeIds.has('addresses');
+        const hasPois = activeIds.has('pois_core') || activeIds.has('pois_osm');
+        const hasBoundaries = activeIds.has('boundaries');
+        const hasLandcover = activeIds.has('landcover') || activeIds.has('rf_clutter');
 
         setChk('layer-terrain', hasTerrain);
         setChk('layer-terrain-uhd', hasTerrainUhd);
@@ -6422,6 +6383,8 @@ async function initCompanionApp(): Promise<void> {
         setChk('layer-marine-uhd', hasMarineUhd);
         setChk('layer-ham', hasHam);
         setChk('layer-streetzim', hasStreets);
+        setChk('layer-routing', hasRouting);
+        setChk('layer-addresses', hasAddresses);
         if (layerMarineUhdWrap) layerMarineUhdWrap.hidden = !hasMarine;
         if (chkBundleViewer) chkBundleViewer.checked = bundleViewer;
 
@@ -6430,6 +6393,12 @@ async function initCompanionApp(): Promise<void> {
         picker.toggleLayer('imagery', hasImagery);
         picker.toggleLayer('marinezim', hasMarine);
         picker.toggleLayer('streetzim', hasStreets);
+        picker.toggleLayer('routing', hasRouting);
+        picker.toggleLayer('addresses', hasAddresses);
+        picker.toggleLayer('pois', hasPois);
+        picker.toggleLayer('boundaries', hasBoundaries);
+        picker.toggleLayer('landcover', hasLandcover);
+        picker.toggleLayer('ham', hasHam);
         picker.setPaceTerrainUhdEnabled(hasTerrainUhd);
         picker.setPaceMarineUhdEnabled(hasMarineUhd);
         picker.setBundleViewer(bundleViewer);
@@ -6449,7 +6418,7 @@ async function initCompanionApp(): Promise<void> {
               ? `Queued ${opts.layerIds.length} layer(s) (${formatBytesHuman(opts.est.totalBytes)}) for unmetered Wi-Fi.`
               : `Preparing ${opts.layerIds.length} layer(s) (${formatBytesHuman(opts.est.totalBytes)}) for ${opts.areaMode}…`;
         }
-        if (nativeBridge.isNative) {
+        if (nativeBridge.isNative || discoveredRemotePacks.length > 0) {
           btnDownloadArea?.click();
         }
       },

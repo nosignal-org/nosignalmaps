@@ -4,7 +4,6 @@ import {
   type CompareTier,
 } from '../protocol/terrain_relief_proto';
 import {
-  computeViewshedBitmap,
   type ViewshedComputeInput,
   type ViewshedComputeOutput,
   type ViewshedMode,
@@ -89,25 +88,15 @@ async function encodeRgbaToPng(
 }
 
 function runWorkerViewshed(input: ViewshedComputeInput): Promise<ViewshedComputeOutput> {
-  if (typeof Worker === 'undefined') {
-    return Promise.resolve(computeViewshedBitmap(input));
-  }
-  return new Promise<ViewshedComputeOutput>((resolve) => {
-    let worker: Worker | null = null;
-    try {
-      worker = new ViewshedWorker();
-    } catch {
-      resolve(computeViewshedBitmap(input));
-      return;
-    }
-
+  return new Promise<ViewshedComputeOutput>((resolve, reject) => {
+    const worker = new ViewshedWorker();
     worker.onmessage = (ev: MessageEvent<ViewshedComputeOutput>) => {
-      worker?.terminate();
+      worker.terminate();
       resolve(ev.data);
     };
-    worker.onerror = () => {
-      worker?.terminate();
-      resolve(computeViewshedBitmap(input));
+    worker.onerror = (err) => {
+      worker.terminate();
+      reject(err instanceof Error ? err : new Error('Viewshed worker failed'));
     };
 
     const gridCopy = input.grid.slice();

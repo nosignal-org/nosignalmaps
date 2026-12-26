@@ -522,4 +522,95 @@ final class LanDiscoveryAndDownloaderTests: XCTestCase {
         XCTAssertFalse(wifiReq.allowsExpensiveNetworkAccess)
         XCTAssertFalse(wifiReq.allowsConstrainedNetworkAccess)
     }
+
+    func testRemoteCatalogParserNormalizesR2StreetsRoutingAddressesMarineAndLayerKindFallback() throws {
+        let catalogJson = """
+        {
+          "packs": [
+            {
+              "filename": "nosignal_streets_us_ut_2026-12.zim",
+              "project": "streets",
+              "layer_kind": "streets",
+              "r2_key": "packs/maps/streets/2026-12/nosignal_streets_us_ut_2026-12.zim",
+              "size_bytes": 152000000,
+              "bounds": [-114.053, 36.9979, -109.0411, 42.0016],
+              "sliceable": true
+            },
+            {
+              "filename": "nosignal_routing_us_ut_2026-12.zim",
+              "project": "routing",
+              "layer_kind": "routing",
+              "has_routing": true,
+              "routing_modes": ["drive", "walk", "bike"],
+              "size_bytes": 80944050,
+              "bounds": [-114.053, 36.9979, -109.0411, 42.0016],
+              "sliceable": false
+            },
+            {
+              "filename": "nosignal_addresses_us_ut_2026-12.zim",
+              "project": "addresses",
+              "layer_kind": "addresses",
+              "size_bytes": 12400000,
+              "bounds": [-114.053, 36.9979, -109.0411, 42.0016],
+              "sliceable": false
+            },
+            {
+              "filename": "marinezim_us_se_fl_keys.zim",
+              "project": "marine",
+              "layer_kind": "marinezim",
+              "size_bytes": 95000000
+            },
+            {
+              "filename": "nosignal_lands_us_ut.zim",
+              "project": "lands",
+              "layer_kind": "boundaries",
+              "size_bytes": 14000000
+            },
+            {
+              "filename": "custom_graph_pack.zim",
+              "project": "terrain",
+              "layer_kind": "routing",
+              "size_bytes": 5000000
+            },
+            {
+              "filename": "custom_addr_pack.zim",
+              "layer_kind": "addresses",
+              "size_bytes": 4000000
+            }
+          ]
+        }
+        """
+
+        let packs = try XCTUnwrap(
+            RemoteCatalogParser.parseCatalogJSON(
+                data: Data(catalogJson.utf8),
+                baseURL: "https://bootstrap.nosignalmaps.com/v1/catalog.json"
+            )
+        )
+        XCTAssertEqual(packs.count, 7)
+
+        // R2 "streets" normalizes to canonical "streetzim"
+        XCTAssertEqual(packs[0].project, "streetzim")
+        XCTAssertEqual(packs[0].layerKind, "streets")
+
+        // Routing preserves project + hasRouting + routingModes in struct & dictionary
+        XCTAssertEqual(packs[1].project, "routing")
+        XCTAssertEqual(packs[1].hasRouting, true)
+        XCTAssertEqual(packs[1].routingModes, ["drive", "walk", "bike"])
+        let rtDict = packs[1].toDictionary()
+        XCTAssertEqual(rtDict["project"] as? String, "routing")
+        XCTAssertEqual(rtDict["hasRouting"] as? Bool, true)
+        XCTAssertEqual(rtDict["routingModes"] as? [String], ["drive", "walk", "bike"])
+
+        // Addresses preserved
+        XCTAssertEqual(packs[2].project, "addresses")
+
+        // "marine" -> "marinezim", "lands" -> "boundaries"
+        XCTAssertEqual(packs[3].project, "marinezim")
+        XCTAssertEqual(packs[4].project, "boundaries")
+
+        // Generic/missing project falls back to layer_kind
+        XCTAssertEqual(packs[5].project, "routing")
+        XCTAssertEqual(packs[6].project, "addresses")
+    }
 }

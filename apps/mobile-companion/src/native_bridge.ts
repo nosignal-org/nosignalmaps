@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { normalizeRemoteCatalogProject } from './remote_catalog_filter';
 
 export interface LoopbackArchiveSummary {
   archiveId: string;
@@ -908,8 +909,14 @@ export class NoSignalNativeBridge {
       const rawPacks = Array.isArray(res.catalogPacks) ? res.catalogPacks : [];
       const catalogPacks: RemoteCatalogPack[] = rawPacks.map((p) => {
         const rec = p as unknown as Record<string, unknown>;
+        const layerKind = typeof p.layerKind === 'string'
+          ? p.layerKind
+          : typeof rec.layer_kind === 'string'
+            ? rec.layer_kind
+            : undefined;
         return {
           ...p,
+          project: normalizeRemoteCatalogProject(p.filename, p.project, layerKind),
           blake3Root: typeof p.blake3Root === 'string' && p.blake3Root
             ? p.blake3Root
             : typeof rec.blake3_root === 'string' && rec.blake3_root
@@ -920,11 +927,7 @@ export class NoSignalNativeBridge {
             : typeof rec.size_bytes === 'number'
               ? rec.size_bytes
               : undefined,
-          layerKind: typeof p.layerKind === 'string'
-            ? p.layerKind
-            : typeof rec.layer_kind === 'string'
-              ? rec.layer_kind
-              : undefined,
+          layerKind,
           hasRouting: typeof p.hasRouting === 'boolean'
             ? p.hasRouting
             : typeof rec.has_routing === 'boolean'
@@ -995,13 +998,15 @@ export class NoSignalNativeBridge {
       const raw = Array.isArray(res?.packs) ? res.packs : [];
       return raw.map((p) => {
         const rec = p as unknown as Record<string, unknown>;
+        const layerKind = typeof p.layerKind === 'string'
+          ? p.layerKind
+          : typeof rec.layer_kind === 'string'
+            ? rec.layer_kind
+            : undefined;
         return {
           ...p,
-          layerKind: typeof p.layerKind === 'string'
-            ? p.layerKind
-            : typeof rec.layer_kind === 'string'
-              ? rec.layer_kind
-              : undefined,
+          project: normalizeRemoteCatalogProject(p.filename, p.project, layerKind),
+          layerKind,
           hasRouting: typeof p.hasRouting === 'boolean'
             ? p.hasRouting
             : typeof rec.has_routing === 'boolean'
@@ -1082,18 +1087,19 @@ export class NoSignalNativeBridge {
           ? rawCovUrl
           : `${cleanBase}${rawCovUrl.startsWith('/') ? '' : '/'}${rawCovUrl}`
         : undefined;
+      const layerKind = p.layerKind ?? p.layer_kind;
       return {
         id: p.filename.replace(/\.zim$/i, ''),
         filename: p.filename,
         title: p.title ?? p.filename,
         region: p.region ?? p.filename.replace(/\.zim$/i, ''),
-        project: p.project ?? 'terrain',
+        project: normalizeRemoteCatalogProject(p.filename, p.project, layerKind),
         url: absUrl,
         idxUrl: absIdx,
         sizeBytes: p.size_bytes,
         bounds: p.bounds,
         tileCount: p.tile_count,
-        layerKind: p.layerKind ?? p.layer_kind,
+        layerKind,
         hasRouting: p.hasRouting ?? p.has_routing,
         routingModes: p.routingModes ?? p.routing_modes,
         coverageUrl: absCovUrl,
@@ -1101,6 +1107,14 @@ export class NoSignalNativeBridge {
           p.uhdCoverageBoxes ?? p.uhd_coverage_boxes ?? p.coverage_boxes,
         ),
         tierZooms: p.tierZooms ?? p.tier_zooms,
+        r2Key: typeof (p as Record<string, unknown>).r2_key === 'string'
+          ? ((p as Record<string, unknown>).r2_key as string).replace(/^\/+/, '') || undefined
+          : typeof (p as Record<string, unknown>).r2Key === 'string'
+            ? ((p as Record<string, unknown>).r2Key as string).replace(/^\/+/, '') || undefined
+            : undefined,
+        sliceable: typeof (p as Record<string, unknown>).sliceable === 'boolean'
+          ? ((p as Record<string, unknown>).sliceable as boolean)
+          : undefined,
       };
     });
   }

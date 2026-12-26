@@ -15,6 +15,10 @@ export type ArchiveProjectKind =
   | 'streetzim'
   | 'routing'
   | 'addresses'
+  | 'pois'
+  | 'boundaries'
+  | 'landcover'
+  | 'ham'
   | 'marinezim'
   | 'knowledge';
 
@@ -83,6 +87,38 @@ export const ARCHIVE_PROJECT_METADATA: Readonly<Record<ArchiveProjectKind, Archi
     licenseBadge: 'CDLA-Permissive-2.0',
     packPattern: 'nosignal_addresses_us_<state>_*.zim',
     description: 'Per-state Overture Maps prefix-sharded street addresses and ZIP5 postcodes with zero ODbL taint.',
+  },
+  pois: {
+    id: 'pois',
+    label: 'POIs & Emergency Gazetteer',
+    shortLabel: 'POIs',
+    licenseBadge: 'Permissive / ODbL',
+    packPattern: 'nosignal_pois_{core,osm}_<region>.zim',
+    description: 'Offline searchable peaks, trailheads, campgrounds, water sources, clinics, and helispots.',
+  },
+  boundaries: {
+    id: 'boundaries',
+    label: 'Public Lands & Open Parcels',
+    shortLabel: 'Public Lands',
+    licenseBadge: 'US Gov PD',
+    packPattern: 'nosignal_lands_<region>.zim',
+    description: 'BLM, USFS, NPS, State, and Tribal/DoD stewardship boundaries with PII-stripped open parcels.',
+  },
+  landcover: {
+    id: 'landcover',
+    label: 'Land Cover & RF Clutter (ESA 10m)',
+    shortLabel: 'Land Cover',
+    licenseBadge: 'CC-BY 4.0',
+    packPattern: 'nosignal_landcover_<region>.zim',
+    description: '10m ESA WorldCover woodland/rock shading and ITU-R P.833 canopy RF attenuation.',
+  },
+  ham: {
+    id: 'ham',
+    label: 'HamZIM Repeaters & Callsigns',
+    shortLabel: 'HAM / RF',
+    licenseBadge: 'Open Gov',
+    packPattern: 'ham_{live,static,callsigns}_<region>.zim',
+    description: 'Offline amateur radio repeaters, SOTA/POTA, Winlink RMS gateways, and FCC/ISED callsign lookup.',
   },
   marinezim: {
     id: 'marinezim',
@@ -386,12 +422,29 @@ export function inferProject(
     proj === 'streetzim' ||
     proj === 'routing' ||
     proj === 'addresses' ||
+    proj === 'pois' ||
+    proj === 'boundaries' ||
+    proj === 'landcover' ||
+    proj === 'ham' ||
     proj === 'marinezim' ||
     proj === 'knowledge'
   ) {
-    return proj;
+    if (proj !== 'terrain') return proj;
   }
   if (proj === 'streets' || proj === 'streets-vector' || proj === 'streets_vector') return 'streetzim';
+  if (proj === 'marine' || proj === 'marine-uhd' || proj === 'marine_uhd' || proj === 'marine-s102-uhd') {
+    return 'marinezim';
+  }
+  if (proj === 'lands' || proj === 'public-lands' || proj === 'public_lands' || proj === 'parcels') {
+    return 'boundaries';
+  }
+  if (proj === 'rf_clutter' || proj === 'rf-clutter' || proj === 'land-cover' || proj === 'land_cover') {
+    return 'landcover';
+  }
+  if (proj === 'poi' || proj === 'pois_core' || proj === 'pois_osm') return 'pois';
+  if (proj === 'hamzim' || proj === 'rf') return 'ham';
+  if (proj === 'ui' || proj === 'ui_pack' || proj === 'apps') return 'viewer';
+  if (proj === 'terrain-uhd' || proj === 'terrain_uhd') return 'terrain';
   if (
     proj === 'routing-szci' ||
     proj === 'routing_szci' ||
@@ -410,15 +463,21 @@ export function inferProject(
   ) {
     return 'addresses';
   }
-  // Backward-compatibility alias for external catalogs emitting the legacy project tag.
-  if (proj === 'terrazim') return 'terrain';
 
   if (lk === 'routing' || lk.startsWith('routing-') || lk.startsWith('routing_')) return 'routing';
   if (lk === 'addresses' || lk === 'address' || lk.includes('address')) return 'addresses';
   if (lk === 'streets' || lk === 'streetzim' || lk.startsWith('streets-')) return 'streetzim';
+  if (lk === 'pois' || lk === 'poi' || lk.startsWith('pois_')) return 'pois';
+  if (lk === 'boundaries' || lk === 'lands') return 'boundaries';
+  if (lk === 'landcover' || lk === 'rf_clutter' || lk === 'rf-clutter') return 'landcover';
+  if (lk === 'ham' || lk === 'hamzim') return 'ham';
+  if (lk === 'viewer' || lk === 'ui') return 'viewer';
   if (lk === 'imagery') return 'imagery';
   if (lk === 'trails') return 'trails';
   if (lk.startsWith('marine')) return 'marinezim';
+
+  // Backward-compatibility alias for external catalogs emitting the legacy project tag.
+  if (proj === 'terrazim' || proj === 'terrain') return 'terrain';
 
   const lower = filename.toLowerCase();
   if (
@@ -465,6 +524,10 @@ export function inferProject(
   ) {
     return 'streetzim';
   }
+  if (lower.startsWith('nosignal_pois') || lower.includes('_pois_')) return 'pois';
+  if (lower.startsWith('nosignal_lands') || lower.startsWith('nosignal_boundaries')) return 'boundaries';
+  if (lower.startsWith('nosignal_landcover') || lower.startsWith('rf_clutter')) return 'landcover';
+  if (lower.startsWith('ham_') || lower.startsWith('hamzim_') || lower.startsWith('nosignal_ham')) return 'ham';
   if (lower.startsWith('marinezim') || lower.startsWith('nosignal_marine')) return 'marinezim';
   return 'terrain';
 }

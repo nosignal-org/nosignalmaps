@@ -30,6 +30,13 @@ from terrazim.mesh.auth import (  # noqa: E402
     _ed25519_scalar_mul,
     verify_ed25519,
 )
+from terrazim.mesh.outboard_verify import (  # noqa: E402
+    BAO_CHUNK_GROUP_BYTES,
+    OutboardVerificationError,
+    default_outboard_path,
+    generate_outboard_file,
+    verify_archive_outboard_pair,
+)
 
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 HEX128_RE = re.compile(r"^[0-9a-f]{128}$")
@@ -372,11 +379,41 @@ def cmd_build_catalog(args: argparse.Namespace) -> int:
         tiers_raw = idx_meta.get("tiers")
         tiers = sorted(tiers_raw.keys()) if isinstance(tiers_raw, dict) else (tiers_raw if isinstance(tiers_raw, list) else [])
         bounds = idx_meta.get("bounds")
-        size_bytes = idx_meta.get("size_bytes") or zim_path.stat().st_size
+        actual_disk_size = zim_path.stat().st_size
+        size_bytes = idx_meta.get("size_bytes") or actual_disk_size
         rel_url = f"/downloads/{filename}"
         url = f"{base_url}/{filename}" if base_url else rel_url
         idx_url = (f"{base_url}/{filename}.idx" if base_url else f"/downloads/{filename}.idx") if idx_path.is_file() else None
         blake3_root = _compute_file_blake3(zim_path) if args.compute_blake3 else None
+
+        ob_path = default_outboard_path(zim_path)
+        require_ob = bool(getattr(args, "require_outboard", False))
+        auto_gen_ob = bool(getattr(args, "auto_generate_outboard", False))
+        allow_missing_ob = bool(getattr(args, "allow_missing_outboard", False))
+        must_have_ob = require_ob or (actual_disk_size > BAO_CHUNK_GROUP_BYTES and not allow_missing_ob)
+
+        if auto_gen_ob and not ob_path.is_file():
+            generate_outboard_file(zim_path, ob_path)
+
+        outboard_url: str | None = None
+        outboard_size_bytes: int | None = None
+        if ob_path.is_file():
+            ob_report = verify_archive_outboard_pair(
+                zim_path,
+                ob_path,
+                expected_blake3_root=blake3_root,
+                require_file_for_small=True,
+            )
+            outboard_url = f"{base_url}/{filename}.outboard" if base_url else f"/downloads/{filename}.outboard"
+            outboard_size_bytes = int(ob_report["actual_outboard_bytes"])
+            if blake3_root is None and args.compute_blake3:
+                blake3_root = str(ob_report["blake3_root"])
+        elif must_have_ob:
+            raise OutboardVerificationError(
+                "missing_outboard",
+                f"Catalog preflight rejected '{filename}' ({actual_disk_size} bytes): "
+                f"missing required sibling '{ob_path.name}' (pass --auto-generate-outboard to generate)",
+            )
 
         pack: dict[str, Any] = {
             "filename": filename,
@@ -389,6 +426,9 @@ def cmd_build_catalog(args: argparse.Namespace) -> int:
         }
         if idx_url:
             pack["idx_url"] = idx_url
+        if outboard_url is not None:
+            pack["outboard_url"] = outboard_url
+            pack["outboard_size_bytes"] = outboard_size_bytes
         if isinstance(bounds, list) and len(bounds) == 4:
             pack["bounds"] = [float(x) for x in bounds]
         if isinstance(idx_meta.get("tile_count"), int):
@@ -521,11 +561,14 @@ def main(argv: list[str] | None = None) -> int:
     p_key.add_argument("--out", required=True, help="Output JSON key file path (written chmod 600)")
     p_key.set_defaults(func=cmd_keygen)
 
-    p_cat = sub.add_parser("build-catalog", help="Build spatial catalog.json from .zim + .zim.idx files")
+    p_cat = sub.add_parser("build-catalog", help="Build spatial catalog.json from .zim + .zim.idx + .zim.outboard files")
     p_cat.add_argument("--downloads-dir", required=True)
     p_cat.add_argument("--out", required=True)
     p_cat.add_argument("--base-url", default="", help="Optional public HTTPS custom domain base URL (no raw R2 URLs)")
     p_cat.add_argument("--compute-blake3", action="store_true")
+    p_cat.add_argument("--require-outboard", action="store_true", help="Require verified sibling .outboard even for <= 16 KiB packs")
+    p_cat.add_argument("--auto-generate-outboard", action="store_true", help="Generate verified 16 KiB Bao .outboard when missing")
+    p_cat.add_argument("--allow-missing-outboard", action="store_true", help="Bypass mandatory .outboard check on > 16 KiB packs")
     p_cat.set_defaults(func=cmd_build_catalog)
 
     p_sign = sub.add_parser("sign-bootstrap", help="Create an Ed25519-signed nosignal.bootstrap.v1 manifest")

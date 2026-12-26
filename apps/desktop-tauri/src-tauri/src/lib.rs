@@ -106,6 +106,116 @@ pub fn format_mesh_url(port: u16) -> String {
     format!("{}/mesh/", format_base_url(port))
 }
 
+pub fn format_mesh_url_with_token(port: u16, token: &str) -> String {
+    let trimmed = token.trim();
+    if trimmed.is_empty() {
+        format_mesh_url(port)
+    } else {
+        format!("{}/mesh/?desktop_token={trimmed}", format_base_url(port))
+    }
+}
+
+/// Generates a per-launch 256-bit CSPRNG lowercase hex token passed exclusively via child env
+/// (`NOSIGNAL_DESKTOP_EMBED_TOKEN`) so the embedded Mesh Console iframe passes strict CSRF gates.
+pub fn generate_desktop_embed_token() -> String {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).expect("OS CSPRNG unavailable for desktop embed token");
+    let mut hex = String::with_capacity(64);
+    for b in bytes {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{b:02x}");
+    }
+    hex
+}
+
+fn is_starter_zim_or_idx(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".zim") || lower.ends_with(".zim.idx")
+}
+
+fn copy_starter_file_atomic(src: &Path, zim_dir: &Path) -> Result<(), String> {
+    let file_name = src
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "invalid starter filename".to_string())?;
+    let mut comps = Path::new(file_name).components();
+    match (comps.next(), comps.next()) {
+        (Some(Component::Normal(_)), None) => {}
+        _ => return Err(format!("unsafe starter filename rejected: {file_name:?}")),
+    }
+    let dest = zim_dir.join(file_name);
+    if dest.exists() {
+        return Ok(());
+    }
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp_dest = zim_dir.join(format!(".{file_name}.{stamp}.seeding"));
+    if let Err(e) = fs::copy(src, &tmp_dest) {
+        let _ = fs::remove_file(&tmp_dest);
+        return Err(format!("failed to copy starter {file_name}: {e}"));
+    }
+    if let Err(e) = fs::rename(&tmp_dest, &dest) {
+        let _ = fs::remove_file(&tmp_dest);
+        return Err(format!("failed to finalize starter {file_name}: {e}"));
+    }
+    Ok(())
+}
+
+/// Idempotently seeds bundled starter `.zim` & `.zim.idx` archives (e.g. `openmapzim_viewer.zim`,
+/// `nosignal_ui_drive.zim`, and `openmapzim_world_base.zim{,.idx}`) from Tauri app resources into
+/// `zim_dir` once per seed marker version (v2 includes the global world basemap).
+pub fn seed_starter_zims_once(resource_dir: &Path, zim_dir: &Path, state_dir: &Path) -> usize {
+    let marker = state_dir.join(".starter_zims_seeded_v2");
+    if marker.exists() {
+        return 0;
+    }
+    let candidates = [
+        resource_dir.join("starter-zims"),
+        resource_dir.join("resources").join("starter-zims"),
+    ];
+    let Some(src_dir) = candidates.into_iter().find(|p| p.is_dir()) else {
+        return 0;
+    };
+    let Ok(entries) = fs::read_dir(&src_dir) else {
+        return 0;
+    };
+    let mut starter_files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| is_starter_zim_or_idx(p))
+        .collect();
+    if starter_files.is_empty() {
+        return 0;
+    }
+    starter_files.sort();
+    let _ = fs::create_dir_all(zim_dir);
+    let _ = fs::create_dir_all(state_dir);
+
+    let mut seeded = 0usize;
+    for src in &starter_files {
+        let Some(fname) = src.file_name() else {
+            continue;
+        };
+        let dest = zim_dir.join(fname);
+        if dest.exists() {
+            continue;
+        }
+        if copy_starter_file_atomic(src, zim_dir).is_ok() {
+            seeded += 1;
+        }
+    }
+    let _ = fs::write(&marker, format!("seeded={seeded}\n"));
+    seeded
+}
+
 pub fn format_catalog_url(port: u16) -> String {
     format!("{}/api/catalog.json", format_base_url(port))
 }
@@ -748,6 +858,7 @@ struct NodeRuntime {
     log_path: PathBuf,
     last_error: Option<String>,
     generation: u64,
+    embed_token: String,
 }
 
 #[derive(Clone)]
@@ -772,8 +883,17 @@ impl NodeState {
                 log_path,
                 last_error: None,
                 generation: 0,
+                embed_token: String::new(),
             })),
         }
+    }
+
+    pub fn seed_bundled_starter_zims(&self, resource_dir: &Path) -> usize {
+        let (zim_dir, state_dir) = {
+            let rt = self.inner.lock().expect("node runtime mutex poisoned");
+            (rt.zim_dir.clone(), rt.state_dir.clone())
+        };
+        seed_starter_zims_once(resource_dir, &zim_dir, &state_dir)
     }
 
     pub fn start_or_restart(&self) -> NodeStatusSnapshot {
@@ -841,9 +961,13 @@ impl NodeState {
                 extra_args: Vec::new(),
             };
             let args = build_sidecar_args(&cfg);
+            let embed_token = generate_desktop_embed_token();
+            rt.embed_token = embed_token.clone();
 
             let mut cmd = Command::new(&resolved.path);
-            cmd.args(&args).stdin(Stdio::null());
+            cmd.args(&args)
+                .env("NOSIGNAL_DESKTOP_EMBED_TOKEN", &embed_token)
+                .stdin(Stdio::null());
 
             if let Ok(log_file) = OpenOptions::new()
                 .create(true)
@@ -983,7 +1107,7 @@ fn snapshot_locked(rt: &mut NodeRuntime, archives: Vec<ZimArchiveSummary>) -> No
         port: rt.port,
         pid: if running { rt.guard.pid() } else { None },
         base_url: format_base_url(rt.port),
-        mesh_url: format_mesh_url(rt.port),
+        mesh_url: format_mesh_url_with_token(rt.port, &rt.embed_token),
         health_url: format_health_url(rt.port),
         catalog_url: format_catalog_url(rt.port),
         binary_path: rt
@@ -1189,6 +1313,9 @@ pub fn run() {
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("nosignalmaps-desktop"));
             let node_state = NodeState::new(data_root);
+            if let Ok(res_dir) = app.path().resource_dir() {
+                let _ = node_state.seed_bundled_starter_zims(&res_dir);
+            }
             node_state.start_or_restart();
             app.manage(node_state);
             Ok(())
@@ -1287,9 +1414,53 @@ mod tests {
             validate_local_navigation_url(8094, "http://127.0.0.1:8094/mesh/").unwrap(),
             "http://127.0.0.1:8094/mesh/"
         );
+        let tok = generate_desktop_embed_token();
+        assert_eq!(tok.len(), 64);
+        assert!(tok.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+        let tokenized_mesh = format_mesh_url_with_token(8094, &tok);
+        assert_eq!(
+            validate_local_navigation_url(8094, &tokenized_mesh).unwrap(),
+            tokenized_mesh
+        );
         assert!(validate_local_navigation_url(8094, "https://example.com/").is_err());
         assert!(validate_local_navigation_url(8094, "http://127.0.0.1:9999/mesh/").is_err());
         assert!(validate_local_navigation_url(8094, "//evil.example/x").is_err());
+    }
+
+    #[test]
+    fn seed_starter_zims_once_copies_first_launch_and_respects_marker() {
+        let root = unique_temp_dir("starter-zims");
+        let res_dir = root.join("resources");
+        let starter_dir = res_dir.join("starter-zims");
+        let zim_dir = root.join("zims");
+        let state_dir = root.join("state");
+        fs::create_dir_all(&starter_dir).unwrap();
+        fs::write(starter_dir.join("openmapzim_viewer.zim"), b"ZIM_VIEWER").unwrap();
+        fs::write(starter_dir.join("nosignal_ui_drive.zim"), b"ZIM_DRIVE").unwrap();
+        fs::write(starter_dir.join("openmapzim_world_base.zim"), b"ZIM_WORLD").unwrap();
+        fs::write(starter_dir.join("openmapzim_world_base.zim.idx"), b"{\"tile_count\":42}").unwrap();
+        fs::write(starter_dir.join(".gitkeep"), b"").unwrap();
+
+        // Simulate prior v1 install that already had viewer+drive -> v2 upgrades by adding world_base{,.idx}
+        fs::create_dir_all(&state_dir).unwrap();
+        fs::write(state_dir.join(".starter_zims_seeded_v1"), b"seeded=2\n").unwrap();
+
+        let seeded = seed_starter_zims_once(&res_dir, &zim_dir, &state_dir);
+        assert_eq!(seeded, 4);
+        assert!(zim_dir.join("openmapzim_viewer.zim").is_file());
+        assert!(zim_dir.join("nosignal_ui_drive.zim").is_file());
+        assert!(zim_dir.join("openmapzim_world_base.zim").is_file());
+        assert!(zim_dir.join("openmapzim_world_base.zim.idx").is_file());
+        assert!(!zim_dir.join(".gitkeep").exists());
+        assert!(state_dir.join(".starter_zims_seeded_v2").is_file());
+
+        // User deletes one starter pack -> second launch must NOT re-seed it
+        fs::remove_file(zim_dir.join("nosignal_ui_drive.zim")).unwrap();
+        let seeded_again = seed_starter_zims_once(&res_dir, &zim_dir, &state_dir);
+        assert_eq!(seeded_again, 0);
+        assert!(!zim_dir.join("nosignal_ui_drive.zim").exists());
+
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

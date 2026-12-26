@@ -922,6 +922,33 @@
       max-height: 180px;
       overflow-y: auto;
     }
+    .maps-catalog-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .maps-catalog-controls[hidden],
+    #maps-catalog-pager[hidden] {
+      display: none !important;
+    }
+    .maps-catalog-filters {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .maps-catalog-filters::-webkit-scrollbar {
+      display: none;
+    }
+    .maps-catalog-filters .chip-btn {
+      flex: 0 0 auto;
+      white-space: nowrap;
+      min-height: 36px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
     .list li {
       display: flex;
       justify-content: space-between;
@@ -3044,6 +3071,20 @@
                 <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
               </span>
             </label>
+            <label class="layer-chip">
+              <span class="layer-chip-label">Road Routing</span>
+              <span class="ns-switch">
+                <input type="checkbox" id="layer-routing" class="ns-switch-input" />
+                <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+              </span>
+            </label>
+            <label class="layer-chip">
+              <span class="layer-chip-label">Addresses</span>
+              <span class="ns-switch">
+                <input type="checkbox" id="layer-addresses" class="ns-switch-input" />
+                <span class="ns-switch-track" aria-hidden="true"><span class="ns-switch-thumb"></span></span>
+              </span>
+            </label>
           </div>
           <label id="layer-terrain-uhd-wrap" class="ns-switch-row uhd-switch-row">
             <span class="ns-switch-row-text">
@@ -3114,7 +3155,13 @@
         <div class="progress-track" id="maps-progress-track" hidden>
           <div class="progress-fill" id="maps-progress-fill"></div>
         </div>
-        <ul id="maps-catalog-list" class="list"></ul>
+        <div id="maps-catalog-controls" class="maps-catalog-controls" hidden>
+          <input id="maps-catalog-search" class="input" type="search" placeholder="Search packs (e.g. routing, Utah, Zion)…" aria-label="Search available map packs" style="width:100%;" />
+          <div id="maps-catalog-filters" class="maps-catalog-filters" role="group" aria-label="Filter available maps by layer"></div>
+          <div id="maps-catalog-meta" class="meta telemetry-num"></div>
+        </div>
+        <ul id="maps-catalog-list" class="list" style="max-height:320px;"></ul>
+        <div id="maps-catalog-pager" class="row" hidden></div>
       </div>
 
       <div class="card">

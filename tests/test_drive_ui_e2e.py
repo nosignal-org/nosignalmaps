@@ -314,7 +314,12 @@ def test_pack_drive_ui_zim_budget_and_airgap(tmp_path: Path) -> None:
     html = bytes(arc.get_entry_by_path("index.html").get_item().content).decode("utf-8")
     assert "Content-Security-Policy" in html
     assert "default-src 'self'" in html
-    assert "https://" not in html
+    assert "connect-src 'self'" in html
+    html_without_osm_img = html.replace(
+        "img-src 'self' data: blob: https://tile.openstreetmap.org",
+        "img-src 'self' data: blob:",
+    )
+    assert "https://" not in html_without_osm_img
 
     if DIST_DRIVE_ZIM.is_file():
         assert DIST_DRIVE_ZIM.stat().st_size < MAX_DRIVE_UI_ZIM_BYTES

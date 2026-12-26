@@ -9,6 +9,7 @@ const __dirname = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const outDir = mkdtempSync(join(tmpdir(), 'nosignal-viewer-test-'));
 const outFile = join(outDir, 'uhd_terrain_overlay.test.mjs');
 const zipSecOutFile = join(outDir, 'zip_lite_security.test.mjs');
+const osmStarterOutFile = join(outDir, 'osm_starter.test.mjs');
 
 const mockMaplibrePlugin = {
   name: 'mock-maplibre',
@@ -69,7 +70,16 @@ try {
     platform: 'node',
     target: 'node22',
   });
-  execFileSync(process.execPath, ['--test', outFile, zipSecOutFile], { stdio: 'inherit' });
+  await build({
+    entryPoints: [join(__dirname, 'osm_starter.ts')],
+    outfile: osmStarterOutFile,
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    target: 'node22',
+    plugins: [mockMaplibrePlugin],
+  });
+  execFileSync(process.execPath, ['--test', outFile, zipSecOutFile, osmStarterOutFile], { stdio: 'inherit' });
 } finally {
   rmSync(outDir, { recursive: true, force: true });
 }

@@ -38,6 +38,11 @@ import {
   type TerrainReliefParams,
 } from './protocol/terrain_relief_proto';
 import { CatalogComposer, type CatalogLayerEntry } from './tools/catalog_composer';
+import {
+  attachOnlineOsmStarter,
+  OSM_STARTER_LAYER_ID,
+  type OnlineOsmStarterHandle,
+} from './tools/osm_starter_basemap';
 import { computeSolarPosition, formatMinutesHHMM } from './tools/solar';
 import {
   parsePrecomputedTrailsGraph,
@@ -455,12 +460,23 @@ async function bootstrap(): Promise<void> {
   if (cfg.title?.trim()) {
     document.title = cfg.title.trim().replace(/^TerraZIM\b/i, 'NoSignalMaps');
   }
+  const hasRegionalOfflinePacks =
+    hasTerrainArchive ||
+    catalogEntries.some(
+      (e) =>
+        e.layerKind === 'terrazim' ||
+        e.layerKind === 'imagery' ||
+        e.layerKind === 'streetzim' ||
+        e.layerKind === 'marinezim' ||
+        e.layerKind === 'marine-s102-uhd',
+    );
+  const hasAnyBasemap = Boolean(standaloneBasemapEntry) || catalogEntries.some((e) => e.layerKind === 'basemap');
   let datasetBounds: [number, number, number, number] = cfg.bounds ?? DEFAULT_BOUNDS;
-  const initialCenter = cfg.center ?? DEFAULT_CENTER;
-  const initialZoom = cfg.zoom ?? DEFAULT_ZOOM;
+  const initialCenter: [number, number] = !hasRegionalOfflinePacks && !hasAnyBasemap && !cfg.center ? [-98.58, 39.83] : (cfg.center ?? DEFAULT_CENTER);
+  const initialZoom: number = !hasRegionalOfflinePacks && !hasAnyBasemap && cfg.zoom === undefined ? 4.0 : (cfg.zoom ?? DEFAULT_ZOOM);
   let activeRegion: string | undefined = cfg.region;
   let activeDefaultZoom: number = initialZoom;
-  let activeMinZoom: number = cfg.minZoom ?? 8;
+  let activeMinZoom: number = !hasRegionalOfflinePacks ? 0 : (cfg.minZoom ?? 8);
   let activeLosPresets = resolveLosPresets(cfg.losPresets);
 
   if (catalogComposer) {
@@ -1444,6 +1460,16 @@ async function bootstrap(): Promise<void> {
   });
 
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+  const osmStarter: OnlineOsmStarterHandle = attachOnlineOsmStarter(map, {
+    hasOfflineMapPacks: hasRegionalOfflinePacks,
+    beforeLayerId: 'terrazim-relief-layer',
+    placement: 'top',
+    onOpenPacks: /^https?:$/.test(window.location.protocol)
+      ? () => {
+          window.open('/mesh/', '_blank', 'noopener');
+        }
+      : undefined,
+  });
 
   // DOM References
   const setSidebarCollapsed = (collapsed: boolean, resizeMap = true): void => {
@@ -5364,6 +5390,18 @@ async function bootstrap(): Promise<void> {
     },
     getMarineSoundingDensity() {
       return marineSoundingDensity;
+    },
+    getOnlineOsmStarterState() {
+      return {
+        active: osmStarter.isActive(),
+        hasOfflinePacks: osmStarter.hasOfflinePacks(),
+        userAirGap: osmStarter.isUserAirGap(),
+        attribution: osmStarter.getAttribution(),
+        layerMounted: Boolean(map.getLayer(OSM_STARTER_LAYER_ID)),
+      };
+    },
+    setOnlineOsmStarterEnabled(on: boolean) {
+      return osmStarter.setEnabled(Boolean(on));
     },
     async setMarineUhdEnabled(on: boolean) {
       for (const e of catalogComposer?.getEntriesByKind('marine-s102-uhd') ?? []) {

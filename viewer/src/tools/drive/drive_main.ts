@@ -25,6 +25,11 @@ import {
   type TerrainProtocolOpts,
 } from '../../protocol/terrain_relief_proto';
 import { CatalogComposer, type CatalogLayerEntry } from '../catalog_composer';
+import {
+  attachOnlineOsmStarter,
+  OSM_STARTER_LAYER_ID,
+  type OnlineOsmStarterHandle,
+} from '../osm_starter_basemap';
 import { ImageryZimBridge } from '../imagery_bridge';
 import { PoisZimBridge } from '../pois_bridge';
 import type { TrailsGraphV1Json } from '../route_planner';
@@ -173,6 +178,7 @@ function enforceDriveZOrder(map: maplibregl.Map): void {
   const ordered: string[] = [
     ...(exists('drive-bg') ? ['drive-bg'] : []),
     ...(exists('drive-basemap-layer') ? ['drive-basemap-layer'] : []),
+    ...(exists(OSM_STARTER_LAYER_ID) ? [OSM_STARTER_LAYER_ID] : []),
     ...(exists(DRIVE_RELIEF_LAYER_ID) ? [DRIVE_RELIEF_LAYER_ID] : []),
     ...imageryIds,
     ...waterIds,
@@ -531,6 +537,7 @@ async function bootDriveApp(): Promise<void> {
   };
 
   const composer = new CatalogComposer(baseHref);
+  let osmStarter: OnlineOsmStarterHandle | null = null;
 
   const attachCatalog = async () => {
     const entries = await composer.discover();
@@ -1027,6 +1034,27 @@ async function bootDriveApp(): Promise<void> {
     });
     await poiTour.init();
 
+    const hasRegionalOfflinePacks =
+      terrainLoaded ||
+      imageryLoaded ||
+      streetsCount > 0 ||
+      routingCount > 0 ||
+      addressCount > 0 ||
+      trailsLoaded;
+    if (!osmStarter) {
+      osmStarter = attachOnlineOsmStarter(map, {
+        hasOfflineMapPacks: hasRegionalOfflinePacks,
+        placement: 'bottom-right',
+        onOpenPacks: /^https?:$/.test(window.location.protocol)
+          ? () => {
+              window.open('/mesh/', '_blank', 'noopener');
+            }
+          : undefined,
+      });
+    } else {
+      osmStarter.setHasOfflinePacks(hasRegionalOfflinePacks);
+    }
+
     syncReliefAndImageryVisibility();
     applyTerrain3d(terrain3dDesired);
     drive.syncRouteLayers();
@@ -1063,6 +1091,14 @@ async function bootDriveApp(): Promise<void> {
     setTerrain3d,
     setTrailsVisible,
     setVehicleIcon: (icon: DriveVehicleIcon) => drive.setVehicleIcon(icon),
+    getOnlineOsmStarterState: () => ({
+      active: Boolean(osmStarter?.isActive()),
+      hasOfflinePacks: Boolean(osmStarter?.hasOfflinePacks()),
+      userAirGap: Boolean(osmStarter?.isUserAirGap()),
+      attribution: osmStarter?.getAttribution() ?? '',
+      layerMounted: Boolean(map.getLayer(OSM_STARTER_LAYER_ID)),
+    }),
+    setOnlineOsmStarterEnabled: (on: boolean) => Boolean(osmStarter?.setEnabled(Boolean(on))),
     getLayerStatus,
   };
 }

@@ -12,8 +12,22 @@ const UNUSED_MAPLIBRE_SELECTORS = [
   'maplibregl-pseudo-fullscreen',
   'maplibregl-ctrl-terrain',
   'maplibregl-ctrl-attrib',
+  'maplibregl-attrib-empty',
   'maplibregl-ctrl-scale',
   'maplibregl-cooperative-gesture',
+  'maplibregl-crosshair',
+  'maplibregl-popup-track-pointer',
+  'maplibregl-boxzoom',
+  'maplibregl-ctrl-bottom-left',
+  'maplibregl-ctrl-bottom-right',
+  'maplibregl-ctrl-top-left',
+  'maplibregl-touch-drag-pan',
+  'maplibregl-touch-zoom-rotate',
+  'maplibregl-spin',
+  'maplibregl-popup-anchor-top-left',
+  'maplibregl-popup-anchor-top-right',
+  'maplibregl-popup-anchor-bottom-left',
+  'maplibregl-popup-anchor-bottom-right',
 ];
 
 function isUnusedMaplibreSelector(selector: string): boolean {
@@ -79,7 +93,7 @@ function pruneUnusedMaplibreCss(css: string): string {
       continue;
     }
 
-    if (header.startsWith('@keyframes') && header.includes('maplibregl-user-location')) {
+    if (header.startsWith('@keyframes') && (header.includes('maplibregl-user-location') || header.includes('maplibregl-spin'))) {
       continue;
     }
 
@@ -142,7 +156,9 @@ function compactViewerDist(): Plugin {
     generateBundle(_opts, bundle) {
       for (const item of Object.values(bundle)) {
         if (item.type === 'asset' && item.fileName.endsWith('.css') && typeof item.source === 'string') {
-          item.source = pruneUnusedMaplibreCss(item.source);
+          item.source = pruneUnusedMaplibreCss(item.source)
+            .replace(/:\s+/g, ':')
+            .replace(/,\s+/g, ',');
         }
       }
     },
@@ -157,11 +173,12 @@ export default defineConfig({
   plugins: [compactViewerDist()],
   esbuild: {
     legalComments: 'none',
+    drop: ['debugger'],
   },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    target: 'es2022',
+    target: 'esnext',
     sourcemap: false,
     modulePreload: {
       polyfill: false,

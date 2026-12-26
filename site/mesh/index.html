@@ -989,24 +989,24 @@ services:
           <div class="well-box format-callout" data-testid="format-agnostic-callout">
             <div class="format-callout-item">
               <span class="status-pill is-sage">Format-Agnostic Core</span>
-              <span>The <code>nosignalmesh-node</code> QUIC &amp; BLAKE3/BAO transport moves opaque verified byte streams—not just <code>.zim</code> maps.</span>
+              <span>The <code>nosignalmesh-node</code> QUIC &amp; BLAKE3/BAO transport moves opaque verified byte streams—maps, PDFs, models, media, archives, or any file.</span>
             </div>
             <div class="format-callout-item">
-              <span class="status-pill is-neutral">Shipped Today</span>
-              <span>Browser uploads accept <code>.zim</code>, <code>.zim.idx</code>, <code>.mbtiles</code>, <code>.kmz</code>, <code>.zip</code>, <code>.gguf</code>, and <code>.pdf</code>; automatic BAO indexing, <code>.zim.idx</code> inspection, and offline QR tickets currently run on <code>.zim</code> / <code>.zim.idx</code>.</span>
+              <span class="status-pill is-sage">Shipped Today</span>
+              <span>Upload any file (safety-denylist enforced), auto-index into BLAKE3/BAO immediately, attach optional <code>nosignalmesh.item-meta.v1</code> metadata (title, tags, license, link-only vs catalog), and share via zero-IP <code>nosignalmesh://blob/...</code> ticket, offline QR SVG, captive <code>/drop</code> link, or signed catalog JSON.</span>
             </div>
             <div class="format-callout-item">
               <span class="status-pill is-warn">Planned</span>
-              <span>Universal any-extension auto-indexing, per-file metadata (title, description, tags, MIME), and opt-in <code>iroh-gossip</code> / <code>iroh-docs</code> catalog discovery. <a href="docs.html#pack-tool">Read details &rarr;</a></span>
+              <span>Opt-in <code>iroh-gossip</code> / <code>iroh-docs</code> decentralized catalog discovery and community browse index. <a href="docs.html#pack-tool">Read details &rarr;</a></span>
             </div>
           </div>
 
           <!-- Pack & File Manager Tool -->
           <div class="pack-tool" data-testid="pack-file-tool">
             <div class="pack-tool-tabs" role="tablist" aria-label="Pack management actions">
-              <button type="button" role="tab" class="tab-btn" data-pack-tab="upload" aria-selected="true">Upload Local Files <button type="button" class="tip-btn" aria-label="Explain Upload Local Files" data-tip="Streams .zim, .zim.idx, .mbtiles, .kmz, .zip, .gguf, or .pdf files straight to disk via atomic rename without full-file RAM buffering. .zim and .zim.idx files are automatically BAO-indexed on upload; universal any-extension indexing is planned.">?</button></button>
+              <button type="button" role="tab" class="tab-btn" data-pack-tab="upload" aria-selected="true">Upload Local Files <button type="button" class="tip-btn" aria-label="Explain Upload Local Files" data-tip="Streams any file straight to disk via atomic rename without full-file RAM buffering (blocking hidden dot-files, private tracks, traversal, and temp suffixes). Every uploaded file auto-indexes into BLAKE3/BAO with an instant zero-IP ticket and offline QR.">?</button></button>
               <button type="button" role="tab" class="tab-btn" data-pack-tab="pull" aria-selected="false">Pull Ticket / Catalog <button type="button" class="tip-btn" aria-label="Explain Pull Ticket or Catalog" data-tip="Imports a zero-IP nosignalmesh:// peer ticket or Ed25519-signed bootstrap catalog JSON to start a verified 3-phase swarm download into your primary downloads folder.">?</button></button>
-              <button type="button" role="tab" class="tab-btn" data-pack-tab="scan" aria-selected="false">Scan Mounted Shares <button type="button" class="tip-btn" aria-label="Explain Scan Mounted Shares" data-tip="Re-scans primary downloads and read-only SMB/NFS/NAS share directories to index newly copied .zim and .zim.idx files without restarting the node.">?</button></button>
+              <button type="button" role="tab" class="tab-btn" data-pack-tab="scan" aria-selected="false">Scan Mounted Shares <button type="button" class="tip-btn" aria-label="Explain Scan Mounted Shares" data-tip="Re-scans primary downloads and read-only SMB/NFS/NAS share directories to index newly copied files without restarting the node.">?</button></button>
             </div>
 
             <div class="pack-tool-panel" data-pack-panel="upload">
@@ -1017,11 +1017,11 @@ services:
                   <line x1="12" y1="3" x2="12" y2="15"></line>
                 </svg>
                 <div class="dropzone-copy">
-                  <strong>Drop <code>.zim</code>, <code>.zim.idx</code>, <code>.mbtiles</code>, <code>.kmz</code>, <code>.zip</code>, <code>.gguf</code>, or <code>.pdf</code> files here</strong>
-                  <span>Streams directly to your primary download directory with atomic rename. <code>.zim</code> / <code>.zim.idx</code> auto-index into BLAKE3/BAO immediately; universal any-file auto-indexing &amp; metadata tags are planned.</span>
+                  <strong>Drop any file here — maps, PDFs, models, media, or archives</strong>
+                  <span>Streams directly to your primary download directory with atomic rename and auto-indexes into BLAKE3/BAO immediately for zero-IP ticket, offline QR, and captive <code>/drop</code> sharing.</span>
                 </div>
                 <div class="dropzone-actions">
-                  <input id="pack-file-input" data-testid="pack-file-input" type="file" multiple accept=".zim,.idx,.mbtiles,.kmz,.zip,.gguf,.pdf" hidden>
+                  <input id="pack-file-input" data-testid="pack-file-input" type="file" multiple hidden>
                   <button type="button" class="btn btn-primary btn-compact" id="browse-pack-files-btn">Browse Files</button>
                 </div>
               </div>
@@ -1032,6 +1032,42 @@ services:
                 </label>
                 <span class="field-hint mono" id="upload-target-path">Target: —</span>
               </div>
+              <details class="upload-meta-details" id="upload-meta-details" data-testid="upload-meta-details">
+                <summary>Optional: Describe file (title, description, tags, license, link-only vs catalog)</summary>
+                <div class="upload-meta-grid">
+                  <div class="field">
+                    <label for="upload-meta-title">Title</label>
+                    <input id="upload-meta-title" type="text" placeholder="Human-friendly title">
+                  </div>
+                  <div class="field">
+                    <label for="upload-meta-category">Category</label>
+                    <input id="upload-meta-category" type="text" placeholder="document, model, media, geodata…">
+                  </div>
+                  <div class="field">
+                    <label for="upload-meta-tags">Tags (comma-separated, max 12)</label>
+                    <input id="upload-meta-tags" type="text" placeholder="medical, field-guide, offline">
+                  </div>
+                  <div class="field">
+                    <label for="upload-meta-visibility">Visibility</label>
+                    <select id="upload-meta-visibility">
+                      <option value="link_only" selected>Link Only (private ticket/QR)</option>
+                      <option value="catalog">Catalog (opt-in listing)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="upload-meta-author">Author</label>
+                    <input id="upload-meta-author" type="text" placeholder="Optional author or team">
+                  </div>
+                  <div class="field">
+                    <label for="upload-meta-license">License</label>
+                    <input id="upload-meta-license" type="text" placeholder="CC-BY-SA-4.0, MIT, Public Domain…">
+                  </div>
+                  <div class="field upload-meta-full">
+                    <label for="upload-meta-description">Description</label>
+                    <input id="upload-meta-description" type="text" placeholder="Short note about this file">
+                  </div>
+                </div>
+              </details>
               <div class="upload-queue" id="upload-queue" data-testid="upload-queue" hidden></div>
             </div>
 
@@ -1434,6 +1470,26 @@ services:
         <button type="button" class="btn btn-primary btn-compact" id="qr-copy-uri-btn" data-testid="qr-copy-uri-btn">Copy URI</button>
         <button type="button" class="btn btn-secondary btn-compact" id="qr-download-svg-btn" data-testid="qr-download-svg-btn">Download SVG</button>
       </div>
+
+      <div class="qr-extra-share" id="qr-drop-section" data-testid="qr-drop-section" hidden>
+        <div class="qr-extra-head">
+          <strong>Captive LAN <code>/drop</code> Link</strong>
+          <button type="button" class="btn btn-secondary btn-compact" id="qr-create-drop-btn" data-testid="qr-create-drop-btn">Create /drop Link</button>
+        </div>
+        <div class="qr-drop-output" id="qr-drop-output" hidden>
+          <a href="#" target="_blank" rel="noopener noreferrer" class="mono qr-drop-link" id="qr-drop-link"></a>
+          <button type="button" class="copy-btn copy-inline" id="qr-copy-drop-btn">Copy Link</button>
+        </div>
+        <span class="field-hint" id="qr-drop-hint">Publishes an offline mission manifest (<code>format: any</code>) so nearby browsers can download directly over Wi-Fi.</span>
+      </div>
+
+      <details class="qr-extra-share" id="qr-catalog-section" data-testid="qr-catalog-section" hidden>
+        <summary>Signed Catalog Entry JSON</summary>
+        <pre class="mono qr-catalog-json" id="qr-catalog-json"></pre>
+        <div class="mesh-modal-actions">
+          <button type="button" class="btn btn-secondary btn-compact" id="qr-copy-catalog-btn" data-testid="qr-copy-catalog-btn">Copy Catalog JSON</button>
+        </div>
+      </details>
     </div>
   </div>
 

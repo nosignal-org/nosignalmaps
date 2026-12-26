@@ -208,6 +208,9 @@ def live_mesh_node():
         regular_zims.append(fixture_zim.name)
 
     port = _pick_free_port()
+    desktop_token = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+    child_env = os.environ.copy()
+    child_env["NOSIGNAL_DESKTOP_EMBED_TOKEN"] = desktop_token
     log_path = tmp_root / "node.log"
     log_file = log_path.open("wb")
     proc = subprocess.Popen(
@@ -228,6 +231,7 @@ def live_mesh_node():
             "--site-name",
             "e2e-qa-node",
         ],
+        env=child_env,
         stdout=log_file,
         stderr=subprocess.STDOUT,
     )
@@ -261,6 +265,7 @@ def live_mesh_node():
     yield {
         "port": port,
         "base_v4": base_v4,
+        "desktop_token": desktop_token,
         "state_dir": state_dir,
         "zim_dir": zim_dir,
         "mounted_zims": mounted_zims,
@@ -425,7 +430,7 @@ def test_mesh_console_all_controls_and_tabs_e2e(live_mesh_node):
             aoi_btns.first.click()
         # Toggle between Bounding Box and PACE Radius
         page.get_by_role("button", name="Bounding Box [W, S, E, N]").click()
-        assert page.get_by_text("West").is_visible()
+        assert page.get_by_text("West", exact=True).is_visible()
         page.get_by_role("button", name="PACE Radius (Center + Miles)").click()
         assert page.get_by_text("Radius (mi)").is_visible()
         # Validate inline validation messages when URLs are blank
@@ -714,6 +719,7 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
     """Exercise every button, tab, state, IPC command, iframe embed, and drag-drop in apps/desktop-tauri/frontend."""
     mesh_port = live_mesh_node["port"]
     mesh_base = live_mesh_node["base_v4"]
+    desktop_token = live_mesh_node["desktop_token"]
     first_zim = live_mesh_node["mounted_zims"][0]
     code, catalog = _http_get_json(f"{mesh_base}/api/catalog.json")
     assert code == 200
@@ -768,7 +774,7 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
                   port: {mesh_port},
                   pid: running ? 4242 : null,
                   base_url: "{mesh_base}",
-                  mesh_url: "{mesh_base}/mesh/",
+                  mesh_url: "{mesh_base}/mesh/?desktop_token={desktop_token}",
                   health_url: "{mesh_base}/api/mesh/health",
                   catalog_url: "{mesh_base}/api/catalog.json",
                   binary_path: "/opt/nosignalmaps/nosignalmesh-node",
@@ -944,3 +950,65 @@ def test_tauri_rust_backend_cargo_test():
     )
     assert proc.returncode == 0, f"cargo test failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
     assert "0 failed" in proc.stdout
+
+
+def test_mesh_console_tier1_any_file_upload_and_unified_share_modal_e2e(live_mesh_node, tmp_path):
+    """Tier 1 E2E: upload non-ZIM .pdf, verify auto-index, Unified Share Modal (ticket, QR, /drop, catalog JSON, metadata)."""
+    base_url = live_mesh_node["base_v4"]
+    sample_pdf = tmp_path / "e2e_field_guide.pdf"
+    sample_pdf.write_bytes(b"%PDF-1.4\n% Tier 1 E2E test manual\n" + (b"0123456789abcdef" * 256))
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = context.new_page()
+        page_errors, console_errors, external_requests = _attach_strict_monitors(page)
+
+        page.goto(f"{base_url}/mesh/", wait_until="networkidle")
+        page.wait_for_selector("#inv-heading")
+
+        # Upload arbitrary non-ZIM PDF through the hidden file input
+        page.set_input_files("#any-file-upload-input", str(sample_pdf))
+        page.wait_for_selector("text=Uploaded & BLAKE3-indexed e2e_field_guide.pdf", timeout=10000)
+
+        # Confirm the non-ZIM row appears in inventory and click its Share button
+        row = page.locator("tr", has_text="e2e_field_guide.pdf").first
+        row.wait_for(state="visible", timeout=8000)
+        assert "document" in row.inner_text().lower()
+        row.locator("[data-testid='btn-share-file']").click()
+
+        # Verify Unified Share Modal: zero-IP ticket, offline QR SVG, captive /drop link, catalog JSON
+        modal = page.locator("[data-testid='share-file-modal']")
+        modal.wait_for(state="visible", timeout=5000)
+        page.wait_for_selector("#share-qr-svg-box svg", timeout=8000)
+
+        ticket_val = modal.locator("textarea[aria-label='Zero-IP mesh blob ticket']").input_value()
+        assert ticket_val.startswith("nosignalmesh://blob/"), f"Unexpected ticket: {ticket_val}"
+
+        # Create captive /drop link (MissionManifestPack.format='any')
+        modal.locator("#share-create-drop-btn").click()
+        drop_anchor = modal.locator("a[href*='/drop/']")
+        drop_anchor.wait_for(state="visible", timeout=8000)
+        drop_href = drop_anchor.get_attribute("href") or ""
+        assert "/drop/" in drop_href
+
+        # Verify signed catalog JSON snippet is populated
+        modal.locator("summary", has_text="3. Signed Catalog Entry JSON").click()
+        catalog_text = modal.locator("pre").inner_text()
+        assert "e2e_field_guide.pdf" in catalog_text
+        assert "blake3_root" in catalog_text
+
+        # Edit and persist nosignalmesh.item-meta.v1 metadata
+        modal.locator("summary", has_text="4. Describe File").click()
+        modal.locator("label", has_text="Title").locator("input").fill("E2E Backcountry Manual")
+        modal.locator("label", has_text="Tags").locator("input").fill("medical, offline")
+        modal.locator("label", has_text="Visibility").locator("select").select_option("catalog")
+        modal.get_by_role("button", name="Save Metadata").click()
+        modal.locator("text=Metadata saved").wait_for(state="visible", timeout=8000)
+
+        browser.close()
+
+    assert page_errors == [], f"Uncaught page errors: {page_errors}"
+    assert console_errors == [], f"Console errors: {console_errors}"
+    assert external_requests == [], f"External requests: {external_requests}"
+
