@@ -334,7 +334,8 @@ async function bootstrapHamUi(): Promise<void> {
 
   const urlParams = new URLSearchParams(window.location.search);
   const initialThemeParam = urlParams.get('theme');
-  const initialTheme: 'red-light' | 'day' = initialThemeParam === 'day' ? 'day' : 'red-light';
+  const initialTheme: 'red-light' | 'day' =
+    initialThemeParam === 'red-light' || initialThemeParam === 'night' ? 'red-light' : 'day';
 
   const hamProfile = getBuiltinUiProfile('ham-field');
   if (hamProfile) {
@@ -911,7 +912,7 @@ async function bootstrapHamUi(): Promise<void> {
     document.body.dataset.oledMode = String(isRed);
     document.body.dataset.disableBlur = String(isRed);
     btnTheme.setAttribute('aria-pressed', String(isRed));
-    btnTheme.textContent = isRed ? 'Red OLED' : 'Day';
+    btnTheme.textContent = isRed ? 'Red OLED' : 'Off';
     setReliefThemeMode(isRed ? 'red-light' : 'day');
     reliefVersion += 1;
     getElevCache().clear();
@@ -954,7 +955,7 @@ async function bootstrapHamUi(): Promise<void> {
     fresnel3d.setConfig({ redLightOled: isRed });
   }
   btnTheme.setAttribute('aria-pressed', String(initialTheme === 'red-light'));
-  btnTheme.textContent = initialTheme === 'red-light' ? 'Red OLED' : 'Day';
+  btnTheme.textContent = initialTheme === 'red-light' ? 'Red OLED' : 'Off';
 
   function setGlovedMode(on: boolean): void {
     document.body.dataset.glovedMode = String(on);

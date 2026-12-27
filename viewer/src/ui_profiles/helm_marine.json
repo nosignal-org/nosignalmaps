@@ -3,26 +3,26 @@
   "id": "helm-marine",
   "name": "Helm Marine",
   "version": "1.0.0",
-  "description": "Wet-hand 56px night-watch OLED Red-Light layout for coastal passages, anchorages, bathymetry/depth context, WMM25 compass, VHF Ch 16, and vessel CoT pins.",
+  "description": "High-contrast daylight marine chart layout with S-102 shaded bathymetry controls, WMM25 compass, VHF Ch 16, vessel CoT pins, and optional Night Watch Red-Light OLED toggle.",
   "author": "NoSignalMaps",
   "display": {
-    "defaultTheme": "red-light",
-    "oledMode": true,
+    "defaultTheme": "day",
+    "oledMode": false,
     "batterySaver": false,
-    "disableBackdropBlur": true
+    "disableBackdropBlur": false
   },
   "touch": {
     "glovedMode": true,
     "minTargetPx": 56
   },
   "tokens": {
-    "accent": "#f87171",
-    "accentContrast": "#000000",
-    "bgPanel": "#000000",
-    "bgElevated": "#000000",
-    "border": "#991b1b",
-    "textPrimary": "#fca5a5",
-    "textMuted": "#f87171",
+    "accent": "#0369a1",
+    "accentContrast": "#ffffff",
+    "bgPanel": "#fcfaf6",
+    "bgElevated": "#f1f5f9",
+    "border": "#cbd5e1",
+    "textPrimary": "#0f172a",
+    "textMuted": "#475569",
     "radiusPx": 10,
     "fontScale": 1.05
   },

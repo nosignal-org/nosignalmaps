@@ -511,7 +511,7 @@ async function initCompanionApp(): Promise<void> {
   const appUpdateSubEl = document.getElementById('app-update-sub');
   const appUpdateLinkEl = document.getElementById('app-update-link') as HTMLAnchorElement | null;
   const btnAppUpdateDismiss = document.getElementById('btn-app-update-dismiss') as HTMLButtonElement | null;
-  const CURRENT_APP_VERSION = '0.1.2';
+  const CURRENT_APP_VERSION = '0.1.3';
   let appUpdateDismissed = false;
   let allowR2OnMeteredPolicy = false;
   let r2PausedForMetered = false;

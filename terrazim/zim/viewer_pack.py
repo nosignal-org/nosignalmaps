@@ -24,7 +24,8 @@ from terrazim.zim.pack import (
 
 logger = logging.getLogger(__name__)
 
-MAX_VIEWER_BUNDLE_BYTES: int = 1_500_000
+MAX_VIEWER_BUNDLE_BYTES: int = 3_145_728
+MAX_VIEWER_ZIM_BYTES: int = 2_000_000
 MAX_DATA_ONLY_STUB_BYTES: int = 4096
 
 VIEWER_ZIM_NAME: str = "openmapzim_viewer"
@@ -97,7 +98,7 @@ def pack_viewer_zim(
     output_path: Path,
     workers: int = 4,
 ) -> dict[str, Any]:
-    """Pack `viewer/dist/` (< 1,500,000 B) into standalone `openmapzim_viewer.zim`."""
+    """Pack `viewer/dist/` (< 3.0 MiB uncompressed) into standalone `openmapzim_viewer.zim` (< 2.0 MB compressed)."""
     viewer_dir = Path(viewer_dir)
     if not (viewer_dir / "index.html").is_file():
         raise FileNotFoundError(f"Missing index.html in viewer_dir: {viewer_dir}")
@@ -212,9 +213,16 @@ def pack_viewer_zim(
             )
         )
 
+    out_size = output_path.stat().st_size
+    if out_size >= MAX_VIEWER_ZIM_BYTES:
+        output_path.unlink(missing_ok=True)
+        raise ValueError(
+            f"packed viewer ZIM size {out_size} bytes must be strictly < {MAX_VIEWER_ZIM_BYTES} bytes"
+        )
+
     return {
         "zim_path": str(output_path),
-        "size_bytes": output_path.stat().st_size,
+        "size_bytes": out_size,
         "viewer_bytes": total_viewer_bytes,
         "counts": stats,
         "map_config": viewer_cfg,

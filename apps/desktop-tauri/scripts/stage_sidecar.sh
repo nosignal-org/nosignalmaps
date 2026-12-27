@@ -81,7 +81,7 @@ verify_sha256() {
   [[ "${actual}" == "${expected}" ]]
 }
 
-for starter in openmapzim_viewer.zim nosignal_ui_drive.zim; do
+for starter in openmapzim_viewer.zim nosignal_ui_drive.zim nosignal_ui_ham.zim; do
   for cand in \
     "${REPO_ROOT}/dist/${starter}" \
     "${REPO_ROOT}/dist/ui/${starter}"

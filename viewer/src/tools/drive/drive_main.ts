@@ -1047,7 +1047,20 @@ async function bootDriveApp(): Promise<void> {
         placement: 'bottom-right',
         onOpenPacks: /^https?:$/.test(window.location.protocol)
           ? () => {
-              window.open('/mesh/', '_blank', 'noopener');
+              const c = map.getCenter();
+              if (window.parent && window.parent !== window) {
+                window.parent.postMessage(
+                  {
+                    type: 'nosignal:open-store',
+                    intent: 'default',
+                    center: [Number(c.lng.toFixed(5)), Number(c.lat.toFixed(5))],
+                    zoom: Number(map.getZoom().toFixed(2)),
+                  },
+                  '*',
+                );
+                return;
+              }
+              window.open('/mesh/?view=store', '_blank', 'noopener');
             }
           : undefined,
       });

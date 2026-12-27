@@ -111,12 +111,12 @@ def test_pack_viewer_zim_validation_and_metadata(tmp_path: Path) -> None:
     assert cfg["composerMode"] == "catalog"
     assert cfg["catalogEndpoints"] == ["/api/catalog.json", "/catalog/v2/entries"]
 
-    # Size limit >= 1_500_000 bytes raises ValueError
+    # Size limit >= MAX_VIEWER_BUNDLE_BYTES (3.0 MiB uncompressed) raises ValueError
     oversize_dir = tmp_path / "oversize_viewer"
     oversize_dir.mkdir(parents=True)
     (oversize_dir / "index.html").write_text("<html><title>Big</title></html>", encoding="utf-8")
     (oversize_dir / "big.js").write_bytes(b"x" * MAX_VIEWER_BUNDLE_BYTES)
-    with pytest.raises(ValueError, match="1500000"):
+    with pytest.raises(ValueError, match=str(MAX_VIEWER_BUNDLE_BYTES)):
         pack_viewer_zim(oversize_dir, tmp_path / "too_big.zim")
 
     # Missing index.html raises FileNotFoundError

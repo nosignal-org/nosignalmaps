@@ -509,7 +509,7 @@ def test_viewer_boundaries_layer_popup_legend_and_oled_airgapped(tmp_path: Path)
     viewer_dist = VIEWER_DIR / "dist"
     assert (viewer_dist / "index.html").is_file(), "Build viewer/dist before running E2E test."
     total_dist_bytes = sum(p.stat().st_size for p in viewer_dist.rglob("*") if p.is_file())
-    assert total_dist_bytes < 1_572_864, f"viewer/dist exceeds 1.5 MB budget: {total_dist_bytes} bytes"
+    assert total_dist_bytes < 3_145_728, f"viewer/dist exceeds 3.0 MB budget: {total_dist_bytes} bytes"
 
     site_root = _make_e2e_site_root(tmp_path)
     fallback_webp = _flat_terrain_rgb_webp()

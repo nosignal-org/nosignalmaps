@@ -336,7 +336,12 @@ export class UiProfileHudController {
     this.convoyVisible = Boolean(profile.defaults?.convoyPinsVisible);
     this.trailCardExpanded = Boolean(profile.defaults?.trailCardExpanded);
 
-    this.cb.setThemeMode(profile.display.defaultTheme);
+    // Never auto-switch the app into Night / Red-Light mode when selecting a UI profile.
+    // Preserve the user's current theme (daylight unless user explicitly toggled Night Mode).
+    const currentTheme = this.cb.getThemeMode();
+    if (profile.display.defaultTheme === 'day' && currentTheme === 'day') {
+      this.cb.setThemeMode('day');
+    }
     this.cb.setBatterySaver(profile.display.batterySaver);
     if (profile.defaults?.landMode) {
       this.cb.setLandMode(profile.defaults.landMode);

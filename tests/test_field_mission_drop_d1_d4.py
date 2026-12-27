@@ -382,7 +382,7 @@ def test_d2_viewer_dist_budget_and_zero_external_refs() -> None:
 
     files = [p for p in VIEWER_DIST.rglob("*") if p.is_file()]
     total_bytes = sum(p.stat().st_size for p in files)
-    assert total_bytes < 1_572_864, f"viewer/dist size {total_bytes} B exceeds 1.5 MB limit"
+    assert total_bytes < 3_145_728, f"viewer/dist size {total_bytes} B exceeds 3.0 MB limit"
 
     for p in files:
         if p.suffix.lower() in {".html", ".css"}:

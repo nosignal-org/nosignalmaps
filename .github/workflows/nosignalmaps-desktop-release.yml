@@ -204,7 +204,7 @@ jobs:
           set -euo pipefail
           STARTER_DIR="apps/desktop-tauri/src-tauri/resources/starter-zims"
           mkdir -p "${STARTER_DIR}"
-          for starter in openmapzim_viewer.zim nosignal_ui_drive.zim; do
+          for starter in openmapzim_viewer.zim nosignal_ui_drive.zim nosignal_ui_ham.zim; do
             for cand in "dist/${starter}" "dist/ui/${starter}"; do
               if [[ -f "${cand}" ]]; then
                 cp -f "${cand}" "${STARTER_DIR}/${starter}"

@@ -3,26 +3,26 @@
   "id": "ridgeline-backcountry",
   "name": "RidgeLine Backcountry",
   "version": "1.0.0",
-  "description": "Thumb-first alpine touring layout with expandable trail card, 27-45+ degree avalanche slope legend, sun/shadow shortcut, cache pill, and OLED saver.",
+  "description": "Thumb-first alpine touring daylight layout with expandable trail card, 27-45+ degree avalanche slope legend, sun/shadow shortcut, cache pill, and battery saver.",
   "author": "NoSignalMaps",
   "display": {
     "defaultTheme": "day",
-    "oledMode": true,
+    "oledMode": false,
     "batterySaver": true,
-    "disableBackdropBlur": true
+    "disableBackdropBlur": false
   },
   "touch": {
     "glovedMode": false,
     "minTargetPx": 44
   },
   "tokens": {
-    "accent": "#2fd180",
-    "accentContrast": "#07130d",
-    "bgPanel": "#0d1218",
-    "bgElevated": "#18212c",
-    "border": "#3b4e63",
-    "textPrimary": "#e8eef4",
-    "textMuted": "#b0c2d4",
+    "accent": "#047857",
+    "accentContrast": "#ffffff",
+    "bgPanel": "#fcfaf6",
+    "bgElevated": "#f1f5f9",
+    "border": "#cbd5e1",
+    "textPrimary": "#0f172a",
+    "textMuted": "#475569",
     "radiusPx": 10,
     "fontScale": 1.0
   },

@@ -7,41 +7,561 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <span class="brand-name">NoSignalMaps</span>
-      <span id="status-pill" class="status-pill status-starting" title="Local nosignalmesh-node status">
-        <span class="dot"></span>
-        <span id="status-text">Starting local node…</span>
-      </span>
+  <!-- Full-bleed 100vw x 100vh Map Canvas (zero top tab bar) -->
+  <main class="canvas-root">
+    <!-- Embedded Full-Bleed Offline Map Viewer (/content/openmapzim_viewer/index.html?embed=desktop) -->
+    <section id="map-view" class="fullbleed-view hidden" aria-label="Interactive Map Canvas">
+      <iframe
+        id="map-frame"
+        title="NoSignalMaps Offline Map Viewer"
+        sandbox="allow-same-origin allow-scripts allow-forms allow-downloads allow-popups"
+        allow="geolocation; accelerometer; gyroscope; magnetometer"
+      ></iframe>
+      <div id="map-missing-panel" class="panel-center hidden">
+        <div class="empty-drop">
+          <p class="empty-title">Offline Map Viewer Pack Not Installed</p>
+          <p class="muted">
+            Install <code>openmapzim_viewer.zim</code> via <strong>Offline Maps</strong> or drop it into this window to explore offline maps directly.
+          </p>
+          <div class="empty-actions">
+            <button id="btn-map-go-store" class="btn btn-accent" type="button">Open Offline Maps</button>
+            <button id="btn-map-import" class="btn" type="button">Import .zim…</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Floating Glassmorphic Chrome over 100vw x 100vh Map -->
+    <div id="floating-chrome" class="floating-chrome hidden">
+      <!-- Top-Left Floating Search & Status Pill -->
+      <div id="floating-search-bar" class="floating-search-bar" data-testid="floating-search-bar">
+        <button
+          id="status-pill"
+          class="status-pill status-starting has-tip tip-bottom"
+          type="button"
+          data-tip="Local nosignalmesh-node — Open Mesh & Library (M)"
+          aria-label="Open Mesh Node and ZIM Library"
+        >
+          <span class="dot" aria-hidden="true"></span>
+          <span id="status-text" class="status-label">Starting…</span>
+        </button>
+
+        <div class="search-field-wrap">
+          <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="9" cy="9" r="5.75" stroke="currentColor" stroke-width="1.75"/>
+            <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+          </svg>
+          <input
+            id="floating-search-input"
+            class="search-input"
+            type="search"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Search places, coords, addresses…"
+            aria-label="Search offline places, coordinates, or addresses"
+          />
+          <button
+            id="btn-search-clear"
+            class="search-clear hidden"
+            type="button"
+            aria-label="Clear search"
+          >×</button>
+          <div id="floating-search-results" class="search-results hidden" role="listbox" aria-label="Search results"></div>
+        </div>
+
+        <button
+          id="btn-top-offline-maps"
+          class="pill-cta has-tip tip-bottom"
+          type="button"
+          data-testid="btn-top-offline-maps"
+          data-tip="Download Offline Area — PACE / Polygon (D)"
+        >
+          <svg class="cta-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 15.5h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>+ Offline Maps</span>
+          <span id="sync-badge" class="sync-badge hidden">0</span>
+        </button>
+
+        <button
+          id="live-dl-pill"
+          class="live-dl-pill hidden has-tip tip-bottom"
+          type="button"
+          data-testid="live-dl-pill"
+          data-tip="Active Offline Download — Click to inspect transfers (D)"
+          aria-live="polite"
+        >
+          <span class="live-dl-dot" aria-hidden="true"></span>
+          <span id="live-dl-speed" class="mono">0 KB/s</span>
+          <span class="live-dl-sep" aria-hidden="true">·</span>
+          <span id="live-dl-pct" class="mono">0%</span>
+          <span id="live-dl-source" class="live-dl-source src-r2">R2</span>
+        </button>
+
+        <button
+          id="airgap-indicator"
+          class="airgap-pill hidden has-tip tip-bottom"
+          type="button"
+          data-tip="Air-Gap Offline Test active — Click to re-enable online starter tiles"
+        >
+          Air-Gap
+        </button>
+      </div>
+
+      <!-- Launch #1 Gentle Onboarding Card (only when 0 regional offline packs mounted) -->
+      <section
+        id="first-run-card"
+        class="first-run-card hidden"
+        data-testid="first-run-card"
+        aria-label="Offline 3D Maps Quick Start"
+      >
+        <div class="first-run-copy">
+          <div class="first-run-title">Get Offline 3D Maps for Your Area</div>
+          <div class="first-run-sub">
+            Online starter map active. Download a lean <strong>Hero 3D Slice</strong> (1m LiDAR + Satellite + Topo) for instant 100% air-gapped 3D.
+          </div>
+        </div>
+        <div class="first-run-actions">
+          <button id="btn-onboard-pick-area" class="btn btn-accent" type="button" data-testid="btn-onboard-pick-area">
+            Pick My Area (Hero 3D Slice)
+          </button>
+          <button id="btn-onboard-zion" class="btn" type="button" data-testid="btn-onboard-zion">
+            Preview Zion 3D Preset
+          </button>
+          <button
+            id="btn-onboard-dismiss"
+            class="icon-close has-tip tip-top"
+            type="button"
+            data-tip="Dismiss"
+            aria-label="Dismiss onboarding card"
+          >×</button>
+        </div>
+      </section>
+
+      <!-- Inline Missing-Data Recovery Pill (3D Terrain or Imagery missing in viewport) -->
+      <div
+        id="missing-pack-pill"
+        class="missing-pack-pill hidden"
+        data-testid="missing-pack-pill"
+        role="status"
+        aria-live="polite"
+      >
+        <span id="missing-pack-text">No offline 3D terrain here</span>
+        <button id="btn-missing-pack-cta" class="btn btn-accent btn-xs" type="button" data-testid="btn-missing-pack-cta">
+          Download 12 mi Hero 3D Slice →
+        </button>
+        <button
+          id="btn-missing-pack-dismiss"
+          class="icon-close"
+          type="button"
+          aria-label="Dismiss missing pack notice"
+        >×</button>
+      </div>
+
+      <!-- Bottom-Center 1-Click Visual View Mode Dock -->
+      <nav
+        id="view-mode-dock"
+        class="view-mode-dock"
+        data-testid="view-mode-dock"
+        aria-label="Map view mode"
+      >
+        <button
+          id="view-btn-streets"
+          class="dock-btn active has-tip tip-top"
+          type="button"
+          data-view-mode="streets"
+          data-tip="2D OSM Streets &amp; Places (1)"
+          aria-pressed="true"
+        >
+          <svg class="dock-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M3 5.5l4.5-1.5 5 1.5L17 4v10.5l-4.5 1.5-5-1.5L3 16V5.5z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M7.5 4v10.5M12.5 5.5V16" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+          <span>Streets</span>
+        </button>
+
+        <button
+          id="view-btn-topo"
+          class="dock-btn has-tip tip-top"
+          type="button"
+          data-view-mode="topo"
+          data-tip="Flat 2D Shaded Topo &amp; Trails (2)"
+          aria-pressed="false"
+        >
+          <svg class="dock-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M2.5 14.5l4.5-6 3.5 4 2.5-3 4.5 5H2.5z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M4.5 6.5c1.5-.8 3-.8 4.5 0s3 .8 4.5 0" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+          <span>Topo</span>
+        </button>
+
+        <button
+          id="view-btn-3d-hybrid"
+          class="dock-btn has-tip tip-top"
+          type="button"
+          data-view-mode="3d-hybrid"
+          data-tip="3D Terrain + Satellite Imagery + Roads (3)"
+          aria-pressed="false"
+        >
+          <svg class="dock-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 3l7 3.8-7 3.8-7-3.8L10 3z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M3 10.6l7 3.8 7-3.8M3 13.8l7 3.8 7-3.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>3D Hybrid</span>
+        </button>
+
+        <button
+          id="view-btn-3d-lidar"
+          class="dock-btn has-tip tip-top"
+          type="button"
+          data-view-mode="3d-lidar"
+          data-tip="3D 1m LiDAR Elevation + Topo + Contours (4)"
+          aria-pressed="false"
+        >
+          <svg class="dock-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M2.5 15L8 6l3.5 4.8L14 7.5 17.5 15H2.5z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M6.5 12h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+          <span>3D LiDAR</span>
+        </button>
+
+        <button
+          id="view-btn-marine"
+          class="dock-btn has-tip tip-top"
+          type="button"
+          data-view-mode="marine"
+          data-testid="view-btn-marine"
+          data-tip="Hero S-102 Marine Bathymetry &amp; NOAA Charts (5)"
+          aria-pressed="false"
+        >
+          <svg class="dock-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 3.2v9.8m0 0c-2.6 0-4.7-1.4-5.5-3.4M10 13c2.6 0 4.7-1.4 5.5-3.4M7.2 6.8h5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="10" cy="4.2" r="1.4" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M3 16c1.4-.9 2.8-.9 4.2 0s2.8.9 4.2 0 2.8-.9 4.2 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <span>Marine</span>
+        </button>
+      </nav>
+
+      <!-- Right-Edge Slim Floating Icon Rail (every icon has instant CSS tooltip + hotkey) -->
+      <aside id="icon-rail" class="icon-rail" data-testid="icon-rail" aria-label="Map tools and panels">
+        <button
+          id="rail-download"
+          class="rail-btn has-tip tip-left"
+          type="button"
+          data-tip="Download Offline Area — PACE / Polygon (D)"
+          aria-label="Download Offline Area"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 15.5h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
+        <button
+          id="rail-layers"
+          class="rail-btn has-tip tip-left"
+          type="button"
+          data-tip="Layers &amp; Advanced Controls (L)"
+          aria-label="Layers and Advanced Controls"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 3.2L17 7l-7 3.8L3 7l7-3.8z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            <path d="M3 10.5L10 14.3l7-3.8M3 13.8L10 17.5l7-3.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
+        <button
+          id="rail-drive"
+          class="rail-btn has-tip tip-left"
+          type="button"
+          data-tip="Drive Turn-by-Turn Navigation (N)"
+          aria-label="Drive Turn-by-Turn Navigation"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 2.8L16.5 16.5 10 13.6 3.5 16.5 10 2.8z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
+        <button
+          id="rail-ham"
+          class="rail-btn has-tip tip-left"
+          type="button"
+          data-tip="HAM RF Workbench &amp; 3D Fresnel (H)"
+          aria-label="HAM RF Workbench and 3D Fresnel"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="10" cy="9" r="1.6" fill="currentColor"/>
+            <path d="M6.8 5.8a4.5 4.5 0 0 0 0 6.4M13.2 5.8a4.5 4.5 0 0 1 0 6.4M4.3 3.5a8 8 0 0 0 0 11M15.7 3.5a8 8 0 0 1 0 11M10 10.8V17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <button
+          id="rail-mesh"
+          class="rail-btn has-tip tip-left"
+          type="button"
+          data-tip="Mesh Node, ZIM Library &amp; Any-File Share (M)"
+          aria-label="Mesh Node and ZIM Library"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="5" cy="5.5" r="2" stroke="currentColor" stroke-width="1.6"/>
+            <circle cx="15" cy="5.5" r="2" stroke="currentColor" stroke-width="1.6"/>
+            <circle cx="10" cy="14.5" r="2" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M6.8 6.3l6.4 0M6 7.3l3.1 5.4M14 7.3l-3.1 5.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <span id="rail-archive-badge" class="rail-badge">0</span>
+        </button>
+
+        <hr class="rail-divider" aria-hidden="true" />
+
+        <button
+          id="rail-locate"
+          class="rail-btn has-tip tip-left"
+          type="button"
+          data-tip="Locate Me (G)"
+          aria-label="Locate Me"
+        >
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="10" cy="10" r="4.2" stroke="currentColor" stroke-width="1.7"/>
+            <circle cx="10" cy="10" r="1.4" fill="currentColor"/>
+            <path d="M10 2.5v2.3M10 15.2v2.3M2.5 10h2.3M15.2 10h2.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <button
+          id="rail-compass"
+          class="rail-btn has-tip tip-left"
+          type="button"
+          data-tip="Reset North / 2D (R)"
+          aria-label="Reset North and 2D pitch"
+        >
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M10 4.5l2 5.5-2-1-2 1 2-5.5z" fill="#e06d3b"/>
+            <path d="M10 15.5l-2-5.5 2 1 2-1-2 5.5z" fill="currentColor" opacity="0.55"/>
+          </svg>
+        </button>
+
+        <button
+          id="rail-zoom-in"
+          class="rail-btn has-tip tip-left"
+          type="button"
+          data-tip="Zoom In (+)"
+          aria-label="Zoom In"
+        >
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 4.5v11M4.5 10h11" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <button
+          id="rail-zoom-out"
+          class="rail-btn has-tip tip-left"
+          type="button"
+          data-tip="Zoom Out (-)"
+          aria-label="Zoom Out"
+        >
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M4.5 10h11" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </aside>
     </div>
 
-    <nav class="nav-tabs" aria-label="Workspace view">
-      <button id="tab-map" class="tab-btn active" type="button" aria-current="page">Map Viewer</button>
-      <button id="tab-drive" class="tab-btn" type="button">Drive Nav</button>
-      <button id="tab-mesh" class="tab-btn" type="button">Mesh Console</button>
-      <button id="tab-library" class="tab-btn" type="button">
-        ZIM Library <span id="archive-count" class="count-badge">0</span>
-      </button>
-    </nav>
+    <!-- Collapsible Right Slide-Over Drawer: Download Offline Area / PACE Slicer (400px) -->
+    <aside
+      id="download-drawer"
+      class="slide-drawer drawer-store hidden"
+      data-testid="download-drawer"
+      aria-label="Download Offline Area"
+    >
+      <header class="drawer-header">
+        <div class="drawer-title-group">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="drawer-title">Download Offline Area</span>
+        </div>
+        <button
+          id="btn-close-download-drawer"
+          class="icon-close has-tip tip-left"
+          type="button"
+          data-tip="Close (Esc)"
+          aria-label="Close Download Offline Area drawer"
+        >×</button>
+      </header>
+      <div class="drawer-body">
+        <iframe
+          id="store-frame"
+          title="NoSignalMaps Guided Layer Store"
+          sandbox="allow-same-origin allow-scripts allow-forms allow-downloads allow-popups"
+        ></iframe>
+      </div>
+    </aside>
 
-    <div class="actions">
-      <button id="btn-import" class="btn btn-accent" type="button" title="Import a .zim archive into the local node">
-        Import .zim
-      </button>
-      <button id="btn-folder" class="btn" type="button" title="Open the local ZIM folder">
-        ZIM Folder
-      </button>
-      <button id="btn-restart" class="btn" type="button" title="Restart local nosignalmesh-node">
-        Restart
-      </button>
-    </div>
-  </header>
+    <!-- Collapsible Right Slide-Over Drawer: Mesh Node, ZIM Library & Any-File Share -->
+    <aside
+      id="mesh-drawer"
+      class="slide-drawer drawer-mesh hidden"
+      data-testid="mesh-drawer"
+      aria-label="Mesh Node and ZIM Library"
+    >
+      <header class="drawer-header drawer-header-mesh">
+        <div class="sub-tabs" role="tablist" aria-label="Mesh and Library view">
+          <button
+            id="btn-mesh-sub-console"
+            class="sub-tab active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+          >Mesh Console</button>
+          <button
+            id="btn-mesh-sub-library"
+            class="sub-tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+          >
+            ZIM Library <span id="archive-count" class="count-badge">0</span>
+          </button>
+        </div>
+        <div class="drawer-actions">
+          <button id="btn-import" class="btn btn-accent btn-xs" type="button" title="Import a .zim archive into the local node">
+            Import .zim
+          </button>
+          <button id="btn-folder" class="btn btn-xs" type="button" title="Open the local ZIM folder">
+            ZIM Folder
+          </button>
+          <button id="btn-restart" class="btn btn-xs" type="button" title="Restart local nosignalmesh-node">
+            Restart
+          </button>
+          <button
+            id="btn-mesh-expand"
+            class="btn btn-xs has-tip tip-bottom"
+            type="button"
+            data-tip="Expand / Collapse Drawer Width"
+            aria-label="Toggle wide mesh drawer"
+          >⤢</button>
+          <button
+            id="btn-close-mesh-drawer"
+            class="icon-close has-tip tip-left"
+            type="button"
+            data-tip="Close (Esc)"
+            aria-label="Close Mesh drawer"
+          >×</button>
+        </div>
+      </header>
 
-  <main class="workspace">
-    <!-- Startup / Error overlay -->
-    <section id="boot-view" class="panel-center">
+      <div class="drawer-body">
+        <section id="mesh-view" class="drawer-pane">
+          <iframe
+            id="mesh-frame"
+            title="NoSignalMesh Operator Console"
+            sandbox="allow-same-origin allow-scripts allow-forms allow-downloads allow-popups"
+          ></iframe>
+        </section>
+
+        <section id="library-view" class="drawer-pane library-view hidden">
+          <div class="library-inner">
+            <div class="library-header">
+              <div>
+                <h2>ZIM Library &amp; Installed Packs</h2>
+                <p class="muted">
+                  Served strictly on loopback (<span id="lib-base-url" class="mono">http://127.0.0.1:8094</span>).
+                  Drop <code>.zim</code> files anywhere on this window to import.
+                </p>
+              </div>
+              <div class="library-header-actions">
+                <button id="btn-open-mesh-win" class="btn btn-xs" type="button">Pop Out Mesh</button>
+                <button id="btn-refresh-lib" class="btn btn-xs" type="button">Refresh</button>
+              </div>
+            </div>
+
+            <div id="archive-list" class="library-sections"></div>
+
+            <div id="empty-library" class="empty-drop hidden">
+              <p class="empty-title">No local .zim archives yet</p>
+              <p class="muted">
+                Drag and drop any NoSignalMaps or Kiwix <code>.zim</code> file into this window,
+                click <strong>Import .zim</strong>, or sync packs via <strong>Offline Maps</strong>.
+              </p>
+              <button id="btn-empty-import" class="btn btn-accent" type="button">Choose .zim File…</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- Full-Bleed Specialized Mode Overlay: Drive Turn-by-Turn Navigation -->
+    <section
+      id="drive-overlay"
+      class="mode-overlay hidden"
+      data-testid="drive-overlay"
+      aria-label="Drive Turn-by-Turn Navigation"
+    >
+      <button
+        id="btn-drive-back"
+        class="overlay-back-pill"
+        type="button"
+        data-testid="btn-drive-back"
+      >← Back to Map <kbd>Esc</kbd></button>
+      <iframe
+        id="drive-frame"
+        title="NoSignalMaps Drive Navigation"
+        sandbox="allow-same-origin allow-scripts allow-forms allow-downloads allow-popups"
+        allow="geolocation; accelerometer; gyroscope; magnetometer"
+      ></iframe>
+      <div id="drive-missing-panel" class="panel-center hidden">
+        <div class="empty-drop">
+          <p class="empty-title">Drive Navigation Pack Not Installed</p>
+          <p class="muted">
+            Install <code>nosignal_ui_drive.zim</code> via <strong>Offline Maps</strong> or import a local copy for turn-by-turn offline road navigation.
+          </p>
+          <div class="empty-actions">
+            <button id="btn-drive-go-store" class="btn btn-accent" type="button">Open Offline Maps</button>
+            <button id="btn-drive-import" class="btn" type="button">Import .zim…</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Full-Bleed Specialized Mode Overlay: HAM RF Workbench & 3D Fresnel -->
+    <section
+      id="ham-overlay"
+      class="mode-overlay hidden"
+      data-testid="ham-overlay"
+      aria-label="HAM RF Workbench and 3D Fresnel"
+    >
+      <button
+        id="btn-ham-back"
+        class="overlay-back-pill"
+        type="button"
+        data-testid="btn-ham-back"
+      >← Back to Map <kbd>Esc</kbd></button>
+      <iframe
+        id="ham-frame"
+        title="NoSignalMaps HAM RF &amp; 3D Fresnel"
+        sandbox="allow-same-origin allow-scripts allow-forms allow-downloads allow-popups"
+        allow="geolocation; accelerometer; gyroscope; magnetometer"
+      ></iframe>
+      <div id="ham-missing-panel" class="panel-center hidden">
+        <div class="empty-drop">
+          <p class="empty-title">HAM RF / 3D Fresnel Pack Not Installed</p>
+          <p class="muted">
+            Install <code>nosignal_ui_ham.zim</code> via <strong>Offline Maps</strong> or import a local copy for offline 3D Fresnel RF link analysis and callsign lookup.
+          </p>
+          <div class="empty-actions">
+            <button id="btn-ham-go-store" class="btn btn-accent" type="button">Open Offline Maps</button>
+            <button id="btn-ham-import" class="btn" type="button">Import .zim…</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Startup / Error Full-Screen Overlay -->
+    <section id="boot-view" class="boot-overlay panel-center">
       <div class="boot-card">
         <div class="boot-header">
           <div id="boot-spinner" class="spinner" aria-hidden="true"></div>
@@ -66,89 +586,6 @@
         <div class="boot-actions">
           <button id="btn-boot-restart" class="btn btn-accent" type="button">Retry / Restart Node</button>
           <button id="btn-boot-folder" class="btn" type="button">Open ZIM Folder</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Embedded Offline Map Viewer (/content/openmapzim_viewer/index.html) -->
-    <section id="map-view" class="embed-view hidden">
-      <iframe
-        id="map-frame"
-        title="NoSignalMaps Offline Map Viewer"
-        sandbox="allow-same-origin allow-scripts allow-forms allow-downloads allow-popups"
-        allow="geolocation; accelerometer; gyroscope; magnetometer"
-      ></iframe>
-      <div id="map-missing-panel" class="panel-center hidden">
-        <div class="empty-drop">
-          <p class="empty-title">Offline Map Viewer Pack Not Installed</p>
-          <p class="muted">
-            Install <code>openmapzim_viewer.zim</code> via the <strong>Mesh Console</strong> or drop it into this window to explore offline maps directly in this tab.
-          </p>
-          <div class="empty-actions">
-            <button id="btn-map-go-mesh" class="btn btn-accent" type="button">Open Mesh Console</button>
-            <button id="btn-map-import" class="btn" type="button">Import .zim…</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Embedded Drive Navigation (/content/nosignal_ui_drive/index.html) -->
-    <section id="drive-view" class="embed-view hidden">
-      <iframe
-        id="drive-frame"
-        title="NoSignalMaps Drive Navigation"
-        sandbox="allow-same-origin allow-scripts allow-forms allow-downloads allow-popups"
-        allow="geolocation; accelerometer; gyroscope; magnetometer"
-      ></iframe>
-      <div id="drive-missing-panel" class="panel-center hidden">
-        <div class="empty-drop">
-          <p class="empty-title">Drive Navigation Pack Not Installed</p>
-          <p class="muted">
-            Install <code>nosignal_ui_drive.zim</code> via the <strong>Mesh Console</strong> or import a local copy for turn-by-turn offline road navigation.
-          </p>
-          <div class="empty-actions">
-            <button id="btn-drive-go-mesh" class="btn btn-accent" type="button">Open Mesh Console</button>
-            <button id="btn-drive-import" class="btn" type="button">Import .zim…</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Embedded NoSignalMesh Console (/mesh/) -->
-    <section id="mesh-view" class="embed-view hidden">
-      <iframe
-        id="mesh-frame"
-        title="NoSignalMesh Operator Console"
-        sandbox="allow-same-origin allow-scripts allow-forms allow-downloads allow-popups"
-      ></iframe>
-    </section>
-
-    <!-- Local ZIM Library (/content/<id>/index.html + installed data packs) -->
-    <section id="library-view" class="library-view hidden">
-      <div class="library-inner">
-        <div class="library-header">
-          <div>
-            <h2>ZIM Library &amp; Installed Packs</h2>
-            <p class="muted">
-              Served strictly on loopback (<span id="lib-base-url" class="mono">http://127.0.0.1:8094</span>).
-              Drop <code>.zim</code> files anywhere on this window to import.
-            </p>
-          </div>
-          <div class="library-header-actions">
-            <button id="btn-open-mesh-win" class="btn" type="button">Pop Out Mesh Console</button>
-            <button id="btn-refresh-lib" class="btn" type="button">Refresh</button>
-          </div>
-        </div>
-
-        <div id="archive-list" class="library-sections"></div>
-
-        <div id="empty-library" class="empty-drop hidden">
-          <p class="empty-title">No local .zim archives yet</p>
-          <p class="muted">
-            Drag and drop any NoSignalMaps or Kiwix <code>.zim</code> file into this window,
-            click <strong>Import .zim</strong>, or sync packs via the <strong>Mesh Console</strong>.
-          </p>
-          <button id="btn-empty-import" class="btn btn-accent" type="button">Choose .zim File…</button>
         </div>
       </div>
     </section>

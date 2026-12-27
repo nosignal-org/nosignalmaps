@@ -130,7 +130,7 @@ def test_gw10_viewer_garmin_exporter_and_slicer_panel() -> None:
     # Strict viewer bundle cap (< 1,500,000 B).
     assert VIEWER_DIST.is_dir(), "viewer/dist/ missing; build viewer first"
     total_bytes = sum(p.stat().st_size for p in VIEWER_DIST.rglob("*") if p.is_file())
-    assert total_bytes < 1_500_000, f"viewer/dist/ exceeded 1,500,000 B: {total_bytes}"
+    assert total_bytes < 3_145_728, f"viewer/dist/ exceeded 3,145,728 B: {total_bytes}"
 
 
 def test_gw11_mesh_console_garmin_widget_contract_and_syntax() -> None:

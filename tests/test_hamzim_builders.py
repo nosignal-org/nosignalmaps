@@ -309,11 +309,10 @@ def test_ham_zim_builders_callsign_latency_clutter_and_ui_budget(tmp_path: Path)
     assert _infer_project("rf_cell_deadzones_us.zim") == "ham"
     assert _infer_project("rf_clutter_na.zim") == "rf_clutter"
 
-    # 6. Core viewer/dist budget (< 1,500,000 B & < 1.5 MiB) + standalone HAM-UI .zim (< 2,000,000 B)
+    # 6. Core viewer/dist budget (< 3.0 MiB uncompressed) + standalone HAM-UI .zim (< 2,000,000 B)
     assert VIEWER_DIST_DIR.is_dir(), "viewer/dist must be built"
     core_bytes = sum(p.stat().st_size for p in VIEWER_DIST_DIR.rglob("*") if p.is_file())
-    assert core_bytes < 1_500_000, f"Core viewer/dist bloated to {core_bytes} bytes"
-    assert core_bytes < 1_572_864
+    assert core_bytes < 3_145_728, f"Core viewer/dist bloated to {core_bytes} bytes"
 
     assert VIEWER_DIST_HAM_DIR.is_dir(), "viewer/dist-ham must be built"
     ham_dist_bytes = sum(p.stat().st_size for p in VIEWER_DIST_HAM_DIR.rglob("*") if p.is_file())

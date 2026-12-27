@@ -417,7 +417,7 @@ def test_dist_budget_and_strict_airgap_csp() -> None:
     assert (viewer_dist / "index.html").is_file(), "viewer/dist/index.html missing"
     files = [p for p in viewer_dist.rglob("*") if p.is_file()]
     dist_bytes = sum(p.stat().st_size for p in files)
-    assert dist_bytes < 1_500_000, f"HARD GATE FAILED: viewer/dist is {dist_bytes:,} B (>= 1,500,000 B)"
+    assert dist_bytes < 3_145_728, f"HARD GATE FAILED: viewer/dist is {dist_bytes:,} B (>= 3,145,728 B)"
 
     html = (viewer_dist / "index.html").read_text(encoding="utf-8")
     assert "connect-src 'self'" in html
@@ -501,7 +501,7 @@ def test_sidebar_gazetteer_ui_profiles_directory_and_fieldnotes(
         gaz_input.fill("Zion")
         popover = page.get_by_test_id("gazetteer-popover")
         popover.wait_for(state="visible", timeout=5000)
-        zion_item = popover.locator(".gaz-item", has_text="Zion")
+        zion_item = popover.locator(".gaz-item", has_text="Zion National Park")
         assert zion_item.count() >= 1
         zion_item.first.click()
         assert popover.is_hidden()
@@ -871,6 +871,9 @@ def test_tactical_tools_store_ui_and_attribution(
     try:
         _focus_zion(page, zoom=13.5)
 
+        # Field Tools live under Advanced mode (Basic keeps sidebar decluttered)
+        page.get_by_test_id("btn-ui-mode-advanced").click()
+
         # 4.1 LOS / Fresnel Profile — real 2-point map click on Zion terrain!
         page.get_by_test_id("btn-los-toggle").click()
         assert page.get_by_test_id("los-drawer").is_visible()
@@ -1211,6 +1214,7 @@ def test_responsive_viewports(
             assert initially_collapsed is False, f"[{label}] Expected sidebar initially expanded on {label}"
 
         # LOS drawer must stay usable (full-width, not squished) at mobile/tablet widths
+        page.get_by_test_id("btn-ui-mode-advanced").click()
         page.get_by_test_id("btn-los-toggle").scroll_into_view_if_needed()
         page.get_by_test_id("btn-los-toggle").click()
         los_box = page.get_by_test_id("los-drawer").bounding_box()

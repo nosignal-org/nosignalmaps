@@ -114,7 +114,7 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function circleRing(lon: number, lat: number, radiusMi: number, segments = 48): Array<[number, number]> {
+export function circleRing(lon: number, lat: number, radiusMi: number, segments = 48): Array<[number, number]> {
   const latR = (lat * Math.PI) / 180;
   const lonR = (lon * Math.PI) / 180;
   const ang = (radiusMi * MILE_TO_METERS) / EARTH_R;

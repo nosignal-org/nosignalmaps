@@ -192,7 +192,13 @@ export class ImageryZimBridge {
           continue;
         }
         const cfg = (await cfgResp.json()) as ImagerySiblingConfig;
-        const relTemplate = cfg.sources?.imagery ?? cfg.sources?.tiles ?? 'tiles/{z}/{x}/{y}.webp';
+        const isSliceArchive = /\/slice[_-]/i.test(u.pathname);
+        const relTemplate =
+          cfg.sources?.imagery ??
+          cfg.sources?.tiles ??
+          (isSliceArchive ? 'tiles/imagery/{z}/{x}/{y}.webp' : 'tiles/{z}/{x}/{y}.webp');
+        const inferredZoomMatch = /_z(\d{1,2})(?:[_./-]|$)/i.exec(u.pathname);
+        const inferredMaxZoom = inferredZoomMatch ? Number(inferredZoomMatch[1]) : undefined;
         const dirHref = new URL('.', u.href).href;
         const tileTemplate = normalizeTileTemplate(relTemplate, dirHref);
         const attribution =
@@ -252,7 +258,7 @@ export class ImageryZimBridge {
           siblingTitle: cfg.title ?? 'Satellite & Aerial Imagery ZIM',
           tileTemplate,
           minZoom: cfg.minZoom ?? 0,
-          maxZoom: cfg.maxZoom ?? 15,
+          maxZoom: cfg.maxZoom ?? inferredMaxZoom ?? 15,
           uhdMaxZoom,
           uhdTileCount: cfg.uhd?.tileCount ?? 0,
           uhdLayers,

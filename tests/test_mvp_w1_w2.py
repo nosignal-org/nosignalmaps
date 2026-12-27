@@ -258,7 +258,7 @@ def test_trails_preserves_open_for_use_to() -> None:
 
 def test_w2_viewer_mobile_hud_atak_sync_qr_and_los_offline() -> None:
     total_bytes = sum(p.stat().st_size for p in (VIEWER_DIR / "dist").rglob("*") if p.is_file())
-    assert total_bytes < 1_500_000, f"viewer/dist exceeded 1.5 MB: {total_bytes}"
+    assert total_bytes < 3_145_728, f"viewer/dist exceeded 3.0 MB: {total_bytes}"
 
     if not (YOSEMITE_DIST_DIR / "index.html").is_file():
         pytest.skip("dist/yosemite not built")

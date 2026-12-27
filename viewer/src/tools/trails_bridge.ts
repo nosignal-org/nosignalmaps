@@ -12,6 +12,10 @@ export const TRAILS_LAYER_IDS = [
   'terrazim-trails-path',
 ] as const;
 
+export const MAX_GEOJSON_TRAILS_BYTES = 15 * 1024 * 1024;
+export const MAX_TRAILS_GRAPH_BYTES = 20 * 1024 * 1024;
+export const MAX_GEOJSON_TRAILS_FEATURES = 150_000;
+
 export interface TrailsStatus {
   foundSibling: boolean;
   loaded: boolean;
@@ -22,13 +26,23 @@ export interface TrailsStatus {
   fireRoadCount: number;
   highwayCount: number;
   hasGraph?: boolean;
+  mvtTileUrl?: string | null;
+  mvtSourceLayer?: string;
+  mvtMinZoom?: number;
+  mvtMaxZoom?: number;
+  bounds?: [number, number, number, number];
 }
 
 interface TrailsSiblingConfig {
   schema?: string;
   region?: string;
   title?: string;
+  bounds?: [number, number, number, number];
+  minZoom?: number;
+  maxZoom?: number;
   sources?: {
+    tiles?: string;
+    vector?: string;
     trails?: string;
     trailsGraph?: string;
   };
@@ -64,6 +78,10 @@ export class TrailsZimBridge {
     fireRoadCount: 0,
     highwayCount: 0,
     hasGraph: false,
+    mvtTileUrl: null,
+    mvtSourceLayer: 'trails',
+    mvtMinZoom: 6,
+    mvtMaxZoom: 14,
   };
 
   constructor(baseUrl: string) {
@@ -72,6 +90,10 @@ export class TrailsZimBridge {
 
   getGeoJson(): FeatureCollection {
     return this.geojson;
+  }
+
+  getMvtTileUrl(): string | null {
+    return this.status.mvtTileUrl ?? null;
   }
 
   getGraph(): TrailsGraphV1Json | null {
@@ -147,49 +169,147 @@ export class TrailsZimBridge {
             continue;
           }
         }
-        const cfgResp = await fetch(u.href);
+        const cfgResp = await fetch(u.href, { cache: 'no-store' });
         if (!cfgResp.ok) {
           continue;
         }
         const cfg = (await cfgResp.json()) as TrailsSiblingConfig;
-        const trailsRel = cfg.sources?.trails ?? 'data/trails_roads.geojson';
         const siblingDir = new URL('.', u.href).href;
-        const dataUrl = new URL(trailsRel, siblingDir).href;
-        const dataResp = await fetch(dataUrl);
-        if (!dataResp.ok) {
+
+        const cfgTrails = typeof cfg.counts?.hiking_trails === 'number' ? cfg.counts.hiking_trails : 0;
+        const cfgFireRoads = typeof cfg.counts?.fire_roads === 'number' ? cfg.counts.fire_roads : 0;
+        const cfgHighways = typeof cfg.counts?.highways === 'number' ? cfg.counts.highways : 0;
+        const cfgTotal = cfgTrails + cfgFireRoads + cfgHighways;
+
+        const readBoundedJson = async <T>(
+          url: string,
+          maxBytes: number,
+        ): Promise<T | null> => {
+          const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const resp = await fetch(url, ac ? { signal: ac.signal } : undefined);
+          if (!resp.ok) return null;
+          const cl = Number(resp.headers.get('content-length') ?? '');
+          if (Number.isFinite(cl) && cl > maxBytes) {
+            try {
+              ac?.abort();
+              await resp.body?.cancel();
+            } catch {
+              // ignore abort/cancel errors
+            }
+            return null;
+          }
+          if (resp.body && typeof resp.body.getReader === 'function') {
+            const reader = resp.body.getReader();
+            const chunks: Uint8Array[] = [];
+            let total = 0;
+            try {
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (!value) continue;
+                total += value.byteLength;
+                if (total > maxBytes) {
+                  ac?.abort();
+                  await reader.cancel().catch(() => {});
+                  return null;
+                }
+                chunks.push(value);
+              }
+            } catch {
+              return null;
+            }
+            const merged = new Uint8Array(total);
+            let offset = 0;
+            for (const c of chunks) {
+              merged.set(c, offset);
+              offset += c.byteLength;
+            }
+            const text = new TextDecoder('utf-8').decode(merged);
+            return JSON.parse(text) as T;
+          }
+          return (await resp.json()) as T;
+        };
+
+        const loadOptionalGraph = async (): Promise<{
+          graph: TrailsGraphV1Json | null;
+          url: string | null;
+        }> => {
+          if (!cfg.sources?.trailsGraph) return { graph: null, url: null };
+          // Skip huge statewide graph JSONs before even fetching
+          if (cfgTotal > 100_000) return { graph: null, url: null };
+          try {
+            const gUrl = new URL(cfg.sources.trailsGraph, siblingDir);
+            if (
+              typeof window !== 'undefined' &&
+              gUrl.origin !== window.location.origin &&
+              !(Boolean(explicitUrl) && isLoopbackHost(gUrl.hostname))
+            ) {
+              return { graph: null, url: null };
+            }
+            const gJson = await readBoundedJson<TrailsGraphV1Json>(
+              gUrl.href,
+              MAX_TRAILS_GRAPH_BYTES,
+            );
+            if (gJson?.schema === 'terrazim.trails-graph.v1' && Array.isArray(gJson.nodes)) {
+              return { graph: gJson, url: gUrl.href };
+            }
+          } catch {
+            // Optional precomputed graph; falls back to GeoJSON graph build
+          }
+          return { graph: null, url: null };
+        };
+
+        // 1. Prefer lightweight MVT vector tiles whenever published by the trails ZIM!
+        //    Avoids downloading & JSON.parse()-ing multi-hundred-MB statewide trails_roads.geojson!
+        const tilesRel = cfg.sources?.tiles ?? cfg.sources?.vector;
+        if (tilesRel && /\.(pbf|mvt)(\?|$)/i.test(tilesRel)) {
+          const mvtUrl = new URL(tilesRel, siblingDir).href
+            .replace(/%7Bz%7D/gi, '{z}')
+            .replace(/%7Bx%7D/gi, '{x}')
+            .replace(/%7By%7D/gi, '{y}');
+          const { graph: loadedGraph, url: loadedGraphUrl } = await loadOptionalGraph();
+          this.geojson = EMPTY_FC;
+          this.precomputedGraph = loadedGraph;
+          this.graphUrl = loadedGraphUrl;
+          this.status = {
+            foundSibling: true,
+            loaded: true,
+            visible: true,
+            siblingTitle: cfg.title ?? 'Trails & Fire Roads ZIM',
+            featureCount: cfgTotal,
+            trailCount: cfgTrails,
+            fireRoadCount: cfgFireRoads,
+            highwayCount: cfgHighways,
+            hasGraph: loadedGraph !== null,
+            mvtTileUrl: mvtUrl,
+            mvtSourceLayer: 'trails',
+            mvtMinZoom: typeof cfg.minZoom === 'number' ? cfg.minZoom : 6,
+            mvtMaxZoom: typeof cfg.maxZoom === 'number' ? cfg.maxZoom : 14,
+            ...(Array.isArray(cfg.bounds) && cfg.bounds.length === 4 ? { bounds: cfg.bounds } : {}),
+          };
+          return this.getStatus();
+        }
+
+        // 2. Fallback to GeoJSON ONLY when bounded safely below MAX_GEOJSON_TRAILS_BYTES (15 MB)
+        if (cfgTotal > MAX_GEOJSON_TRAILS_FEATURES) {
           continue;
         }
-        const fc = (await dataResp.json()) as FeatureCollection & {
-          metadata?: { trail_count?: number; fire_road_count?: number; highway_count?: number };
-        };
+        const trailsRel = cfg.sources?.trails ?? 'data/trails_roads.geojson';
+        const dataUrl = new URL(trailsRel, siblingDir).href;
+        const fc = await readBoundedJson<
+          FeatureCollection & {
+            metadata?: { trail_count?: number; fire_road_count?: number; highway_count?: number };
+          }
+        >(dataUrl, MAX_GEOJSON_TRAILS_BYTES);
+        if (!fc) {
+          continue;
+        }
         const features = Array.isArray(fc.features) ? fc.features : [];
         if (features.length === 0) {
           continue;
         }
 
-        let loadedGraph: TrailsGraphV1Json | null = null;
-        let loadedGraphUrl: string | null = null;
-        if (cfg.sources?.trailsGraph) {
-          try {
-            const gUrl = new URL(cfg.sources.trailsGraph, siblingDir);
-            if (
-              typeof window === 'undefined' ||
-              gUrl.origin === window.location.origin ||
-              (Boolean(explicitUrl) && isLoopbackHost(gUrl.hostname))
-            ) {
-              const gResp = await fetch(gUrl.href);
-              if (gResp.ok) {
-                const gJson = (await gResp.json()) as TrailsGraphV1Json;
-                if (gJson?.schema === 'terrazim.trails-graph.v1' && Array.isArray(gJson.nodes)) {
-                  loadedGraph = gJson;
-                  loadedGraphUrl = gUrl.href;
-                }
-              }
-            }
-          } catch {
-            // Optional precomputed graph; falls back to GeoJSON graph build
-          }
-        }
+        const { graph: loadedGraph, url: loadedGraphUrl } = await loadOptionalGraph();
 
         const trailCount =
           typeof cfg.counts?.hiking_trails === 'number'
@@ -223,6 +343,7 @@ export class TrailsZimBridge {
           fireRoadCount,
           highwayCount,
           hasGraph: loadedGraph !== null,
+          mvtTileUrl: null,
         };
         return this.getStatus();
       } catch {

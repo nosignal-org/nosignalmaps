@@ -33,8 +33,22 @@
             >
               ☰
             </button>
+            <button
+              type="button"
+              id="btn-layers-drawer-close"
+              data-testid="btn-layers-drawer-close"
+              class="icon-btn embed-only-close"
+              title="Close Layers Drawer (Esc)"
+              aria-label="Close Layers Drawer"
+              hidden
+            >
+              ✕
+            </button>
           </div>
-          <div class="header-mode-row">
+          <button type="button" id="btn-open-layer-store" data-testid="btn-open-layer-store" class="tool-btn primary full-width store-cta-btn">
+            + Add Offline Maps (Layer Store)
+          </button>
+          <div class="header-mode-row" data-adv-only hidden>
             <div id="theme-selector" data-testid="theme-selector" class="theme-seg" role="group" aria-label="Display mode">
               <button type="button" id="btn-theme-day" data-testid="btn-theme-day" class="theme-btn active" data-theme="day">Day</button>
               <button type="button" id="btn-theme-dim-night" data-testid="btn-theme-dim-night" class="theme-btn" data-theme="dim-night">Dim Night</button>
@@ -75,8 +89,110 @@
             </div>
             <div id="layer-composer-list" data-testid="layer-composer-list" class="composer-list"></div>
           </section>
-          <!-- Pluggable UI Profile Switcher -->
-          <section id="ui-profile-group" data-testid="ui-profile-group" class="panel-group">
+
+          <!-- Prominent 3D Terrain Block (Always visible in Basic & Advanced) -->
+          <section id="terrain-3d-group" data-testid="terrain-3d-group" class="panel-group">
+            <div class="terrain-3d-head">
+              <div class="group-label" style="margin:0">3D Terrain</div>
+              <span id="badge-3d-terrain-status" data-testid="badge-3d-terrain-status" class="terrain-3d-badge needs-pack">Needs Terrain / LiDAR Pack</span>
+            </div>
+            <div class="btn-grid">
+              <button type="button" id="btn-3d-toggle" data-testid="btn-3d-toggle" class="tool-btn" title="Extrudes 3D LiDAR &amp; elevation mesh (uses more GPU/battery)">
+                3D Topo: OFF
+              </button>
+              <button type="button" id="btn-flyover" data-testid="btn-flyover" class="tool-btn" title="Tilt camera to 62° perspective (low battery)">
+                3D View (62°)
+              </button>
+            </div>
+            <label class="check-row" style="margin-top:6px">
+              <input id="toggle-topo-contours" data-testid="toggle-topo-contours" type="checkbox" />
+              Topo Contour Lines
+            </label>
+            <label class="check-row">
+              <input id="toggle-coord-grid" data-testid="toggle-coord-grid" type="checkbox" />
+              MGRS / Coord Grid
+            </label>
+            <div id="marine-relief-basic-row" data-testid="marine-relief-basic-row" class="marine-basic-row" hidden>
+              <label class="check-row" style="margin:0;flex:1">
+                <input id="toggle-marine-relief" data-testid="toggle-marine-relief" type="checkbox" checked />
+                Marine Shaded Relief
+              </label>
+              <button type="button" id="btn-open-marine-controls" data-testid="btn-open-marine-controls" class="tool-btn compact">
+                Controls
+              </button>
+            </div>
+            <label class="check-row">
+              <input id="toggle-coverage-outlines" data-testid="toggle-coverage-outlines" type="checkbox" />
+              Downloaded Coverage Outlines
+            </label>
+            <label class="check-row">
+              <input id="toggle-night-mode" data-testid="toggle-night-mode" type="checkbox" />
+              Night / Red-Light Mode
+            </label>
+            <label class="check-row">
+              <input id="toggle-airgap-mode" data-testid="toggle-airgap-mode" type="checkbox" />
+              Air-Gap Offline Test
+            </label>
+            <div id="overlays-extra-group" data-adv-only style="display:flex;flex-direction:column;gap:6px">
+              <button type="button" id="btn-projection-toggle" data-testid="btn-projection-toggle" class="tool-btn full-width">
+                Projection: Mercator
+              </button>
+              <div id="airspace-controls-group" style="display:flex;flex-direction:column;gap:6px">
+                <label class="check-row">
+                  <input id="toggle-airspace" data-testid="toggle-airspace" type="checkbox" />
+                  3D Airspace &amp; ROZ Cylinders
+                </label>
+                <div id="airspace-status" class="status-hint" data-testid="airspace-status">
+                  2 volumes · Floor/Ceiling AGL (Hidden)
+                </div>
+              </div>
+              <label class="check-row">
+                <input id="toggle-streetzim" data-testid="toggle-streetzim" type="checkbox" checked />
+                Backcountry POIs &amp; Trails
+              </label>
+              <div id="streetzim-status" class="status-hint" data-testid="streetzim-status">
+                Bundled Yosemite POIs
+              </div>
+              <label class="check-row">
+                <input id="toggle-hydrography" data-testid="toggle-hydrography" type="checkbox" checked />
+                Rivers, Creeks &amp; Water (NHD)
+              </label>
+              <div id="hydrography-status" class="status-hint" data-testid="hydrography-status">
+                No bundled hydrography
+              </div>
+              <label class="check-row">
+                <input id="toggle-trails" data-testid="toggle-trails" type="checkbox" />
+                Hiking Trails &amp; Fire Roads (ZIM)
+              </label>
+              <div id="trails-status" class="status-hint" data-testid="trails-status">
+                Optional Trail ZIM not mounted
+              </div>
+              <label class="check-row">
+                <input id="toggle-imagery" data-testid="toggle-imagery" type="checkbox" />
+                Satellite / Aerial Imagery (ZIM)
+              </label>
+              <div id="imagery-opacity-row" class="slider-row" hidden>
+                <label for="input-imagery-opacity">Imagery Blend <span id="val-imagery-opacity">75%</span></label>
+                <input id="input-imagery-opacity" data-testid="input-imagery-opacity" type="range" min="0" max="100" step="5" value="75" />
+              </div>
+              <div id="imagery-status" class="status-hint" data-testid="imagery-status">
+                Optional Imagery ZIM not mounted
+              </div>
+              <div id="marine-soundings-row" style="margin-top:6px" hidden>
+                <label for="select-marine-sounding-density" class="group-label" style="margin-bottom:2px">Sounding Density</label>
+                <select id="select-marine-sounding-density" data-testid="select-marine-sounding-density" class="field-select">
+                  <option value="off">Off</option>
+                  <option value="sparse">Sparse</option>
+                  <option value="balanced" selected>Balanced</option>
+                  <option value="dense">Dense</option>
+                  <option value="max">Max</option>
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <!-- Pluggable UI Profile Switcher (Advanced) -->
+          <section id="ui-profile-group" data-testid="ui-profile-group" data-adv-only class="panel-group" hidden>
             <label for="select-ui-profile" class="group-label">UI Profile</label>
             <select id="select-ui-profile" data-testid="select-ui-profile" class="field-select">
               <option value="default">Default Field Viewer</option>
@@ -106,8 +222,8 @@
               Declarative profile · offline only
             </div>
           </section>
-          <!-- Source Tier Compare -->
-          <section class="panel-group">
+          <!-- Source Tier Compare (Advanced) -->
+          <section id="resolution-tier-group" data-testid="resolution-tier-group" data-adv-only class="panel-group" hidden>
             <div class="group-label">Resolution Tier (z14–15)</div>
             <div class="segmented" role="group" aria-label="Terrain resolution comparison">
               <button
@@ -131,8 +247,8 @@
             </div>
           </section>
 
-          <!-- 4 Land Modes -->
-          <section class="panel-group">
+          <!-- 4 Land Modes (Advanced) -->
+          <section id="land-analysis-group" data-testid="land-analysis-group" data-adv-only class="panel-group" hidden>
             <label for="select-land-mode" class="group-label">Land Analysis Mode</label>
             <select id="select-land-mode" data-testid="select-land-mode" class="field-select">
               <option value="topo_sun">Hypsometric Topo + Sun</option>
@@ -149,8 +265,8 @@
             </div>
           </section>
 
-          <!-- Sun & Relief Controls -->
-          <section id="hillshade-group" class="panel-group">
+          <!-- Sun & Relief Controls (Advanced) -->
+          <section id="hillshade-group" data-adv-only class="panel-group" hidden>
             <div class="group-label">Hillshade &amp; Sun Geometry</div>
             <div class="slider-row">
               <label for="input-sun-az">Azimuth <span id="val-sun-az">315°</span></label>
@@ -198,75 +314,8 @@
             </div>
           </section>
 
-          <!-- 3D & Overlays -->
-          <section class="panel-group">
-            <div class="group-label">3D &amp; Overlays</div>
-            <div class="btn-grid">
-              <button type="button" id="btn-3d-toggle" data-testid="btn-3d-toggle" class="tool-btn" title="Extrudes 3D LiDAR &amp; elevation mesh (uses more GPU/battery)">
-                3D Topo: OFF
-              </button>
-              <button type="button" id="btn-flyover" data-testid="btn-flyover" class="tool-btn" title="Tilt camera to 62° perspective (low battery)">
-                3D View (62°)
-              </button>
-            </div>
-            <button type="button" id="btn-projection-toggle" data-testid="btn-projection-toggle" class="tool-btn full-width">
-              Projection: Mercator
-            </button>
-            <div id="airspace-controls-group" style="display:flex;flex-direction:column;gap:6px">
-              <label class="check-row">
-                <input id="toggle-airspace" data-testid="toggle-airspace" type="checkbox" />
-                3D Airspace &amp; ROZ Cylinders
-              </label>
-              <div id="airspace-status" class="status-hint" data-testid="airspace-status">
-                2 volumes · Floor/Ceiling AGL (Hidden)
-              </div>
-            </div>
-            <label class="check-row">
-              <input id="toggle-streetzim" data-testid="toggle-streetzim" type="checkbox" checked />
-              Backcountry POIs &amp; Trails
-            </label>
-            <div id="streetzim-status" class="status-hint" data-testid="streetzim-status">
-              Bundled Yosemite POIs
-            </div>
-            <label class="check-row">
-              <input id="toggle-hydrography" data-testid="toggle-hydrography" type="checkbox" checked />
-              Rivers, Creeks &amp; Water (NHD)
-            </label>
-            <div id="hydrography-status" class="status-hint" data-testid="hydrography-status">
-              No bundled hydrography
-            </div>
-            <label class="check-row">
-              <input id="toggle-trails" data-testid="toggle-trails" type="checkbox" />
-              Hiking Trails &amp; Fire Roads (ZIM)
-            </label>
-            <div id="trails-status" class="status-hint" data-testid="trails-status">
-              Optional Trail ZIM not mounted
-            </div>
-            <label class="check-row">
-              <input id="toggle-imagery" data-testid="toggle-imagery" type="checkbox" />
-              Satellite / Aerial Imagery (ZIM)
-            </label>
-            <div id="imagery-opacity-row" class="slider-row" hidden>
-              <label for="input-imagery-opacity">Imagery Blend <span id="val-imagery-opacity">75%</span></label>
-              <input id="input-imagery-opacity" data-testid="input-imagery-opacity" type="range" min="0" max="100" step="5" value="75" />
-            </div>
-            <div id="imagery-status" class="status-hint" data-testid="imagery-status">
-              Optional Imagery ZIM not mounted
-            </div>
-            <div id="marine-soundings-row" style="margin-top:6px" hidden>
-              <label for="select-marine-sounding-density" class="group-label" style="margin-bottom:2px">Sounding Density</label>
-              <select id="select-marine-sounding-density" data-testid="select-marine-sounding-density" class="field-select">
-                <option value="off">Off</option>
-                <option value="sparse">Sparse</option>
-                <option value="balanced" selected>Balanced</option>
-                <option value="dense">Dense</option>
-                <option value="max">Max</option>
-              </select>
-            </div>
-          </section>
-
-          <!-- Field Tools -->
-          <section class="panel-group">
+          <!-- Field Tools (Advanced) -->
+          <section id="field-tools-group" data-testid="field-tools-group" data-adv-only class="panel-group" hidden>
             <div class="group-label">Field Tools</div>
             <div class="btn-grid">
               <button type="button" id="btn-los-toggle" data-testid="btn-los-toggle" class="tool-btn primary">
@@ -467,7 +516,7 @@
         </button>
 
         <div id="mesh-anyfile-hint" data-testid="mesh-anyfile-hint" class="status-hint">
-          NoSignalMesh (Iroh + BLAKE3) is format-agnostic, not ZIM-only: <code>/mesh/</code> uploads <code>.zim</code>, <code>.zim.idx</code>, <code>.mbtiles</code>, <code>.kmz</code>, <code>.zip</code>, <code>.gguf</code>, and <code>.pdf</code> (auto-BAO indexing &amp; QR active for <code>.zim</code>/<code>.zim.idx</code>; universal any-file indexing &amp; metadata on the roadmap).
+          NoSignalMesh shares <code>.zim</code>, <code>.mbtiles</code>, <code>.kmz</code>, <code>.zip</code>, <code>.gguf</code> &amp; <code>.pdf</code> via BLAKE3 + QR.
         </div>
 
         <div id="mission-qr-panel" data-testid="mission-qr-panel" class="mission-qr-panel" hidden>
@@ -734,6 +783,21 @@
               <li><strong>Full Custom App</strong><span class="attr-tag">Vite + MapLibre</span><br />Pack with <code>terrazim pack-ui --profile ui.json --viewer-dir dist</code> (0 external URLs, &lt; 2 MB).</li>
             </ul>
             <div class="attr-brand-note"><strong>iOS Note:</strong> Tier 1 JSON works on all platforms; run Tier 2 JS <code>.zim</code> UIs on Desktop, Web, Android, or LAN Pi.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Smart 3D Terrain Guard Modal (shown when 0 Terrain/LiDAR packs mounted) -->
+      <div id="modal-3d-requires-terrain" data-testid="modal-3d-requires-terrain" class="atak-modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-3d-title">
+        <div class="atak-card">
+          <div class="atak-head">
+            <strong id="modal-3d-title">3D Terrain Pack Required</strong>
+            <button type="button" id="btn-3d-modal-close" class="icon-btn" aria-label="Close 3D terrain notice">✕</button>
+          </div>
+          <p class="atak-desc">3D Terrain View requires an offline Terrain (30m) or 1m LiDAR ZIM pack for your area — your World Base Map and Online OSM Starter are flat 2D layers.</p>
+          <div class="atak-actions">
+            <button type="button" id="btn-3d-modal-go-store" data-testid="btn-3d-modal-go-store" class="tool-btn primary">Pick Area &amp; Get 3D Terrain →</button>
+            <button type="button" id="btn-3d-modal-dismiss" data-testid="btn-3d-modal-dismiss" class="tool-btn">Stay in 2D</button>
           </div>
         </div>
       </div>

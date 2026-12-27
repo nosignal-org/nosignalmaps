@@ -18,8 +18,8 @@ Native desktop application for **NoSignalMaps** and **NoSignalMesh**, built with
     - `open_external_url` — opens allowlisted official docs/release notes (`https://github.com/nosignal-org/*`, `https://nosignalmaps.com/*`) in the OS default browser.
   - Intercepts `on_new_window` on the main window so `window.open(...)` / `<a target="_blank">` links inside embedded iframes route cleanly into in-app tabs or pop-out windows across macOS, Windows, and Linux.
 - **Frontend Shell (`frontend/`)**:
-  - Minimal zero-CDN OLED dark shell (`#0b0e0d`, `#e06d3b` terracotta, `#5ec296` sage).
-  - 4-tab main workspace: **Map Viewer** (default on boot), **Drive Nav**, **Mesh Console**, and **ZIM Library** (separated Viewer Apps vs Offline Map & Data Packs with poll diff-guard), plus window-wide drag-and-drop `.zim` import.
+  - Minimal zero-CDN OLED dark full-bleed shell (`100vw × 100vh` map canvas, `#0b0e0d`, `#e06d3b` terracotta, `#5ec296` sage — zero top tab bar).
+  - Floating top-left Search + Status + **`+ Offline Maps`** pill, bottom-center 1-click **View Mode Dock** (`Streets` | `Topo` | `3D Hybrid` | `3D LiDAR`), right-edge **Tooltipped Icon Rail** (`D` Download Area PACE/Polygon drawer, `L` Layers & Advanced drawer, `N` Drive Nav overlay, `H` HAM RF 3D Fresnel overlay, `M` Mesh Node & ZIM Library drawer, Locate, Compass, Zoom), global keyboard shortcuts (`1`–`4`, `D`, `L`, `N`, `H`, `M`, `G`, `R`, `+`, `-`, `Esc`), and window-wide drag-and-drop `.zim` import.
 
 ## Prerequisites
 

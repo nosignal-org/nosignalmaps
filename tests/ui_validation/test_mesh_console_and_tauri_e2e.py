@@ -726,6 +726,7 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
 
     has_real_viewer = "openmapzim_viewer.zim" in live_mesh_node["mounted_zims"]
     has_real_drive = "nosignal_ui_drive.zim" in live_mesh_node["mounted_zims"]
+    has_real_ham = "nosignal_ui_ham.zim" in live_mesh_node["mounted_zims"]
 
     mock_archives = []
     for idx, z in enumerate(live_mesh_node["mounted_zims"]):
@@ -797,6 +798,7 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
                   mesh_url: "{mesh_base}/mesh/?desktop_token={desktop_token}",
                   map_viewer_url: {json.dumps(f"{mesh_base}/content/openmapzim_viewer/index.html" if has_real_viewer else None)},
                   drive_nav_url: {json.dumps(f"{mesh_base}/content/nosignal_ui_drive/index.html" if has_real_drive else None)},
+                  ham_rf_url: {json.dumps(f"{mesh_base}/content/nosignal_ui_ham/index.html" if has_real_ham else None)},
                   health_url: "{mesh_base}/api/mesh/health",
                   catalog_url: "{mesh_base}/api/catalog.json",
                   binary_path: "/opt/nosignalmaps/nosignalmesh-node",
@@ -879,79 +881,149 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
             assert page.locator("#boot-error").is_visible()
             assert "Simulated startup failure" in page.locator("#boot-error").inner_text()
 
-            # 3. Boot Retry / Restart transitions to healthy & defaults directly to Map Viewer tab!
-            def _assert_exclusive_active_tab(expected_id: str) -> None:
-                active_ids = page.evaluate(
-                    "() => Array.from(document.querySelectorAll('.nav-tabs .tab-btn.active')).map(el => el.id)"
-                )
-                assert active_ids == [expected_id], f"Expected only {expected_id} active, got {active_ids}"
-                assert page.locator(f"#{expected_id}").get_attribute("aria-current") == "page"
-
+            # 3. Boot Retry / Restart transitions to healthy & opens 100% FULL-BLEED map (zero top tab bar!)
             page.locator("#btn-boot-restart").click()
             page.wait_for_selector("#map-view:not(.hidden)", timeout=5000)
-            assert f"Online · 127.0.0.1:{mesh_port}" in page.locator("#status-text").inner_text()
-            _assert_exclusive_active_tab("tab-map")
+            page.wait_for_selector("#floating-chrome:not(.hidden)", timeout=5000)
+            assert page.locator(".topbar").count() == 0, "Old top tab bar must not exist in unified shell!"
+            map_box = page.locator("#map-view").bounding_box()
+            assert map_box and map_box["width"] >= 1270 and map_box["height"] >= 830, f"Map not full-bleed: {map_box}"
+            assert f"Online · :{mesh_port}" in page.locator("#status-text").inner_text()
+            if has_real_viewer:
+                assert "embed=desktop" in (page.locator("#map-frame").get_attribute("src") or "")
 
-            # Switch to Drive Nav tab (missing fallback if nosignal_ui_drive not mounted)
-            page.locator("#tab-drive").click()
-            assert page.locator("#drive-view").is_visible()
-            _assert_exclusive_active_tab("tab-drive")
+            # Verify instant CSS hover tooltips (data-tip) on ALL 9 right-rail icons & ALL 4 View Dock buttons
+            for rail_id in (
+                "#rail-download",
+                "#rail-layers",
+                "#rail-drive",
+                "#rail-ham",
+                "#rail-mesh",
+                "#rail-locate",
+                "#rail-compass",
+                "#rail-zoom-in",
+                "#rail-zoom-out",
+            ):
+                tip = page.locator(rail_id).get_attribute("data-tip") or ""
+                assert len(tip) >= 6, f"Missing instant data-tip on {rail_id}"
+            for dock_id in ("#view-btn-streets", "#view-btn-topo", "#view-btn-3d-hybrid", "#view-btn-3d-lidar"):
+                tip = page.locator(dock_id).get_attribute("data-tip") or ""
+                assert len(tip) >= 10, f"Missing instant data-tip on {dock_id}"
 
-            # Switch to Mesh Console tab and confirm live NoSignalMesh Console rendered inside #mesh-frame!
-            page.locator("#tab-mesh").click()
-            assert page.locator("#mesh-view").is_visible()
-            _assert_exclusive_active_tab("tab-mesh")
+            # View Mode Dock 1-click cycling (Streets / Topo)
+            page.locator("#view-btn-topo").click()
+            assert page.locator("#view-btn-topo").get_attribute("aria-pressed") == "true"
+            page.locator("#view-btn-streets").click()
+            assert page.locator("#view-btn-streets").get_attribute("aria-pressed") == "true"
+
+            # Open Download Area right slide-over drawer (#rail-download -> #store-frame ?view=store&embed=drawer)
+            page.locator("#rail-download").click()
+            page.wait_for_selector("#download-drawer:not(.hidden)", timeout=3000)
+            assert page.locator("#rail-download").get_attribute("aria-pressed") == "true"
+            store_src = page.locator("#store-frame").get_attribute("src") or ""
+            assert "view=store" in store_src and "embed=drawer" in store_src and "desktop_token=" in store_src
+
+            # Mutual exclusion: clicking Layers closes Download drawer
+            page.locator("#rail-layers").click()
+            assert page.locator("#download-drawer").is_hidden()
+            assert page.locator("#rail-layers").get_attribute("aria-pressed") == "true"
+
+            # Drive Nav full-bleed overlay + Back to Map pill
+            page.locator("#rail-drive").click()
+            page.wait_for_selector("#drive-overlay:not(.hidden)", timeout=3000)
+            page.locator("#btn-drive-back").click()
+            assert page.locator("#drive-overlay").is_hidden()
+
+            # HAM RF full-bleed overlay + Esc returns to pure map
+            page.locator("#rail-ham").click()
+            page.wait_for_selector("#ham-overlay:not(.hidden)", timeout=3000)
+            page.keyboard.press("Escape")
+            assert page.locator("#ham-overlay").is_hidden()
+
+            # Open Mesh & ZIM Library collapsible slide-over drawer (#rail-mesh)
+            page.locator("#rail-mesh").click()
+            page.wait_for_selector("#mesh-drawer:not(.hidden)", timeout=3000)
             mesh_frame = page.frame_locator("#mesh-frame")
             mesh_frame.locator("#guided-downloads-card").wait_for(state="visible", timeout=8000)
 
             # Confirm embedded postMessage routing from #mesh-frame origin:
-            # (a) Real clicks on BOTH Open Offline Map anchors inside #mesh-frame (when viewer mounted)
-            #     switch immediately to Map Viewer tab instead of dead-clicking!
+            # (a) Real clicks on BOTH Open Offline Map anchors inside #mesh-frame close drawer back to Map!
             if mesh_frame.locator("#btn-open-offline-map").count() > 0:
                 mesh_frame.locator("#btn-open-offline-map").click()
-                page.wait_for_selector("#map-view:not(.hidden)", timeout=3000)
-                page.locator("#tab-mesh").click()
-                page.wait_for_selector("#mesh-view:not(.hidden)", timeout=3000)
+                page.wait_for_selector("#mesh-drawer.hidden", state="attached", timeout=3000)
+                page.locator("#rail-mesh").click()
+                page.wait_for_selector("#mesh-drawer:not(.hidden)", timeout=3000)
                 mesh_frame.locator("#btn-launcher-open-offline-map").click()
-                page.wait_for_selector("#map-view:not(.hidden)", timeout=3000)
-                page.locator("#tab-mesh").click()
-                page.wait_for_selector("#mesh-view:not(.hidden)", timeout=3000)
+                page.wait_for_selector("#mesh-drawer.hidden", state="attached", timeout=3000)
+                page.locator("#rail-mesh").click()
+                page.wait_for_selector("#mesh-drawer:not(.hidden)", timeout=3000)
 
-            # (b) Explicit postMessage from #mesh-frame -> switches immediately to Map Viewer tab!
+            # (b) nosignal:open-store postMessage opens Download Area right drawer
             mesh_frame.locator("body").evaluate(
-                "() => window.parent.postMessage({ type: 'nosignal:open-url', url: '/content/openmapzim_viewer/index.html', title: 'Offline Map Viewer' }, '*')"
+                "() => window.parent.postMessage({ type: 'nosignal:open-store', intent: '3d', step: 2, areaMode: 'pace', bbox: [-113.4, 37.0, -112.7, 37.5], center: [-113.05, 37.25], innerRadiusMiles: 12, outerRadiusMiles: 40 }, '*')"
             )
-            page.wait_for_selector("#map-view:not(.hidden)", timeout=3000)
+            page.wait_for_selector("#download-drawer:not(.hidden)", timeout=3000)
+            assert page.locator("#mesh-drawer").is_hidden()
 
-            # (c) Get Packs (on_new_window -> nosignal://open-url '/mesh/') switches cleanly to Mesh Console!
+            # (c) nosignal:download-complete closes Download drawer & shows toast
+            store_frame = page.frame_locator("#store-frame")
+            store_frame.locator("body").evaluate(
+                "() => window.parent.postMessage({ type: 'nosignal:download-complete', hasTerrain: true, bbox: [-113.4, 37.0, -112.7, 37.5] }, '*')"
+            )
+            page.wait_for_selector("#download-drawer.hidden", state="attached", timeout=3000)
+            assert "downloaded" in page.locator("#toast").inner_text().lower()
+
+            # (d) Inline missing-pack pill recovery flow (3d-terrain -> opens Download drawer)
+            page.locator("#rail-mesh").click()
+            page.wait_for_selector("#mesh-drawer:not(.hidden)", timeout=3000)
+            page.keyboard.press("Escape")
+            page.wait_for_selector("#mesh-drawer.hidden", state="attached", timeout=3000)
+            mesh_frame.locator("body").evaluate(
+                "() => window.parent.postMessage({ type: 'nosignal:missing-pack', need: '3d-terrain', center: [-113.05, 37.25], zoom: 11 }, '*')"
+            )
+            page.wait_for_selector("#missing-pack-pill:not(.hidden)", timeout=3000)
+            page.locator("#btn-missing-pack-cta").click()
+            page.wait_for_selector("#download-drawer:not(.hidden)", timeout=3000)
+            page.locator("#btn-close-download-drawer").click()
+            assert page.locator("#download-drawer").is_hidden()
+
+            # (e) Explicit URL routing via nosignal:open-url & nosignal://open-url
+            page.locator("#rail-mesh").click()
+            page.wait_for_selector("#mesh-drawer:not(.hidden)", timeout=3000)
+            mesh_frame.locator("body").evaluate(
+                "() => window.parent.postMessage({ type: 'nosignal:open-url', url: '/content/nosignal_ui_ham/index.html', title: 'HAM RF' }, '*')"
+            )
+            page.wait_for_selector("#ham-overlay:not(.hidden)", timeout=3000)
+            page.locator("#btn-ham-back").click()
+
+            page.evaluate(
+                f"window.__TEST_TAURI__.emit('nosignal://open-url', {{ url: '{mesh_base}/mesh/?view=store&intent=3d' }})"
+            )
+            page.wait_for_selector("#download-drawer:not(.hidden)", timeout=3000)
             page.evaluate(
                 f"window.__TEST_TAURI__.emit('nosignal://open-url', {{ url: '{mesh_base}/mesh/' }})"
             )
-            page.wait_for_selector("#mesh-view:not(.hidden)", timeout=3000)
+            page.wait_for_selector("#mesh-drawer:not(.hidden)", timeout=3000)
 
-            # (d) Release Notes external docs URL invokes open_external_url command
+            # (f) Release Notes external docs URL -> open_external_url; Captive /drop -> open_viewer_window
             mesh_frame.locator("body").evaluate(
                 "() => window.parent.postMessage({ type: 'nosignal:open-url', url: 'https://github.com/nosignal-org/nosignalmaps/releases', title: 'Release Notes' }, '*')"
             )
-            page.wait_for_timeout(150)
-
-            # (e) Captive /drop link invokes open_viewer_window command
             mesh_frame.locator("body").evaluate(
                 "() => window.parent.postMessage({ type: 'nosignal:open-url', url: '/drop/deadbeef', title: 'Mission Drop' }, '*')"
             )
             page.wait_for_timeout(150)
 
-            # 4. Switch to ZIM Library tab + verify Viewer Apps vs Data Packs + DOM diff-guard
-            page.locator("#tab-library").click()
+            # 4. Switch to ZIM Library sub-tab inside Mesh Drawer + verify DOM diff-guard
+            page.locator("#btn-mesh-sub-library").click()
             assert page.locator("#library-view").is_visible()
-            _assert_exclusive_active_tab("tab-library")
             lib_text = page.locator("#archive-list").inner_text()
             assert first_zim in lib_text
             assert "viewer apps" in lib_text.lower()
             if len(live_mesh_node["mounted_zims"]) > 1:
                 assert "offline map & data packs" in lib_text.lower()
                 if has_real_viewer:
-                    assert "Explore in Map Viewer" in lib_text
+                    assert "Explore on Map" in lib_text
                 else:
                     assert "Open in Mesh Console" in lib_text
 
@@ -963,11 +1035,12 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
                 "window.__FIRST_BTN_REF__ === document.querySelector('#archive-list button')"
             ), "renderArchives rebuilt DOM unnecessarily when archives did not change!"
 
-            # Pop Out Window button on first card invokes open_viewer_window
+            # Pop Out Window + Pop Out Mesh + Expand Drawer toggle
             page.locator("#archive-list button", has_text="Pop Out Window").first.click()
             page.locator("#btn-open-mesh-win").click()
+            page.locator("#btn-mesh-expand").click()
+            page.locator("#btn-mesh-expand").click()
             page.locator("#btn-refresh-lib").click()
-            # Rapid second click verifies serialized pollInFlight guard
             page.locator("#btn-refresh-lib").click()
 
             # 5. Empty library state + empty CTA button
@@ -978,17 +1051,17 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
             page.wait_for_timeout(150)
             assert "picked_demo.zim" in page.locator("#archive-list").inner_text()
 
-            # 6. Topbar buttons: Import (cancelled & normal), ZIM Folder, Restart
+            # 6. Drawer header buttons: Import (cancelled & normal), ZIM Folder, Restart
             page.evaluate("window.__TEST_TAURI__.setImportMode('cancel')")
             page.locator("#btn-import").click()
             page.evaluate("window.__TEST_TAURI__.setImportMode('success')")
             page.locator("#btn-folder").click()
-            page.locator("#tab-mesh").click()
+            page.locator("#btn-mesh-sub-console").click()
             assert page.locator("#mesh-view").is_visible()
             page.locator("#btn-restart").click()
             page.wait_for_timeout(200)
 
-            # 7. Drag-and-drop overlay & events (non-.zim rejected, .zim imported)
+            # 7. Drag-and-drop overlay & events (non-.zim rejected, .zim imported -> opens Library)
             page.evaluate("window.__TEST_TAURI__.emit('tauri://drag-enter', {})")
             assert page.locator("#drop-overlay").is_visible()
             page.evaluate("window.__TEST_TAURI__.emit('tauri://drag-leave', {})")
@@ -999,6 +1072,7 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
 
             page.evaluate("window.__TEST_TAURI__.emit('tauri://drag-drop', { paths: ['/tmp/dropped_zion.zim'] })")
             page.wait_for_timeout(200)
+            assert page.locator("#mesh-drawer").is_visible()
             assert page.locator("#library-view").is_visible()
             assert "dropped_zion.zim" in page.locator("#archive-list").inner_text()
 

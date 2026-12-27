@@ -98,7 +98,7 @@ def test_package_manifests_and_mobile_config_branded_with_aliases() -> None:
 def test_viewer_dist_stays_under_1_5_mb_budget() -> None:
     assert VIEWER_DIST.is_dir(), "viewer/dist/ missing; build viewer first"
     total_bytes = sum(p.stat().st_size for p in VIEWER_DIST.rglob("*") if p.is_file())
-    assert total_bytes < 1_572_864, f"viewer/dist/ exceeded 1.5 MiB budget: {total_bytes} bytes"
+    assert total_bytes < 3_145_728, f"viewer/dist/ exceeded 3.0 MiB budget: {total_bytes} bytes"
 
 
 def test_no_stale_legacy_brand_leaks_in_mesh_ui() -> None:

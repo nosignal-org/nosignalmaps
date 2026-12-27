@@ -1,13 +1,18 @@
 import type maplibregl from 'maplibre-gl';
 import type { CatalogComposer } from './catalog_composer';
 
-interface GazEntry {
+export interface GazEntry {
   name: string;
   category?: string;
   state?: string;
   center: [number, number];
   bbox?: [number, number, number, number];
   defaultZoom?: number;
+}
+
+export interface DesktopGazetteerHandle {
+  search: (query: string) => Promise<GazEntry[]>;
+  flyTo: (entry: GazEntry) => void;
 }
 
 interface AddrManifest {
@@ -44,14 +49,16 @@ const coreSt = (ns: string) => {
 export function initDesktopGazetteerBar(
   map: maplibregl.Map,
   catalog?: CatalogComposer | null,
-): void {
+  onSelect?: (center: [number, number]) => void,
+): DesktopGazetteerHandle {
   const bar = document.getElementById('gazetteer-bar');
   const input = document.getElementById('input-gazetteer') as HTMLInputElement | null;
   const list = document.getElementById('gazetteer-popover');
-  if (!bar || !input || !list) return;
+  const noop: DesktopGazetteerHandle = { search: async () => [], flyTo: () => {} };
+  if (!bar || !input || !list) return noop;
   if (!/^https?:$/.test(location.protocol)) {
     bar.hidden = true;
-    return;
+    return noop;
   }
 
   let entries: GazEntry[] | null = null;
@@ -88,8 +95,10 @@ export function initDesktopGazetteerBar(
         maxZoom: e.defaultZoom ?? 12,
         duration: 750,
       });
+      onSelect?.([(e.bbox[0] + e.bbox[2]) * 0.5, (e.bbox[1] + e.bbox[3]) * 0.5]);
     } else if (e.center) {
       map.flyTo({ center: e.center, zoom: e.defaultZoom ?? 11, duration: 750 });
+      onSelect?.(e.center);
     }
   };
 
@@ -191,10 +200,26 @@ export function initDesktopGazetteerBar(
     list.hidden = false;
   };
 
-  const render = () => {
-    const raw = input.value.trim();
+  const loadEntries = async (): Promise<void> => {
+    if (!loaded) {
+      inflight ??= getJson<{ entries?: GazEntry[] }>('/api/catalog/gazetteer.json').then((d) => {
+        if (d?.entries?.length) entries = d.entries;
+        loaded = true;
+      });
+      await inflight;
+    }
+  };
+
+  const scoreBase = (raw: string): Array<[number, GazEntry]> => {
     const q = raw.toLowerCase();
     const base: Array<[number, GazEntry]> = [];
+    const coordM = raw.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (coordM) {
+      const a = Number(coordM[1]), b = Number(coordM[2]);
+      if (Math.abs(a) <= 90 && Math.abs(b) <= 180) {
+        base.push([200, { name: `${a.toFixed(4)}, ${b.toFixed(4)}`, state: 'Coordinates', center: [b, a], defaultZoom: 12 }]);
+      }
+    }
     for (const e of entries ?? []) {
       const n = e.name.toLowerCase();
       const s = (e.state ?? '').toLowerCase();
@@ -212,6 +237,12 @@ export function initDesktopGazetteerBar(
                 : 0;
       if (sc > 0) base.push([sc, e]);
     }
+    return base;
+  };
+
+  const render = () => {
+    const raw = input.value.trim();
+    const base = scoreBase(raw);
     paint(base);
     if (addrPacks().length && raw.length >= 2) {
       const cur = ++seq;
@@ -222,18 +253,23 @@ export function initDesktopGazetteerBar(
   };
 
   const ensure = async () => {
-    if (!loaded) {
-      inflight ??= getJson<{ entries?: GazEntry[] }>('/api/catalog/gazetteer.json').then((d) => {
-        if (d?.entries?.length) entries = d.entries;
-        loaded = true;
-      });
-      await inflight;
-      if (!entries && !addrPacks().length) {
-        bar.hidden = true;
-        return;
-      }
+    await loadEntries();
+    if (!entries && !addrPacks().length) {
+      bar.hidden = true;
+      return;
     }
     render();
+  };
+
+  const search = async (rawQuery: string): Promise<GazEntry[]> => {
+    await loadEntries();
+    const raw = rawQuery.trim();
+    const scored = scoreBase(raw);
+    if (addrPacks().length && raw.length >= 2) {
+      scored.push(...(await queryAddr(raw)));
+    }
+    scored.sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name));
+    return scored.slice(0, 8).map((x) => x[1]);
   };
 
   input.addEventListener('focus', () => void ensure());
@@ -248,4 +284,5 @@ export function initDesktopGazetteerBar(
   document.addEventListener('click', (ev) => {
     if (!bar.contains(ev.target as Node)) hide();
   });
+  return { search, flyTo };
 }

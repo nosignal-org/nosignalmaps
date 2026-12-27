@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { CatalogComposer, classifyLayerKind, isRoutingCapablePack } from '../src/tools/catalog_composer';
 import { attachStreetZimVectorSource, STREETZIM_MVT_SOURCE_ID } from '../src/tools/streetzim_bridge';
+import { TrailsZimBridge } from '../src/tools/trails_bridge';
 import {
   collectElevationPatchForBounds,
   getActiveTerrainUhdStatusAt,
@@ -706,4 +707,155 @@ test('attachStreetZimVectorSource mounts multiple state vector sources with inde
   assert.equal(nv.layerIds.length, 6);
   const overlap = ut.layerIds.filter((id) => nv.layerIds.includes(id));
   assert.deepEqual(overlap, []);
+});
+
+test('CatalogComposer rescues misclassified slice_nosignal_* imagery/trails/pois/streets packs from generic terrazim tag', async () => {
+  const flCatalog = {
+    schema: 'terrazim.catalog.v1',
+    packs: [
+      { id: 'slice_nosignal_imagery_us_fl_z13_2026-12', filename: 'slice_nosignal_imagery_us_fl_z13_2026-12.zim', title: 'Florida · Satellite & Aerial Imagery', project: 'terrazim', layer_kind: 'terrazim', content_base: '/content/slice_nosignal_imagery_us_fl_z13_2026-12/' },
+      { id: 'slice_nosignal_pois_core_us_fl_2026-12', filename: 'slice_nosignal_pois_core_us_fl_2026-12.zim', title: 'NoSignal POIs (CORE): us-fl', project: 'terrazim', layer_kind: 'terrazim', content_base: '/content/slice_nosignal_pois_core_us_fl_2026-12/' },
+      { id: 'slice_nosignal_pois_osm_us_fl_2026-12', filename: 'slice_nosignal_pois_osm_us_fl_2026-12.zim', title: 'NoSignal POIs (OSM): us-fl', project: 'terrazim', layer_kind: 'terrazim', content_base: '/content/slice_nosignal_pois_osm_us_fl_2026-12/' },
+      { id: 'slice_nosignal_trails_fed_us_fl_2026-12', filename: 'slice_nosignal_trails_fed_us_fl_2026-12.zim', title: 'Florida · Trails & Fire Roads', project: 'terrazim', layer_kind: 'terrazim', content_base: '/content/slice_nosignal_trails_fed_us_fl_2026-12/' },
+      { id: 'slice_nosignal_trails_osm_us_fl_2026-12', filename: 'slice_nosignal_trails_osm_us_fl_2026-12.zim', title: 'Florida · OSM Trails', project: 'terrazim', layer_kind: 'terrazim', content_base: '/content/slice_nosignal_trails_osm_us_fl_2026-12/' },
+      { id: 'slice_nosignal_streets_us_fl_2026-12', filename: 'slice_nosignal_streets_us_fl_2026-12.zim', title: 'OSM Streets & Waterways — Florida', project: 'terrazim', layer_kind: 'terrazim', content_base: '/content/slice_nosignal_streets_us_fl_2026-12/' },
+      { id: 'slice_terrazim_us_fl', filename: 'slice_terrazim_us_fl.zim', title: 'Florida', project: 'terrazim', layer_kind: 'terrazim', content_base: '/content/slice_terrazim_us_fl/' },
+    ],
+  };
+  (globalThis as Record<string, unknown>).window = {
+    location: { origin: 'http://127.0.0.1:8094', href: 'http://127.0.0.1:8094/content/openmapzim_viewer/index.html' },
+  };
+  (globalThis as Record<string, unknown>).fetch = async (input: string | URL) => {
+    const url = String(input);
+    if (url.endsWith('/api/catalog.json')) {
+      return new Response(JSON.stringify(flCatalog), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (url.endsWith('/map-config.json')) {
+      return new Response(JSON.stringify({ schema: 'openmapzim.map-config.v1', bounds: [-87.63, 24.5, -80.03, 31.0], tileCount: 77 }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    return new Response('not found', { status: 404 });
+  };
+  const composer = new CatalogComposer('http://127.0.0.1:8094/content/openmapzim_viewer/index.html');
+  await composer.discover(['/api/catalog.json']);
+  assert.deepEqual(composer.getEntriesByKind('imagery').map((e) => e.id), ['slice_nosignal_imagery_us_fl_z13_2026-12']);
+  assert.equal(composer.getEntriesByKind('imagery')[0].sources?.imagery, 'tiles/imagery/{z}/{x}/{y}.webp');
+  assert.equal(composer.getEntriesByKind('imagery')[0].maxZoom, 13);
+  assert.deepEqual(composer.getEntriesByKind('pois').map((e) => e.id).sort(), [
+    'slice_nosignal_pois_core_us_fl_2026-12',
+    'slice_nosignal_pois_osm_us_fl_2026-12',
+  ]);
+  assert.deepEqual(composer.getEntriesByKind('trails').map((e) => e.id).sort(), [
+    'slice_nosignal_trails_fed_us_fl_2026-12',
+    'slice_nosignal_trails_osm_us_fl_2026-12',
+  ]);
+  assert.deepEqual(composer.getEntriesByKind('streetzim').map((e) => e.id), ['slice_nosignal_streets_us_fl_2026-12']);
+  assert.deepEqual(composer.getEntriesByKind('terrazim').map((e) => e.id), ['slice_terrazim_us_fl']);
+});
+
+test('TrailsZimBridge prefers MVT vector tiles and never fetches 460MB statewide trails_roads.geojson', async () => {
+  const requested: string[] = [];
+  (globalThis as Record<string, unknown>).window = {
+    location: {
+      origin: 'http://127.0.0.1:8094',
+      href: 'http://127.0.0.1:8094/content/openmapzim_viewer/index.html',
+      protocol: 'http:',
+      pathname: '/content/openmapzim_viewer/index.html',
+      search: '',
+    },
+  };
+  (globalThis as Record<string, unknown>).fetch = async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = (init?.method ?? 'GET').toUpperCase();
+    requested.push(`${method} ${url}`);
+    if (url.endsWith('/map-config.json')) {
+      return new Response(
+        JSON.stringify({
+          schema: 'terrazim.trails-config.v1',
+          title: 'Florida · OSM Trails',
+          bounds: [-87.63, 24.5, -80.03, 31.0],
+          counts: { hiking_trails: 512000, fire_roads: 140000, highways: 126291 },
+          sources: {
+            tiles: 'tiles/{z}/{x}/{y}.pbf',
+            trails: 'data/trails_roads.geojson',
+            trailsGraph: 'data/trails_graph.json',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    if (url.endsWith('/data/trails_graph.json') && method === 'HEAD') {
+      return new Response(null, { status: 200, headers: { 'content-length': String(180 * 1024 * 1024) } });
+    }
+    throw new Error(`Unexpected fetch (OOM hazard!): ${method} ${url}`);
+  };
+
+  const bridge = new TrailsZimBridge('http://127.0.0.1:8094/content/openmapzim_viewer/');
+  const st = await bridge.init({
+    siblingConfigUrl: '/content/nosignal_trails_osm_us_fl_2026-12/map-config.json',
+    skipSpeculativeProbes: true,
+  });
+
+  assert.equal(st.loaded, true);
+  assert.equal(
+    st.mvtTileUrl,
+    'http://127.0.0.1:8094/content/nosignal_trails_osm_us_fl_2026-12/tiles/{z}/{x}/{y}.pbf',
+  );
+  assert.equal(st.featureCount, 778291);
+  assert.equal(bridge.getGeoJson().features.length, 0);
+  assert.equal(requested.some((r) => r.includes('trails_roads.geojson')), false);
+});
+
+test('TrailsZimBridge guards oversized >15MB GeoJSON-only trails_roads.geojson via Content-Length abort (zero HEAD 501s)', async () => {
+  const requested: string[] = [];
+  let aborted = false;
+  (globalThis as Record<string, unknown>).window = {
+    location: {
+      origin: 'http://127.0.0.1:8094',
+      href: 'http://127.0.0.1:8094/content/openmapzim_viewer/index.html',
+      protocol: 'http:',
+      pathname: '/content/openmapzim_viewer/index.html',
+      search: '',
+    },
+  };
+  (globalThis as Record<string, unknown>).fetch = async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = (init?.method ?? 'GET').toUpperCase();
+    requested.push(`${method} ${url}`);
+    if (method === 'HEAD') {
+      throw new Error('Must NOT issue HEAD requests (causes 501 console errors on static servers)');
+    }
+    if (url.endsWith('/map-config.json')) {
+      return new Response(
+        JSON.stringify({
+          schema: 'terrazim.trails-config.v1',
+          title: 'Oversized Legacy Trails',
+          sources: { trails: 'data/trails_roads.geojson' },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    if (url.endsWith('/data/trails_roads.geojson')) {
+      init?.signal?.addEventListener('abort', () => {
+        aborted = true;
+      });
+      return new Response('{"type":"FeatureCollection","features":[]}', {
+        status: 200,
+        headers: { 'content-length': '460253492', 'content-type': 'application/json' },
+      });
+    }
+    throw new Error(`Unexpected fetch: ${method} ${url}`);
+  };
+
+  const bridge = new TrailsZimBridge('http://127.0.0.1:8094/content/openmapzim_viewer/');
+  const st = await bridge.init({
+    siblingConfigUrl: '/content/oversized_trails/map-config.json',
+    skipSpeculativeProbes: true,
+  });
+
+  assert.equal(st.loaded, false);
+  assert.equal(aborted, true);
+  assert.equal(requested.some((r) => r.startsWith('HEAD ')), false);
 });

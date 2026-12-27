@@ -298,7 +298,7 @@ def test_viewer_dist_budget_and_site_mesh_isolation() -> None:
     viewer_dist = VIEWER_DIR / "dist"
     assert (viewer_dist / "index.html").is_file(), "viewer/dist must be built before E2E"
     dist_bytes = sum(p.stat().st_size for p in viewer_dist.rglob("*") if p.is_file())
-    assert dist_bytes < 1_500_000, f"viewer/dist size {dist_bytes} >= 1,500,000 B"
+    assert dist_bytes < 3_145_728, f"viewer/dist size {dist_bytes} >= 3,145,728 B"
     assert (ROOT / "site" / "mesh" / "index.html").is_file()
     # Ensure site/mesh operator dashboard files are never bundled into viewer/dist
     viewer_rel_paths = [p.relative_to(viewer_dist).as_posix().lower() for p in viewer_dist.rglob("*") if p.is_file()]

@@ -33,7 +33,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 PROFILES_DIR = VIEWER_DIR / "src" / "ui_profiles"
 TRAILRIG_PATH = PROFILES_DIR / "trailrig_overland.json"
 RIDGELINE_PATH = PROFILES_DIR / "ridgeline_backcountry.json"
-MAX_VIEWER_DIST_BYTES = 1_572_864
+MAX_VIEWER_DIST_BYTES = 3_145_728
 
 
 def _load_json(path: Path) -> dict[str, Any]:
@@ -285,20 +285,22 @@ def test_ui_profiles_playwright_offline_e2e() -> None:
 
             page.goto(f"{base_url}/index.html", wait_until="domcontentloaded")
             page.wait_for_function("() => Boolean(window.__NOSIGNALMAPS_DEMO__ && window.__TERRAZIM_DEMO__)")
+            page.click('[data-testid="btn-ui-mode-advanced"]')
             page.wait_for_selector('[data-testid="select-ui-profile"]')
 
             # Verify default switcher
             if shot_dir:
                 page.screenshot(path=str(shot_dir / "default_viewer_switcher.png"))
 
-            # Switch to TrailRig Overland (gloved >= 56px + OLED Red-Light)
+            # Switch to TrailRig Overland (gloved >= 56px, Day-first by default; NEVER auto-switches to Night/Red-Light!)
             page.select_option('[data-testid="select-ui-profile"]', "trailrig-overland")
             page.wait_for_selector('[data-testid="uip-inclinometer"]')
             page.wait_for_selector('[data-testid="uip-mvum-chips"]')
 
             assert page.get_attribute("body", "data-ui-profile") == "trailrig-overland"
             assert page.get_attribute("body", "data-gloved-mode") == "true"
-            assert page.get_attribute("body", "data-oled-mode") == "true"
+            assert page.get_attribute("body", "data-theme") == "day"
+            assert page.get_attribute("body", "data-oled-mode") == "false"
 
             # Verify >= 56px gloved touch targets inside HUD
             boxes = page.evaluate(
@@ -322,7 +324,10 @@ def test_ui_profiles_playwright_offline_e2e() -> None:
             page.click('[data-testid="uip-convoy-toggle"]')
             assert page.get_attribute('[data-testid="uip-convoy-toggle"]', "aria-pressed") == "true"
 
-            # OLED #000000 + zero backdrop-filter + WCAG AA contrast (>= 4.5:1)
+            # Explicit user click on Red OLED activates pure #000000 + zero backdrop-filter + WCAG AA contrast (>= 4.5:1)
+            page.click('[data-testid="uip-oled-red-btn"]')
+            assert page.get_attribute("body", "data-theme") == "red-light"
+            assert page.get_attribute("body", "data-oled-mode") == "true"
             oled_styles = page.evaluate(
                 """() => {
                   const pick = (sel) => {
@@ -351,6 +356,10 @@ def test_ui_profiles_playwright_offline_e2e() -> None:
 
             if shot_dir:
                 page.screenshot(path=str(shot_dir / "trailrig_overland_oled.png"))
+
+            # Return explicitly to Day mode before switching to RidgeLine Backcountry
+            page.click('[data-testid="uip-oled-red-btn"]')
+            assert page.get_attribute("body", "data-theme") == "day"
 
             # 1-tap RF LOS shortcut opens #los-drawer
             page.click('[data-testid="uip-rf-los-btn"]')

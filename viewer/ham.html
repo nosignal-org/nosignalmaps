@@ -10,7 +10,7 @@
     />
     <title>NoSignalMaps HAM-UI · Offline RF &amp; EmComm Field Workbench</title>
   </head>
-  <body data-theme="red-light" data-oled-mode="true" data-gloved-mode="true" data-disable-blur="true" data-ui-profile="ham-field">
+  <body data-theme="day" data-oled-mode="false" data-gloved-mode="true" data-disable-blur="false" data-ui-profile="ham-field">
     <div id="app" class="ham-app">
       <!-- Top RF Telemetry Strip (40px compact / 48px gloved) -->
       <header id="ham-strip" data-testid="ham-strip" class="ham-strip" aria-label="RF telemetry readout">
@@ -35,12 +35,15 @@
           <div class="ham-wb-bar">
             <h1 class="ham-wb-title">RF Workbench</h1>
             <div class="ham-wb-actions">
-              <button type="button" id="btn-ham-theme" data-testid="btn-ham-theme" class="ham-btn" aria-pressed="true">Red OLED</button>
               <button type="button" id="btn-ham-settings" data-testid="btn-ham-settings" class="ham-btn" aria-expanded="false" aria-controls="ham-settings-panel" title="Settings">⚙</button>
               <button type="button" id="btn-ham-collapse" data-testid="btn-ham-collapse" class="ham-btn" aria-expanded="true">Hide</button>
             </div>
           </div>
           <div id="ham-settings-panel" data-testid="ham-settings-panel" class="ham-settings-panel" hidden>
+            <div class="ham-settings-row">
+              <span class="ham-settings-label">Night / Red-Light OLED</span>
+              <button type="button" id="btn-ham-theme" data-testid="btn-ham-theme" class="ham-btn" aria-pressed="false">Off</button>
+            </div>
             <div class="ham-settings-row">
               <span class="ham-settings-label">Touch Target Size</span>
               <button type="button" id="btn-ham-gloved" data-testid="btn-ham-gloved" class="ham-btn" aria-pressed="true">Gloved 56px</button>

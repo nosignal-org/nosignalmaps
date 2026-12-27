@@ -234,13 +234,15 @@ export function classifyLayerKind(hints: {
 }): CatalogLayerKind {
   const lk = typeof hints.layerKind === 'string' ? hints.layerKind.trim().toLowerCase() : '';
   if (lk === 'streets') return 'streetzim';
-  if (VALID_KINDS.has(lk as CatalogLayerKind)) {
+  // Only short-circuit immediately on SPECIFIC non-terrazim kinds so a generic/fallback
+  // 'terrazim' tag (e.g. from sliced packs) still runs schema/filename/title/sources checks.
+  if (lk && lk !== 'terrazim' && VALID_KINDS.has(lk as CatalogLayerKind)) {
     return lk as CatalogLayerKind;
   }
 
   const proj = typeof hints.project === 'string' ? hints.project.trim().toLowerCase() : '';
   if (proj === 'streets') return 'streetzim';
-  if (VALID_KINDS.has(proj as CatalogLayerKind)) {
+  if (proj && proj !== 'terrazim' && VALID_KINDS.has(proj as CatalogLayerKind)) {
     return proj as CatalogLayerKind;
   }
 
@@ -254,8 +256,10 @@ export function classifyLayerKind(hints: {
   if (schema.includes('imagery-config')) return 'imagery';
   if (schema.includes('boundaries-config')) return 'boundaries';
   if (schema.includes('rf-clutter-config')) return 'rf_clutter';
-  const joined = [hints.id, hints.filename, hints.title]
-    .filter((v): v is string => typeof v === 'string')
+  const normToken = (v: unknown): string =>
+    typeof v === 'string' ? v.trim().replace(/^(?:slice[_-])+/i, '') : '';
+  const joined = [normToken(hints.id), normToken(hints.filename), typeof hints.title === 'string' ? hints.title : '']
+    .filter(Boolean)
     .join(' ')
     .toLowerCase();
   const isMarineUhdName =
@@ -287,7 +291,14 @@ export function classifyLayerKind(hints: {
   }
   if (joined.includes('nosignal_routing')) return 'routing';
   if (joined.includes('nosignal_addresses')) return 'addresses';
-  if (joined.includes('nosignal_streets') || joined.includes('streetzim')) return 'streetzim';
+  if (
+    joined.includes('nosignal_streets') ||
+    joined.includes('_streets_') ||
+    joined.includes('osm streets') ||
+    joined.includes('streetzim')
+  ) {
+    return 'streetzim';
+  }
   if (
     joined.includes('s102_uhd') ||
     joined.includes('s102-uhd') ||
@@ -297,9 +308,21 @@ export function classifyLayerKind(hints: {
     return 'marine-s102-uhd';
   }
   if (joined.includes('nosignal_marine') || joined.includes('marinezim')) return 'marinezim';
-  if (joined.includes('nosignal_pois')) return 'pois';
+  if (
+    joined.includes('nosignal_pois') ||
+    joined.includes('nosignal pois') ||
+    joined.includes('_pois_')
+  ) {
+    return 'pois';
+  }
   if (joined.includes('nosignal_trails') || joined.includes('trails')) return 'trails';
-  if (joined.includes('nosignal_imagery') || joined.includes('imagery')) return 'imagery';
+  if (
+    joined.includes('nosignal_imagery') ||
+    joined.includes('imagery') ||
+    joined.includes('satellite')
+  ) {
+    return 'imagery';
+  }
   if (
     joined.includes('nosignal_lands') ||
     joined.includes('terrazim_public_lands') ||
@@ -442,7 +465,7 @@ export class CatalogComposer {
         url.search = '?count=100';
       }
       try {
-        const resp = await fetch(url.href);
+        const resp = await fetch(url.href, { cache: 'no-store' });
         if (!resp.ok) continue;
         const ctype = (resp.headers.get('content-type') ?? '').toLowerCase();
         const text = await resp.text();
@@ -630,7 +653,7 @@ export class CatalogComposer {
 
     let cfg: Record<string, unknown> = {};
     try {
-      const resp = await fetch(mapCfgUrl.href);
+      const resp = await fetch(mapCfgUrl.href, { cache: 'no-store' });
       if (resp.ok) {
         const parsed = (await resp.json()) as unknown;
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -716,8 +739,31 @@ export class CatalogComposer {
         ? ([(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] as [number, number])
         : undefined;
 
+    const isSliceArchive =
+      /^slice[_-]/i.test(cand.id) || Boolean(cand.filename && /^slice[_-]/i.test(cand.filename));
+    let resolvedSources = sources;
+    if (isSliceArchive) {
+      if (layerKind === 'imagery' && !resolvedSources?.imagery && !resolvedSources?.tiles) {
+        resolvedSources = { ...(resolvedSources ?? {}), imagery: 'tiles/imagery/{z}/{x}/{y}.webp' };
+      } else if (layerKind === 'streetzim' && !resolvedSources?.vector && !resolvedSources?.openmaptiles && !resolvedSources?.tiles) {
+        resolvedSources = { ...(resolvedSources ?? {}), vector: 'tiles/streets/{z}/{x}/{y}.pbf' };
+      } else if (layerKind === 'terrazim' && !resolvedSources?.terrainBase && !resolvedSources?.terrainLidar) {
+        resolvedSources = {
+          ...(resolvedSources ?? {}),
+          terrainBase: 'tiles/terrain-base/{z}/{x}/{y}.webp',
+          terrainLidar: 'tiles/terrain-lidar/{z}/{x}/{y}.webp',
+        };
+      }
+    }
+    const inferredZoomMatch = /_z(\d{1,2})(?:[_.-]|$)/i.exec(cand.filename ?? cand.id);
+    const inferredMaxZoom = inferredZoomMatch ? Number(inferredZoomMatch[1]) : undefined;
+
     const minZoom = numOpt(cfg.minZoom) ?? numOpt(cfg.terrainMinZoom);
-    const maxZoom = numOpt(cfg.maxZoom) ?? numOpt(cfg.lidarMaxZoom) ?? numOpt(cfg.uhdLidarMaxZoom);
+    const maxZoom =
+      numOpt(cfg.maxZoom) ??
+      numOpt(cfg.lidarMaxZoom) ??
+      numOpt(cfg.uhdLidarMaxZoom) ??
+      (layerKind === 'imagery' ? inferredMaxZoom : undefined);
     const uhdLidarMaxZoom = numOpt(cfg.uhdLidarMaxZoom) ?? (isTerrainUhd ? maxZoom : undefined);
     const lidarMinZoom = numOpt(cfg.lidarMinZoom) ?? (isTerrainUhd ? (minZoom ?? 16) : undefined);
     const lidarMaxZoom = numOpt(cfg.lidarMaxZoom) ?? (isTerrainUhd ? (uhdLidarMaxZoom ?? maxZoom ?? 16) : undefined);
@@ -757,7 +803,7 @@ export class CatalogComposer {
       baseMaxZoom,
       overlaysBasePacks,
       losPresets: Array.isArray(cfg.losPresets) ? (cfg.losPresets as MapConfigLosPreset[]) : undefined,
-      sources,
+      sources: resolvedSources,
       mapConfig: Object.keys(cfg).length > 0 ? cfg : undefined,
       blake3Root: cand.blake3Root,
       sizeBytes: cand.sizeBytes,

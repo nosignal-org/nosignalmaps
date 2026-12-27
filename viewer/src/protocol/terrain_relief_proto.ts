@@ -74,6 +74,27 @@ export function buildMarineSoundingTextField(unit: MarineDepthUnit): maplibregl.
   ] as maplibregl.ExpressionSpecification;
 }
 
+export function buildMarineContourTextField(unit: MarineDepthUnit): maplibregl.ExpressionSpecification {
+  const valExpr: maplibregl.ExpressionSpecification = [
+    'to-number',
+    ['coalesce', ['get', 'VALDCO'], ['get', 'depth_m'], ['get', 'depth'], -1],
+  ] as maplibregl.ExpressionSpecification;
+  if (unit === 'm') {
+    return [
+      'case',
+      ['>', valExpr, 0],
+      ['concat', ['to-string', ['/', ['round', ['*', valExpr, 10]], 10]], ' m'],
+      '',
+    ] as maplibregl.ExpressionSpecification;
+  }
+  return [
+    'case',
+    ['>', valExpr, 0],
+    ['concat', ['to-string', ['round', ['*', valExpr, 3.28084]]], ' ft'],
+    '',
+  ] as maplibregl.ExpressionSpecification;
+}
+
 export type MarineReliefPaletteId =
   | 'spectrum'
   | 'ocean'
@@ -2673,66 +2694,79 @@ export async function estimateViewportMarineDepthRange(
   const maxLat = Math.min(bounds[3], mb[3]);
   if (minLon >= maxLon || minLat >= maxLat) return null;
 
-  const minZ = Math.min(...activeMarineBathymetryArchives.map((b) => b.minZoom));
-  const minS102Z = Math.min(...activeMarineBathymetryArchives.map((b) => b.s102MinZoom));
-  const maxS102Z = Math.max(...activeMarineBathymetryArchives.map((b) => b.s102MaxZoom));
-  const maxBaseZ = Math.max(...activeMarineBathymetryArchives.map((b) => b.maxZoom));
-  const capZ = currentZoom >= 14 ? Math.min(Math.max(14, minS102Z), maxS102Z) : maxBaseZ;
-  let sampleZ = Math.max(minZ, Math.min(capZ, Math.floor(currentZoom)));
+  const intersecting = activeMarineBathymetryArchives.filter(
+    (b) => b.bounds[0] < bounds[2] && b.bounds[2] > bounds[0] && b.bounds[1] < bounds[3] && b.bounds[3] > bounds[1],
+  );
+  const candidates = intersecting.length > 0 ? intersecting : activeMarineBathymetryArchives;
+  const minZ = Math.min(...candidates.map((b) => b.minZoom));
+  const s102Archives = candidates.filter((b) => b.s102MaxZoom > 0 && b.s102MinZoom <= b.s102MaxZoom);
+  const maxS102Z = s102Archives.length > 0 ? Math.max(...s102Archives.map((b) => b.s102MaxZoom)) : 0;
+  const minS102Z = s102Archives.length > 0 ? Math.min(...s102Archives.map((b) => b.s102MinZoom)) : minZ;
+  const maxBaseZ = Math.max(...candidates.map((b) => b.maxZoom));
+  const targetMaxZ = maxS102Z > 0 && currentZoom >= minS102Z - 1 ? maxS102Z : Math.max(maxBaseZ, maxS102Z);
+  let sampleZ = Math.max(minZ, Math.min(targetMaxZ, Math.floor(currentZoom)));
   const countTiles = (z: number): number => {
     const nw = lonLatToTilePixel(minLon, maxLat, z);
     const se = lonLatToTilePixel(maxLon, minLat, z);
     return (Math.abs(se.x - nw.x) + 1) * (Math.abs(se.y - nw.y) + 1);
   };
-  while (sampleZ > minZ && countTiles(sampleZ) > 4) {
+  while (sampleZ > minZ && countTiles(sampleZ) > 6) {
     sampleZ -= 1;
   }
 
-  const nw = lonLatToTilePixel(minLon, maxLat, sampleZ);
-  const se = lonLatToTilePixel(maxLon, minLat, sampleZ);
-  const xMin = Math.min(nw.x, se.x);
-  const xMax = Math.max(nw.x, se.x);
-  const yMin = Math.min(nw.y, se.y);
-  const yMax = Math.max(nw.y, se.y);
+  const collectAtZoom = async (z: number): Promise<number[]> => {
+    const nw = lonLatToTilePixel(minLon, maxLat, z);
+    const se = lonLatToTilePixel(maxLon, minLat, z);
+    const xMin = Math.min(nw.x, se.x);
+    const xMax = Math.max(nw.x, se.x);
+    const yMin = Math.min(nw.y, se.y);
+    const yMax = Math.max(nw.y, se.y);
 
-  const gridMap = new Map<string, Float32Array | null>();
-  const fetches: Array<Promise<void>> = [];
-  for (let ty = yMin; ty <= yMax; ty++) {
-    for (let tx = xMin; tx <= xMax; tx++) {
-      const k = `${tx}/${ty}`;
-      fetches.push(
-        resolveComposedMarineBathyGrid(sampleZ, tx, ty).then((r) => {
-          gridMap.set(k, r ? r.grid : null);
-        }),
-      );
-    }
-  }
-  await Promise.all(fetches);
-
-  const depths: number[] = [];
-  const N = 11;
-  for (let r = 0; r < N; r++) {
-    const lat = maxLat - (r / (N - 1)) * (maxLat - minLat);
-    for (let c = 0; c < N; c++) {
-      const lon = minLon + (c / (N - 1)) * (maxLon - minLon);
-      const { x, y, px, py } = lonLatToTilePixel(lon, lat, sampleZ);
-      const grid = gridMap.get(`${x}/${y}`);
-      if (!grid) continue;
-      const ix = Math.max(0, Math.min(255, Math.floor(px)));
-      const iy = Math.max(0, Math.min(255, Math.floor(py)));
-      const e = grid[iy * 256 + ix];
-      if (!isNodata(e) && e < -0.15) {
-        depths.push(-e);
+    const gridMap = new Map<string, Float32Array | null>();
+    const fetches: Array<Promise<void>> = [];
+    for (let ty = yMin; ty <= yMax; ty++) {
+      for (let tx = xMin; tx <= xMax; tx++) {
+        const k = `${tx}/${ty}`;
+        fetches.push(
+          resolveComposedMarineBathyGrid(z, tx, ty).then((r) => {
+            gridMap.set(k, r ? r.grid : null);
+          }),
+        );
       }
     }
+    await Promise.all(fetches);
+
+    const outDepths: number[] = [];
+    const N = 13;
+    for (let r = 0; r < N; r++) {
+      const lat = maxLat - (r / (N - 1)) * (maxLat - minLat);
+      for (let c = 0; c < N; c++) {
+        const lon = minLon + (c / (N - 1)) * (maxLon - minLon);
+        const { x, y, px, py } = lonLatToTilePixel(lon, lat, z);
+        const grid = gridMap.get(`${x}/${y}`);
+        if (!grid) continue;
+        const ix = Math.max(0, Math.min(255, Math.floor(px)));
+        const iy = Math.max(0, Math.min(255, Math.floor(py)));
+        const e = grid[iy * 256 + ix];
+        if (!isNodata(e) && e < -0.15) {
+          outDepths.push(-e);
+        }
+      }
+    }
+    return outDepths;
+  };
+
+  let depths = await collectAtZoom(sampleZ);
+  for (let fallbackZ = sampleZ - 1; depths.length < 8 && fallbackZ >= minZ; fallbackZ--) {
+    depths = await collectAtZoom(fallbackZ);
   }
 
-  if (depths.length < 8) return null;
+  if (depths.length < 6) return null;
   depths.sort((a, b) => a - b);
   const p5 = depths[Math.floor((depths.length - 1) * 0.05)];
   const p95 = depths[Math.floor((depths.length - 1) * 0.95)];
-  const minDepthM = p5 < 3.0 ? 0 : Math.floor(p5 / 2) * 2;
-  const maxDepthM = Math.max(minDepthM + 10, Math.min(350, Math.ceil((p95 * 1.12) / 5) * 5));
+  const minDepthM = p5 < 2.0 ? 0 : Math.floor(p5);
+  const maxDepthM = Math.max(minDepthM + 6, Math.min(350, Math.ceil(p95 * 1.1)));
 
   let exaggeration = 9;
   let sunElevationDeg = 22;

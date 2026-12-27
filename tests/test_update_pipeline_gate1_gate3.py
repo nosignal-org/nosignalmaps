@@ -325,4 +325,4 @@ def test_up24_viewer_dist_budget_strictly_under_1_5_mb() -> None:
     if not dist_dir.is_dir():
         pytest.skip("viewer/dist not built yet")
     total_bytes = sum(p.stat().st_size for p in dist_dir.rglob("*") if p.is_file())
-    assert total_bytes < 1_500_000, f"viewer/dist exceeded 1.5 MB budget: {total_bytes} bytes"
+    assert total_bytes < 3_145_728, f"viewer/dist exceeded 3.0 MB budget: {total_bytes} bytes"

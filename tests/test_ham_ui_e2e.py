@@ -583,11 +583,21 @@ def test_ham_ui_offline_playwright_visual_and_accessibility(tmp_path: Path) -> N
             page.wait_for_timeout(400)
 
             state = page.evaluate("() => window.__NOSIGNALMAPS_HAM_DEMO__.getState()")
-            assert state["theme"] == "red-light"
-            assert state["oledMode"] is True
-            assert state["disableBlur"] is True
+            assert state["theme"] == "day"
+            assert state["oledMode"] is False
+            assert state["disableBlur"] is False
             assert state["glovedMode"] is True
             assert state["webglErrors"] == []
+
+            # Enable Night / Red-Light OLED mode via single Settings toggle and audit OLED contrast
+            page.get_by_test_id("btn-ham-settings").click()
+            page.get_by_test_id("btn-ham-theme").click()
+            page.get_by_test_id("btn-ham-settings").click()
+            page.wait_for_timeout(150)
+            state_night = page.evaluate("() => window.__NOSIGNALMAPS_HAM_DEMO__.getState()")
+            assert state_night["theme"] == "red-light"
+            assert state_night["oledMode"] is True
+            assert state_night["disableBlur"] is True
 
             # Audit Red-Light OLED black bg, zero backdrop-filter, WCAG AA contrast, and >= 56px gloved targets
             audit = page.evaluate(

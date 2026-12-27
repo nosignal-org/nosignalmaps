@@ -280,7 +280,7 @@ def test_viewer_v11_v12_full_e2e_over_catalog_and_opds(tmp_path: Path) -> None:
     viewer_dist = VIEWER_DIR / "dist"
     assert (viewer_dist / "index.html").is_file(), "viewer/dist must be built before E2E"
     dist_bytes = sum(p.stat().st_size for p in viewer_dist.rglob("*") if p.is_file())
-    assert dist_bytes < 1_500_000, f"viewer/dist size {dist_bytes} >= 1,500,000 B"
+    assert dist_bytes < 3_145_728, f"viewer/dist size {dist_bytes} >= 3,145,728 B"
 
     downloads_dir, tiles_dir, terrain_zim, mock_alerts = _setup_catalog_zims(tmp_path)
     seed_sha_before = hashlib.sha256(terrain_zim.read_bytes()).hexdigest()

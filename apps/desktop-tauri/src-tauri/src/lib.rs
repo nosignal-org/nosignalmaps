@@ -61,6 +61,7 @@ pub struct NodeStatusSnapshot {
     pub mesh_url: String,
     pub map_viewer_url: Option<String>,
     pub drive_nav_url: Option<String>,
+    pub ham_rf_url: Option<String>,
     pub health_url: String,
     pub catalog_url: String,
     pub binary_path: Option<String>,
@@ -142,7 +143,42 @@ fn is_starter_zim_or_idx(path: &Path) -> bool {
     lower.ends_with(".zim") || lower.ends_with(".zim.idx")
 }
 
-fn copy_starter_file_atomic(src: &Path, zim_dir: &Path) -> Result<(), String> {
+fn is_bundled_first_party_ui_zim(file_name: &str) -> bool {
+    matches!(
+        file_name.to_ascii_lowercase().as_str(),
+        "openmapzim_viewer.zim" | "nosignal_ui_drive.zim" | "nosignal_ui_ham.zim"
+    )
+}
+
+fn files_match_bytes(a: &Path, b: &Path) -> bool {
+    let (Ok(ma), Ok(mb)) = (fs::metadata(a), fs::metadata(b)) else {
+        return false;
+    };
+    if ma.len() != mb.len() {
+        return false;
+    }
+    let (Ok(mut fa), Ok(mut fb)) = (fs::File::open(a), fs::File::open(b)) else {
+        return false;
+    };
+    let mut buf_a = [0u8; 65536];
+    let mut buf_b = [0u8; 65536];
+    loop {
+        let Ok(na) = fa.read(&mut buf_a) else {
+            return false;
+        };
+        let Ok(nb) = fb.read(&mut buf_b) else {
+            return false;
+        };
+        if na != nb || buf_a[..na] != buf_b[..nb] {
+            return false;
+        }
+        if na == 0 {
+            return true;
+        }
+    }
+}
+
+fn copy_starter_file_atomic(src: &Path, zim_dir: &Path, overwrite: bool) -> Result<(), String> {
     let file_name = src
         .file_name()
         .and_then(|n| n.to_str())
@@ -153,7 +189,7 @@ fn copy_starter_file_atomic(src: &Path, zim_dir: &Path) -> Result<(), String> {
         _ => return Err(format!("unsafe starter filename rejected: {file_name:?}")),
     }
     let dest = zim_dir.join(file_name);
-    if dest.exists() {
+    if dest.exists() && !overwrite {
         return Ok(());
     }
     let stamp = SystemTime::now()
@@ -166,17 +202,56 @@ fn copy_starter_file_atomic(src: &Path, zim_dir: &Path) -> Result<(), String> {
         return Err(format!("failed to copy starter {file_name}: {e}"));
     }
     if let Err(e) = fs::rename(&tmp_dest, &dest) {
-        let _ = fs::remove_file(&tmp_dest);
-        return Err(format!("failed to finalize starter {file_name}: {e}"));
+        if overwrite && dest.exists() {
+            let _ = fs::remove_file(&dest);
+            if let Err(e2) = fs::rename(&tmp_dest, &dest) {
+                let _ = fs::remove_file(&tmp_dest);
+                return Err(format!("failed to replace starter {file_name}: {e2}"));
+            }
+        } else {
+            let _ = fs::remove_file(&tmp_dest);
+            return Err(format!("failed to finalize starter {file_name}: {e}"));
+        }
     }
     Ok(())
 }
 
-/// Idempotently seeds bundled starter `.zim` & `.zim.idx` archives (e.g. `openmapzim_viewer.zim`,
-/// `nosignal_ui_drive.zim`, and `openmapzim_world_base.zim{,.idx}`) from Tauri app resources into
-/// `zim_dir` once per seed marker version (v2 includes the global world basemap).
-pub fn seed_starter_zims_once(resource_dir: &Path, zim_dir: &Path, state_dir: &Path) -> usize {
-    let marker = state_dir.join(".starter_zims_seeded_v2");
+fn sanitize_marker_version(app_version: &str) -> String {
+    let cleaned: String = app_version
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if cleaned.is_empty() {
+        "unknown".to_string()
+    } else {
+        cleaned
+    }
+}
+
+/// Idempotently seeds bundled starter `.zim` & `.zim.idx` archives (`openmapzim_viewer.zim`,
+/// `nosignal_ui_drive.zim`, `nosignal_ui_ham.zim`, and `openmapzim_world_base.zim{,.idx}`) from
+/// Tauri app resources into `zim_dir` once per app version.
+///
+/// On an app upgrade (new `app_version` marker), existing bundled first-party UI ZIMs whose bytes
+/// differ from the newly bundled app copy are atomically refreshed so upgrading users immediately
+/// receive updated UIs, while existing map data packs are never overwritten and same-version user
+/// deletions are respected.
+pub fn seed_starter_zims_for_version(
+    resource_dir: &Path,
+    zim_dir: &Path,
+    state_dir: &Path,
+    app_version: &str,
+) -> usize {
+    let marker = state_dir.join(format!(
+        ".starter_zims_seeded_v3_{}",
+        sanitize_marker_version(app_version)
+    ));
     if marker.exists() {
         return 0;
     }
@@ -204,19 +279,29 @@ pub fn seed_starter_zims_once(resource_dir: &Path, zim_dir: &Path, state_dir: &P
 
     let mut seeded = 0usize;
     for src in &starter_files {
-        let Some(fname) = src.file_name() else {
+        let Some(fname) = src.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
         let dest = zim_dir.join(fname);
-        if dest.exists() {
-            continue;
-        }
-        if copy_starter_file_atomic(src, zim_dir).is_ok() {
+        let overwrite = if dest.exists() {
+            if is_bundled_first_party_ui_zim(fname) && !files_match_bytes(src, &dest) {
+                true
+            } else {
+                continue;
+            }
+        } else {
+            false
+        };
+        if copy_starter_file_atomic(src, zim_dir, overwrite).is_ok() {
             seeded += 1;
         }
     }
-    let _ = fs::write(&marker, format!("seeded={seeded}\n"));
+    let _ = fs::write(&marker, format!("version={app_version}\nseeded={seeded}\n"));
     seeded
+}
+
+pub fn seed_starter_zims_once(resource_dir: &Path, zim_dir: &Path, state_dir: &Path) -> usize {
+    seed_starter_zims_for_version(resource_dir, zim_dir, state_dir, env!("CARGO_PKG_VERSION"))
 }
 
 pub fn format_catalog_url(port: u16) -> String {
@@ -314,13 +399,14 @@ fn open_os_url(url: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Resolves the canonical in-app `Map Viewer` and `Drive Nav` URLs from discovered archives.
+/// Resolves the canonical in-app `Map Viewer`, `Drive Nav`, and `HAM RF` URLs from discovered archives.
 pub fn resolve_primary_app_urls(
     port: u16,
     archives: &[ZimArchiveSummary],
-) -> (Option<String>, Option<String>) {
+) -> (Option<String>, Option<String>, Option<String>) {
     let mut map_viewer: Option<String> = None;
     let mut drive_nav: Option<String> = None;
+    let mut ham_rf: Option<String> = None;
     let mut fallback_ui: Option<String> = None;
 
     for item in archives {
@@ -333,6 +419,10 @@ pub fn resolve_primary_app_urls(
             if drive_nav.is_none() {
                 drive_nav = format_content_url(port, &item.archive_id).ok();
             }
+        } else if lower == "nosignal_ui_ham" || lower.starts_with("nosignal_ui_ham.") {
+            if ham_rf.is_none() {
+                ham_rf = format_content_url(port, &item.archive_id).ok();
+            }
         } else if item.is_ui_pack && fallback_ui.is_none() {
             fallback_ui = format_content_url(port, &item.archive_id).ok();
         }
@@ -341,7 +431,7 @@ pub fn resolve_primary_app_urls(
     if map_viewer.is_none() {
         map_viewer = fallback_ui;
     }
-    (map_viewer, drive_nav)
+    (map_viewer, drive_nav, ham_rf)
 }
 
 /// Picks `preferred` loopback port if free, otherwise allocates an ephemeral OS loopback port.
@@ -1238,7 +1328,7 @@ fn snapshot_locked(rt: &mut NodeRuntime, archives: Vec<ZimArchiveSummary>) -> No
         "stopped"
     };
 
-    let (map_viewer_url, drive_nav_url) = resolve_primary_app_urls(rt.port, &archives);
+    let (map_viewer_url, drive_nav_url, ham_rf_url) = resolve_primary_app_urls(rt.port, &archives);
 
     NodeStatusSnapshot {
         state: state.to_string(),
@@ -1250,6 +1340,7 @@ fn snapshot_locked(rt: &mut NodeRuntime, archives: Vec<ZimArchiveSummary>) -> No
         mesh_url: format_mesh_url_with_token(rt.port, &rt.embed_token),
         map_viewer_url,
         drive_nav_url,
+        ham_rf_url,
         health_url: format_health_url(rt.port),
         catalog_url: format_catalog_url(rt.port),
         binary_path: rt
@@ -1622,28 +1713,106 @@ mod tests {
         fs::create_dir_all(&starter_dir).unwrap();
         fs::write(starter_dir.join("openmapzim_viewer.zim"), b"ZIM_VIEWER").unwrap();
         fs::write(starter_dir.join("nosignal_ui_drive.zim"), b"ZIM_DRIVE").unwrap();
+        fs::write(starter_dir.join("nosignal_ui_ham.zim"), b"ZIM_HAM").unwrap();
         fs::write(starter_dir.join("openmapzim_world_base.zim"), b"ZIM_WORLD").unwrap();
         fs::write(starter_dir.join("openmapzim_world_base.zim.idx"), b"{\"tile_count\":42}").unwrap();
         fs::write(starter_dir.join(".gitkeep"), b"").unwrap();
 
-        // Simulate prior v1 install that already had viewer+drive -> v2 upgrades by adding world_base{,.idx}
+        // Simulate prior v2 install that already had viewer+drive+world_base -> v3 upgrades by adding nosignal_ui_ham.zim
         fs::create_dir_all(&state_dir).unwrap();
-        fs::write(state_dir.join(".starter_zims_seeded_v1"), b"seeded=2\n").unwrap();
+        fs::write(state_dir.join(".starter_zims_seeded_v2"), b"seeded=4\n").unwrap();
 
         let seeded = seed_starter_zims_once(&res_dir, &zim_dir, &state_dir);
-        assert_eq!(seeded, 4);
+        assert_eq!(seeded, 5);
         assert!(zim_dir.join("openmapzim_viewer.zim").is_file());
         assert!(zim_dir.join("nosignal_ui_drive.zim").is_file());
+        assert!(zim_dir.join("nosignal_ui_ham.zim").is_file());
         assert!(zim_dir.join("openmapzim_world_base.zim").is_file());
         assert!(zim_dir.join("openmapzim_world_base.zim.idx").is_file());
         assert!(!zim_dir.join(".gitkeep").exists());
-        assert!(state_dir.join(".starter_zims_seeded_v2").is_file());
+        assert!(state_dir
+            .join(format!(
+                ".starter_zims_seeded_v3_{}",
+                env!("CARGO_PKG_VERSION")
+            ))
+            .is_file());
 
-        // User deletes one starter pack -> second launch must NOT re-seed it
+        // User deletes one starter pack -> second launch at same version must NOT re-seed it
         fs::remove_file(zim_dir.join("nosignal_ui_drive.zim")).unwrap();
         let seeded_again = seed_starter_zims_once(&res_dir, &zim_dir, &state_dir);
         assert_eq!(seeded_again, 0);
         assert!(!zim_dir.join("nosignal_ui_drive.zim").exists());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn seed_starter_zims_upgrade_refreshes_stale_first_party_ui_zims_only() {
+        let root = unique_temp_dir("starter-zims-upgrade");
+        let res_dir = root.join("resources");
+        let starter_dir = res_dir.join("starter-zims");
+        let zim_dir = root.join("zims");
+        let state_dir = root.join("state");
+        fs::create_dir_all(&starter_dir).unwrap();
+        fs::create_dir_all(&zim_dir).unwrap();
+        fs::create_dir_all(&state_dir).unwrap();
+
+        // Simulate existing v0.1.2 install on disk with stale UI ZIMs + existing world basemap + user map pack
+        fs::write(state_dir.join(".starter_zims_seeded_v2"), b"seeded=4\n").unwrap();
+        fs::write(zim_dir.join("openmapzim_viewer.zim"), b"OLD_V012_VIEWER").unwrap();
+        fs::write(zim_dir.join("nosignal_ui_drive.zim"), b"OLD_V012_DRIVE").unwrap();
+        fs::write(zim_dir.join("openmapzim_world_base.zim"), b"EXISTING_WORLD_BASE").unwrap();
+        fs::write(zim_dir.join("openmapzim_world_base.zim.idx"), b"EXISTING_WORLD_IDX").unwrap();
+        fs::write(zim_dir.join("user_custom_pack.zim"), b"USER_CUSTOM_DATA").unwrap();
+
+        // Bundled v0.1.3 resources have updated viewer + drive + brand-new ham + bundled world_base
+        fs::write(starter_dir.join("openmapzim_viewer.zim"), b"NEW_V013_VIEWER_WITH_3D_GUARD").unwrap();
+        fs::write(starter_dir.join("nosignal_ui_drive.zim"), b"NEW_V013_DRIVE_WITH_STORE_CTA").unwrap();
+        fs::write(starter_dir.join("nosignal_ui_ham.zim"), b"NEW_V013_HAM_3D_FRESNEL").unwrap();
+        fs::write(starter_dir.join("openmapzim_world_base.zim"), b"BUNDLED_WORLD_BASE_DIFFERENT").unwrap();
+        fs::write(starter_dir.join("openmapzim_world_base.zim.idx"), b"BUNDLED_WORLD_IDX_DIFFERENT").unwrap();
+
+        // Upgrading to 0.1.3 refreshes stale viewer + drive and adds ham (3 files), leaving world_base & user pack untouched!
+        let updated = seed_starter_zims_for_version(&res_dir, &zim_dir, &state_dir, "0.1.3");
+        assert_eq!(updated, 3);
+        assert_eq!(
+            fs::read(zim_dir.join("openmapzim_viewer.zim")).unwrap(),
+            b"NEW_V013_VIEWER_WITH_3D_GUARD"
+        );
+        assert_eq!(
+            fs::read(zim_dir.join("nosignal_ui_drive.zim")).unwrap(),
+            b"NEW_V013_DRIVE_WITH_STORE_CTA"
+        );
+        assert_eq!(
+            fs::read(zim_dir.join("nosignal_ui_ham.zim")).unwrap(),
+            b"NEW_V013_HAM_3D_FRESNEL"
+        );
+        assert_eq!(
+            fs::read(zim_dir.join("openmapzim_world_base.zim")).unwrap(),
+            b"EXISTING_WORLD_BASE"
+        );
+        assert_eq!(
+            fs::read(zim_dir.join("user_custom_pack.zim")).unwrap(),
+            b"USER_CUSTOM_DATA"
+        );
+        assert!(state_dir.join(".starter_zims_seeded_v3_0.1.3").is_file());
+
+        // Same version re-launch is a no-op and respects user deletions
+        fs::remove_file(zim_dir.join("nosignal_ui_ham.zim")).unwrap();
+        assert_eq!(
+            seed_starter_zims_for_version(&res_dir, &zim_dir, &state_dir, "0.1.3"),
+            0
+        );
+        assert!(!zim_dir.join("nosignal_ui_ham.zim").exists());
+
+        // Subsequent version bump (0.1.4) refreshes modified viewer only (drive already matches -> skipped)
+        fs::write(starter_dir.join("openmapzim_viewer.zim"), b"NEW_V014_VIEWER").unwrap();
+        let v014_updates = seed_starter_zims_for_version(&res_dir, &zim_dir, &state_dir, "0.1.4");
+        assert_eq!(v014_updates, 2); // refreshed viewer + restored ham
+        assert_eq!(
+            fs::read(zim_dir.join("openmapzim_viewer.zim")).unwrap(),
+            b"NEW_V014_VIEWER"
+        );
 
         let _ = fs::remove_dir_all(&root);
     }
@@ -1900,6 +2069,13 @@ mod tests {
                     "viewer_url": "/content/nosignal_ui_drive/index.html"
                 },
                 {
+                    "archive_id": "nosignal_ui_ham",
+                    "filename": "nosignal_ui_ham.zim",
+                    "title": "HAM RF 3D Fresnel",
+                    "is_ui_pack": true,
+                    "viewer_url": "/content/nosignal_ui_ham/index.html"
+                },
+                {
                     "archive_id": "openmapzim_viewer",
                     "filename": "openmapzim_viewer.zim",
                     "title": "Offline Map Viewer",
@@ -1909,7 +2085,7 @@ mod tests {
             ]
         });
         let archives = parse_catalog_archives(&catalog, 8094);
-        let (map_url, drive_url) = resolve_primary_app_urls(8094, &archives);
+        let (map_url, drive_url, ham_url) = resolve_primary_app_urls(8094, &archives);
         assert_eq!(
             map_url.as_deref(),
             Some("http://127.0.0.1:8094/content/openmapzim_viewer/index.html")
@@ -1917,6 +2093,10 @@ mod tests {
         assert_eq!(
             drive_url.as_deref(),
             Some("http://127.0.0.1:8094/content/nosignal_ui_drive/index.html")
+        );
+        assert_eq!(
+            ham_url.as_deref(),
+            Some("http://127.0.0.1:8094/content/nosignal_ui_ham/index.html")
         );
         assert_eq!(
             validate_local_navigation_url(8094, "http://localhost:8094/mesh/").unwrap(),
