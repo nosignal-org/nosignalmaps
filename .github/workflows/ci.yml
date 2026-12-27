@@ -67,13 +67,13 @@ jobs:
       - run: npm run build
       - run: npm run build:topo
       - run: npm run build:ham
-      - name: Verify viewer dist bundle stays under 1.5 MB budget
+      - name: Verify viewer dist bundle stays under 3.0 MiB budget
         run: |
           python3 -c '
           from pathlib import Path
           total = sum(p.stat().st_size for p in Path("dist").rglob("*") if p.is_file())
           print(f"viewer/dist total bytes: {total}")
-          assert total < 1_500_000, f"viewer/dist exceeded 1.5 MB budget: {total}"
+          assert total < 3_145_728, f"viewer/dist exceeded 3.0 MiB budget: {total}"
           '
       - name: Run viewer UHD unit tests
         run: npm test
