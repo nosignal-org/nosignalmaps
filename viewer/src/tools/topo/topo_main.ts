@@ -10,7 +10,7 @@
  *   - streetzim_*.zim (flat 2D charcoal roads & buildings)
  *   - terrazim_imagery_*.zim / nosignal_imagery_*.zim (optional satellite toggle)
  */
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { FeatureCollection } from 'geojson';
 import './topo_styles.css';
@@ -664,6 +664,7 @@ async function boot(): Promise<void> {
   );
 
   // Create flat 2D Mercator MapLibre map with local offline glyphs only!
+  maplibregl.setWorkerUrl(new URL('./assets/maplibre-gl-worker.mjs', window.location.href).href);
   const map = new maplibregl.Map({
     container: 'topo-map',
     center: initialCenter,
@@ -672,6 +673,7 @@ async function boot(): Promise<void> {
     maxZoom: 19,
     pitch: 0,
     maxPitch: 0,
+    pixelRatio: Math.min(window.devicePixelRatio || 1, 2.0),
     pitchWithRotate: false,
     dragRotate: false,
     touchPitch: false,

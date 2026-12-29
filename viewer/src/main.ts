@@ -1,4 +1,4 @@
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './styles.css';
 
@@ -7,7 +7,6 @@ import {
   buildMarineSoundingSortKey,
   buildMarineSoundingTextField,
   buildTerrainDemUrl,
-  buildTerrainReliefUrl,
   createDefaultMarineShaderConfig,
   DEFAULT_LAND_3D_EXAG,
   estimateViewportMarineDepthRange,
@@ -25,6 +24,8 @@ import {
   sampleElevationAndSlope,
   sampleElevationSync,
   setCastShadows,
+  setDemTerrainEncoding,
+  setGpuReliefMode,
   setReliefThemeMode,
   unregisterMemoryImage,
   type CompareTier,
@@ -86,6 +87,7 @@ import {
   IMAGERY_SOURCE_ID,
   type ImageryStatus,
   ImageryZimBridge,
+  resolveImageryLayerRank,
 } from './tools/imagery_bridge';
 import { getNativeBridge, type MvumFilterId, type TrailDifficultyPalette } from './tools/ui_profile';
 import {
@@ -125,8 +127,21 @@ import {
   attachAirspaceLayers,
   buildDefaultRegionAirspace,
 } from './tools/airspace_layer';
+import {
+  applyReliefGlobalState,
+  buildNativeColorReliefExpression,
+  buildNativeHillshadePaint,
+  buildRasterBlendMode,
+  Fsr1OverzoomLayer,
+  GpuReliefLayer,
+  resolveDayPansharpenPaint,
+  resolveDemSourceConfig,
+  resolveVectorSourceEncoding,
+  type V2TerrainManifest,
+} from './shaders/gpu_relief_layer';
+import { createPerfTelemetry } from './tools/perf_telemetry';
 
-interface MapConfigJson {
+interface MapConfigJson extends V2TerrainManifest {
   schema?: string;
   project?: string;
   layerKind?: string;
@@ -603,9 +618,16 @@ async function bootstrap(): Promise<void> {
     }
   } else if (initRegional.length > 0 && isCatalogMode) {
     const withB = initRegional.filter((e) => Array.isArray(e.bounds) && e.bounds.length === 4);
-    if (withB.length > 0) {
+    // Prefer tighter regional packs (<= 20 deg span) over giant continental catch-all packs
+    // (like marinezim_na_canada_mexico) so launch focuses straight on the user's region!
+    const tighter = withB.filter((e) => {
+      const [w, s, east, n] = e.bounds!;
+      return (east - w) <= 20 && (n - s) <= 20;
+    });
+    const focusEntries = tighter.length > 0 ? tighter : withB;
+    if (focusEntries.length > 0) {
       let minW = Infinity, minS = Infinity, maxE = -Infinity, maxN = -Infinity;
-      for (const e of withB) {
+      for (const e of focusEntries) {
         const [w, s, east, n] = e.bounds!;
         if (w < minW) minW = w;
         if (s < minS) minS = s;
@@ -775,6 +797,7 @@ async function bootstrap(): Promise<void> {
       bounds: entry.bounds ?? mCfg.bounds ?? DEFAULT_BOUNDS,
       uhdCoverageBoxes: mCfg.uhdCoverageBoxes ?? entry.uhdCoverageBoxes,
       layerKind: entry.layerKind,
+      terrainEncoding: mCfg.terrainEncoding === 'rgba-cm-v2' ? 'rgba-cm-v2' : 'mapbox',
     };
   };
   const computeActiveMarineBathys = (): MarineBathymetryOpts[] =>
@@ -986,10 +1009,22 @@ async function bootstrap(): Promise<void> {
   }
 
   const uhdImageryLayers = imageryStatusInit.loaded && imageryStatusInit.tileTemplate ? imageryStatusInit.uhdLayers : [];
+  const imageryLayerRanks = new Map<string, number>();
   const allImageryLayerIds: string[] = [
     ...(imageryStatusInit.loaded ? [IMAGERY_LAYER_ID] : []),
     ...uhdImageryLayers.map((l) => l.layerId),
   ];
+  if (imageryStatusInit.loaded) {
+    const initRank = resolveImageryLayerRank({
+      priorityRank: imageryStatusInit.priorityRank,
+      tier: imageryStatusInit.tier,
+      layerType: imageryStatusInit.layerType,
+      layerId: IMAGERY_LAYER_ID,
+    });
+    for (const lid of allImageryLayerIds) {
+      imageryLayerRanks.set(lid, initRank);
+    }
+  }
   let activeTrailsStatus: TrailsStatus = trailsStatusInit;
   let activeImageryStatus: ImageryStatus = imageryStatusInit;
   const trailsBridgeCache = new Map<string, TrailsZimBridge>();
@@ -1096,13 +1131,112 @@ async function bootstrap(): Promise<void> {
     return takCotCount;
   };
 
+  const activeDemCfg = resolveDemSourceConfig(cfg);
+  const activeVectorEnc = resolveVectorSourceEncoding(cfg);
+  let fsr1Enabled = urlParams.get('fsr1') === '1';
+  let dayPansharpenEnabled = urlParams.get('pansharpen') === '1';
+  const perfHudEnabled = urlParams.get('perf') === '1';
+  const perfTelemetry = createPerfTelemetry({ enabled: perfHudEnabled });
+  perfTelemetry.setMode({
+    shaderMode: 'native-gpu',
+    terrainEncoding: activeDemCfg.terrainEncoding,
+    vectorEncoding: activeVectorEnc,
+    fsr1Enabled,
+  });
+  // Drop the 64 MiB Float32 elevCache on the GPU relief path and match DEM alpha handling.
+  setGpuReliefMode(true);
+  setDemTerrainEncoding(activeDemCfg.terrainEncoding);
+  const gpuReliefLayer = new GpuReliefLayer('terrazim-gpu-relief-layer', activeDemCfg, {
+    mode: reliefState.mode,
+    themeMode: reliefState.themeMode,
+    sunAzimuthDeg: reliefState.sunAzimuthDeg,
+    sunElevationDeg: reliefState.sunElevationDeg,
+    exaggeration: reliefState.exaggeration,
+    multiDir: reliefState.multiDir,
+    castShadows: getCastShadows(),
+    minElevM: reliefState.minElevM,
+    maxElevM: reliefState.maxElevM,
+    fsr1Enabled,
+    dayPansharpen: dayPansharpenEnabled,
+  });
+  const fsr1OverzoomLayer = new Fsr1OverzoomLayer('terrazim-imagery-fsr1-layer', fsr1Enabled);
+  const getActiveImageryMaxZoom = (): number | null => {
+    let best: number | null = null;
+    if (imageryBridgeCache.size > 0 && catalogComposer) {
+      for (const [id, item] of imageryBridgeCache.entries()) {
+        if (!catalogComposer.isLayerActive(id) || !item.status.loaded) continue;
+        const z = item.status.uhdMaxZoom ?? item.status.maxZoom;
+        if (Number.isFinite(z)) best = best === null ? z : Math.max(best, z);
+      }
+      return best;
+    }
+    if (activeImageryStatus.loaded) {
+      const z = activeImageryStatus.uhdMaxZoom ?? activeImageryStatus.maxZoom;
+      return Number.isFinite(z) ? z : null;
+    }
+    return null;
+  };
+
+  const makeDemSourceSpec = (
+    bounds: [number, number, number, number],
+    minzoom: number,
+    maxzoom: number,
+  ): maplibregl.RasterDEMSourceSpecification =>
+    activeDemCfg.maplibreEncoding === 'custom'
+      ? {
+          type: 'raster-dem',
+          tiles: [buildTerrainDemUrl(reliefState.compareTier, reliefState.version, getMarineDemBathyScale())],
+          tileSize: activeDemCfg.tileSize,
+          encoding: 'custom',
+          redFactor: activeDemCfg.redFactor,
+          greenFactor: activeDemCfg.greenFactor,
+          blueFactor: activeDemCfg.blueFactor,
+          baseShift: activeDemCfg.maplibreBaseShift,
+          bounds,
+          minzoom,
+          maxzoom,
+        }
+      : {
+          type: 'raster-dem',
+          tiles: [buildTerrainDemUrl(reliefState.compareTier, reliefState.version, getMarineDemBathyScale())],
+          tileSize: activeDemCfg.tileSize,
+          encoding: 'mapbox',
+          bounds,
+          minzoom,
+          maxzoom,
+        };
+
+  // Dedicated DEM sources eliminate MapLibre 6.23.1's `same source for color-relief and 3D terrain` warning
+  // and keep land relief + marine bathymetry strictly scoped to their actual data bounds & minzoom!
+  const demSourceSpec = makeDemSourceSpec(
+    initialHybridOpts ? WORLD_BASEMAP_BOUNDS : unionWithMarine(datasetBounds),
+    initialHybridOpts ? 0 : effectiveTerrainMinZ,
+    effectiveTerrainMaxZ,
+  );
+  const initialReliefMinZ = hasTerrainArchive ? Math.max(6, Math.min(effectiveTerrainMinZ, effectiveTerrainMaxZ)) : 6;
+  const reliefDemSourceSpec = makeDemSourceSpec(
+    hasTerrainArchive ? datasetBounds : unionWithMarine(datasetBounds),
+    initialReliefMinZ,
+    effectiveTerrainMaxZ,
+  );
+  const initialMarineBounds = marineBoundsUnion();
+  const initialMarineDemSpec = initialMarineBounds
+    ? makeDemSourceSpec(
+        initialMarineBounds,
+        Math.max(6, Math.min(marineMinZoom(), marineMaxZoom() || 15)),
+        Math.max(6, marineMaxZoom() || 15),
+      )
+    : null;
+
+  maplibregl.setWorkerUrl(new URL('./assets/maplibre-gl-worker.mjs', window.location.href).href);
   const map = new maplibregl.Map({
     container: 'map',
     center: initialCenter,
     zoom: initialZoom,
     minZoom: activeMinZoom,
     maxZoom: Math.max(cfg.maxZoom ?? 19, 19),
-    maxPitch: 85,
+    maxPitch: 58,
+    pixelRatio: Math.min(window.devicePixelRatio || 1, 2.0),
     pitch: initialPitch,
     bearing: initialBearing,
     canvasContextAttributes: { preserveDrawingBuffer: true },
@@ -1126,14 +1260,6 @@ async function bootstrap(): Promise<void> {
           type: 'geojson',
           data: buildMarineUhdGeoJson(),
         },
-        'terrazim-relief': {
-          type: 'raster',
-          tiles: [buildTerrainReliefUrl(reliefState)],
-          tileSize: 256,
-          bounds: unionWithMarine(datasetBounds),
-          minzoom: effectiveTerrainMinZ,
-          maxzoom: effectiveTerrainMaxZ,
-        },
         ...(imageryStatusInit.loaded && imageryStatusInit.tileTemplate
           ? {
               [IMAGERY_SOURCE_ID]: {
@@ -1142,7 +1268,7 @@ async function bootstrap(): Promise<void> {
                 tileSize: 256,
                 bounds: imageryStatusInit.bounds ?? datasetBounds,
                 minzoom: imageryStatusInit.minZoom,
-                maxzoom: Math.min(15, imageryStatusInit.maxZoom),
+                maxzoom: imageryStatusInit.maxZoom,
               },
               ...Object.fromEntries(
                 uhdImageryLayers.map((u) => [
@@ -1159,15 +1285,9 @@ async function bootstrap(): Promise<void> {
               ),
             }
           : {}),
-        'terrazim-dem': {
-          type: 'raster-dem',
-          tiles: [buildTerrainDemUrl(reliefState.compareTier, reliefState.version, getMarineDemBathyScale())],
-          tileSize: 256,
-          encoding: 'mapbox',
-          bounds: initialHybridOpts ? WORLD_BASEMAP_BOUNDS : unionWithMarine(datasetBounds),
-          minzoom: initialHybridOpts ? 0 : effectiveTerrainMinZ,
-          maxzoom: effectiveTerrainMaxZ,
-        },
+        'terrazim-dem': demSourceSpec,
+        'terrazim-relief-dem': reliefDemSourceSpec,
+        ...(initialMarineDemSpec ? { 'terrazim-marine-dem': initialMarineDemSpec } : {}),
         'terrazim-hydrography': {
           type: 'geojson',
           data: hydrography.data,
@@ -1200,16 +1320,38 @@ async function bootstrap(): Promise<void> {
           paint: { 'background-color': '#0b1015' },
         },
         {
-          id: 'terrazim-relief-layer',
-          type: 'raster',
-          source: 'terrazim-relief',
+          id: 'terrazim-color-relief-layer',
+          type: 'color-relief',
+          source: 'terrazim-relief-dem',
           layout: {
-            visibility: hasTerrainArchive || hasMarineBathy() ? 'visible' : 'none',
+            visibility: hasTerrainArchive ? 'visible' : 'none',
           },
           paint: {
-            'raster-opacity': 1,
-            'raster-fade-duration': 0,
+            'color-relief-color': buildNativeColorReliefExpression({
+              mode: reliefState.mode,
+              themeMode: reliefState.themeMode ?? 'day',
+              minElevM: reliefState.minElevM,
+              maxElevM: reliefState.maxElevM,
+              waterOnly: false,
+            }),
+            'color-relief-opacity': 1,
           },
+        },
+        {
+          id: 'terrazim-relief-layer',
+          type: 'hillshade',
+          source: 'terrazim-relief-dem',
+          layout: {
+            visibility: hasTerrainArchive ? 'visible' : 'none',
+          },
+          paint: buildNativeHillshadePaint({
+            method: reliefState.multiDir ? 'multidirectional' : 'igor',
+            azimuthDeg: reliefState.sunAzimuthDeg,
+            altitudeDeg: reliefState.sunElevationDeg,
+            exaggeration: Math.min(1.0, reliefState.exaggeration * 0.25),
+            themeMode: reliefState.themeMode ?? 'day',
+            multiDir: reliefState.multiDir,
+          }),
         },
         {
           id: 'nosignal-coverage-outlines-line',
@@ -1857,7 +1999,13 @@ async function bootstrap(): Promise<void> {
       return 'Optional Imagery ZIM not mounted';
     }
     const uhdTag = activeImageryStatus.uhdMaxZoom ? ` (UHD z${activeImageryStatus.uhdMaxZoom})` : '';
-    const base = `EOX S2 (CC-BY-NC-SA 4.0) + USGS/NAIP · ${(activeImageryStatus.eoxTiles + activeImageryStatus.usgsTiles).toLocaleString('en-US')} tiles${uhdTag}`;
+    const tileTotal = activeImageryStatus.eoxTiles + activeImageryStatus.usgsTiles;
+    const tileLabel = tileTotal > 0 ? ` · ${tileTotal.toLocaleString('en-US')} tiles` : '';
+    const srcLabel =
+      activeImageryStatus.eoxTiles > 0
+        ? `EOX S2 (${activeImageryStatus.license ?? 'CC-BY-NC-SA 4.0'}) + USGS/NAIP`
+        : `${activeImageryStatus.siblingTitle ?? 'Aerial/Satellite Imagery'} (${activeImageryStatus.license ?? 'Public Domain'})`;
+    const base = `${srcLabel}${tileLabel}${uhdTag}`;
     return visible ? base : `${base} (Hidden)`;
   }
 
@@ -1870,6 +2018,65 @@ async function bootstrap(): Promise<void> {
   if (activeImageryStatus.loaded) {
     imageryStatusEl.title = activeImageryStatus.attribution;
   }
+
+  // Inline Day-mode multiply relief pansharpening & auto-FSR 1 overzoom toggles
+  const pansharpenLabel = document.createElement('label');
+  pansharpenLabel.className = 'check-row';
+  pansharpenLabel.style.marginTop = '4px';
+  const toggleDayPansharpen = document.createElement('input');
+  toggleDayPansharpen.id = 'toggle-day-pansharpen';
+  toggleDayPansharpen.type = 'checkbox';
+  toggleDayPansharpen.checked = dayPansharpenEnabled;
+  pansharpenLabel.append(toggleDayPansharpen, ' Day Relief Pansharpen (Multiply)');
+
+  const fsr1Label = document.createElement('label');
+  fsr1Label.className = 'check-row';
+  const toggleFsr1Overzoom = document.createElement('input');
+  toggleFsr1Overzoom.id = 'toggle-fsr1-overzoom';
+  toggleFsr1Overzoom.type = 'checkbox';
+  toggleFsr1Overzoom.checked = fsr1Enabled;
+  fsr1Label.append(toggleFsr1Overzoom, ' FSR 1 Auto-Overzoom (EASU+RCAS)');
+  imageryOpacityRow.append(pansharpenLabel, fsr1Label);
+
+  const syncFsr1OverzoomState = (): void => {
+    const z = map.getZoom();
+    const maxImgZ = getActiveImageryMaxZoom();
+    const imgShown = activeImageryStatus.loaded && imageryVisible;
+    fsr1OverzoomLayer.setEnabled(fsr1Enabled);
+    fsr1OverzoomLayer.setImageryVisible(imgShown);
+    const st = fsr1OverzoomLayer.updateForZoom(z, maxImgZ);
+    gpuReliefLayer.setUniforms({ fsr1Enabled });
+    gpuReliefLayer.updateFsr1ForZoom(z, imgShown ? maxImgZ : null);
+    perfTelemetry.setMode({ fsr1Enabled: st.active });
+    applyReliefGlobalState(map, { fsr1Active: st.active });
+  };
+
+  const applyDayPansharpen = (on: boolean): void => {
+    dayPansharpenEnabled = Boolean(on);
+    toggleDayPansharpen.checked = dayPansharpenEnabled;
+    const mode = getReliefThemeMode();
+    const ps = resolveDayPansharpenPaint({
+      themeMode: mode,
+      dayPansharpen: dayPansharpenEnabled,
+      baseImageryOpacity: imageryOpacity,
+    });
+    for (const imgId of allImageryLayerIds) {
+      if (map.getLayer(imgId)) {
+        map.setPaintProperty(imgId, 'raster-layer-blend', ps.blendMode);
+      }
+    }
+    if (map.getLayer('terrazim-relief-layer') || map.getLayer('terrazim-color-relief-layer')) {
+      setLandReliefVisibility(shouldShowTerrainRelief());
+    }
+    gpuReliefLayer.setUniforms({ dayPansharpen: dayPansharpenEnabled });
+    applyReliefGlobalState(map, { dayPansharpen: dayPansharpenEnabled });
+  };
+
+  toggleDayPansharpen.addEventListener('change', () => applyDayPansharpen(toggleDayPansharpen.checked));
+  toggleFsr1Overzoom.addEventListener('change', () => {
+    fsr1Enabled = toggleFsr1Overzoom.checked;
+    syncFsr1OverzoomState();
+  });
 
   function populateLosPresetsSelect(): void {
     selectLosPreset.innerHTML = '';
@@ -2210,6 +2417,11 @@ async function bootstrap(): Promise<void> {
       if (map.getLayer(imgId)) {
         map.setPaintProperty(imgId, 'raster-brightness-max', mode === 'day' ? 1.0 : mode === 'dim-night' ? 0.46 : 0.34);
         map.setPaintProperty(imgId, 'raster-saturation', mode === 'day' ? 0 : mode === 'dim-night' ? -0.45 : -0.85);
+        map.setPaintProperty(
+          imgId,
+          'raster-layer-blend',
+          buildRasterBlendMode(mode, 'imagery', { pansharpen: dayPansharpenEnabled }),
+        );
       }
     }
     applyBasemapThemePaint(mode);
@@ -2268,92 +2480,138 @@ async function bootstrap(): Promise<void> {
       ? map.getLayoutProperty('terrazim-relief-layer', 'visibility')
       : undefined;
     const reliefLayerVisible =
-      prevVis === 'none' || !shouldShowTerrainRelief() ? 'none' : 'visible';
-    if (map.getLayer('terrazim-relief-layer')) {
-      map.removeLayer('terrazim-relief-layer');
+      prevVis === 'none' || !shouldShowTerrainRelief() || !hasTerrainArchive ? 'none' : 'visible';
+    for (const lid of [
+      'terrazim-color-relief-layer',
+      'terrazim-relief-layer',
+      'terrazim-marine-relief-layer',
+      'terrazim-marine-hillshade-layer',
+      'terrazim-gpu-relief-layer',
+    ]) {
+      if (map.getLayer(lid)) map.removeLayer(lid);
     }
-    if (map.getSource('terrazim-relief')) {
-      map.removeSource('terrazim-relief');
-    }
-    if (map.getLayer('terrazim-marine-relief-layer')) {
-      map.removeLayer('terrazim-marine-relief-layer');
-    }
-    if (map.getSource('terrazim-marine-relief')) {
-      map.removeSource('terrazim-marine-relief');
-    }
-    if (map.getSource('terrazim-dem')) {
-      map.removeSource('terrazim-dem');
+    for (const sid of [
+      'terrazim-relief',
+      'terrazim-marine-relief',
+      'terrazim-relief-dem',
+      'terrazim-marine-dem',
+      'terrazim-dem',
+    ]) {
+      if (map.getSource(sid)) map.removeSource(sid);
     }
 
-    reliefState.version += 1;
     const reliefSourceBounds = unionWithMarine(datasetBounds);
-    map.addSource('terrazim-relief', {
-      type: 'raster',
-      tiles: [buildTerrainReliefUrl(reliefState)],
-      tileSize: 256,
-      bounds: reliefSourceBounds,
-      minzoom: minZ,
-      maxzoom: maxZ,
-    });
+    const rebuiltDemSpec = makeDemSourceSpec(
+      hasHybridBm ? WORLD_BASEMAP_BOUNDS : reliefSourceBounds,
+      demMinZ,
+      maxZ,
+    );
+    map.addSource('terrazim-dem', rebuiltDemSpec);
+    const rebuiltDem = map.getSource('terrazim-dem') as unknown as { setPremultiplyAlpha?: (v: boolean) => void } | undefined;
+    rebuiltDem?.setPremultiplyAlpha?.(false);
+
+    const rebuiltReliefMinZ = hasTerrainArchive ? Math.max(6, Math.min(demMinZ, maxZ)) : 6;
+    map.addSource(
+      'terrazim-relief-dem',
+      makeDemSourceSpec(hasTerrainArchive ? datasetBounds : reliefSourceBounds, rebuiltReliefMinZ, maxZ),
+    );
+    const rebuiltReliefDem = map.getSource('terrazim-relief-dem') as unknown as { setPremultiplyAlpha?: (v: boolean) => void } | undefined;
+    rebuiltReliefDem?.setPremultiplyAlpha?.(false);
 
     const styleLayers = map.getStyle().layers ?? [];
     const beforeId = styleLayers.find(
-      (l) => l.id !== 'bg-dark' && !l.id.startsWith('terrazim-basemap-'),
+      (l: maplibregl.LayerSpecification) => l.id !== 'bg-dark' && !l.id.startsWith('terrazim-basemap-'),
     )?.id;
     map.addLayer(
       {
-        id: 'terrazim-relief-layer',
-        type: 'raster',
-        source: 'terrazim-relief',
+        id: 'terrazim-color-relief-layer',
+        type: 'color-relief',
+        source: 'terrazim-relief-dem',
         layout: {
-          visibility: hasTerrainArchive || hasMarineBathy() ? reliefLayerVisible : 'none',
+          visibility: hasTerrainArchive ? reliefLayerVisible : 'none',
         },
         paint: {
-          'raster-opacity': 1,
-          'raster-fade-duration': 0,
+          'color-relief-color': buildNativeColorReliefExpression({
+            mode: reliefState.mode,
+            themeMode: reliefState.themeMode ?? 'day',
+            minElevM: reliefState.minElevM,
+            maxElevM: reliefState.maxElevM,
+            waterOnly: false,
+          }),
+          'color-relief-opacity': 1,
         },
+      },
+      beforeId,
+    );
+    map.addLayer(
+      {
+        id: 'terrazim-relief-layer',
+        type: 'hillshade',
+        source: 'terrazim-relief-dem',
+        layout: {
+          visibility: hasTerrainArchive ? reliefLayerVisible : 'none',
+        },
+        paint: buildNativeHillshadePaint({
+          method: reliefState.multiDir ? 'multidirectional' : 'igor',
+          azimuthDeg: reliefState.sunAzimuthDeg,
+          altitudeDeg: reliefState.sunElevationDeg,
+          exaggeration: Math.min(1.0, reliefState.exaggeration * 0.25),
+          themeMode: reliefState.themeMode ?? 'day',
+          multiDir: reliefState.multiDir,
+        }),
       },
       beforeId,
     );
 
     const mb = marineBoundsUnion();
     if (mb) {
-      map.addSource('terrazim-marine-relief', {
-        type: 'raster',
-        tiles: [
-          buildTerrainReliefUrl({
-            ...reliefState,
-            mode: 'topo_sun',
-            ...marineShaderToReliefParams(marineShader),
-            waterOnly: true,
-          }),
-        ],
-        tileSize: 256,
-        bounds: mb,
-        minzoom: marineMinZoom(),
-        maxzoom: marineMaxZoom(),
-      });
+      const mMinZ = Math.max(6, Math.min(marineMinZoom(), marineMaxZoom() || 15));
+      const mMaxZ = Math.max(mMinZ, marineMaxZoom() || 15);
+      map.addSource('terrazim-marine-dem', makeDemSourceSpec(mb, mMinZ, mMaxZ));
+      const rebuiltMarineDem = map.getSource('terrazim-marine-dem') as unknown as { setPremultiplyAlpha?: (v: boolean) => void } | undefined;
+      rebuiltMarineDem?.setPremultiplyAlpha?.(false);
+      const showMarineRelief = marineVisible && hasMarineBathy() ? 'visible' : 'none';
       map.addLayer({
         id: 'terrazim-marine-relief-layer',
-        type: 'raster',
-        source: 'terrazim-marine-relief',
-        layout: { visibility: marineVisible ? 'visible' : 'none' },
+        type: 'color-relief',
+        source: 'terrazim-marine-dem',
+        layout: { visibility: showMarineRelief },
         paint: {
-          'raster-opacity': marineShader.opacity,
-          'raster-fade-duration': 0,
+          'color-relief-color': buildNativeColorReliefExpression({
+            mode: 'topo_sun',
+            themeMode: reliefState.themeMode ?? 'day',
+            minElevM: reliefState.minElevM,
+            maxElevM: reliefState.maxElevM,
+            waterOnly: true,
+            marinePalette: marineShader.palette,
+            marineMinDepthM: marineShader.minDepthM,
+            marineMaxDepthM: marineShader.maxDepthM,
+          }),
+          'color-relief-opacity': marineShader.opacity,
         },
       });
+      map.addLayer({
+        id: 'terrazim-marine-hillshade-layer',
+        type: 'hillshade',
+        source: 'terrazim-marine-dem',
+        layout: { visibility: showMarineRelief },
+        paint: buildNativeHillshadePaint({
+          method: marineShader.multiDir ? 'multidirectional' : 'igor',
+          azimuthDeg: marineShader.sunAzimuthDeg,
+          altitudeDeg: marineShader.sunElevationDeg,
+          exaggeration: Math.min(0.75, marineShader.exaggeration * 0.16),
+          themeMode: reliefState.themeMode ?? 'day',
+          multiDir: marineShader.multiDir,
+        }),
+      });
     }
-
-    map.addSource('terrazim-dem', {
-      type: 'raster-dem',
-      tiles: [buildTerrainDemUrl(reliefState.compareTier, reliefState.version, getMarineDemBathyScale())],
-      tileSize: 256,
-      encoding: 'mapbox',
-      bounds: hasHybridBm ? WORLD_BASEMAP_BOUNDS : reliefSourceBounds,
-      minzoom: demMinZ,
-      maxzoom: maxZ,
-    });
+    if (!map.getLayer(gpuReliefLayer.id)) {
+      map.addLayer(gpuReliefLayer);
+    }
+    if (!map.getLayer(fsr1OverzoomLayer.id)) {
+      map.addLayer(fsr1OverzoomLayer);
+    }
+    setLandReliefVisibility(reliefLayerVisible === 'visible');
 
     map.setMinZoom(activeBm ? 0 : projectionMode === 'globe' ? 1 : activeMinZoom);
     map.setMaxZoom(Math.max(maxZ, 19));
@@ -2427,9 +2685,7 @@ async function bootstrap(): Promise<void> {
       } else if (terrain3dEnabled) {
         apply3dUI(false);
       }
-      if (map.getLayer('terrazim-relief-layer')) {
-        map.setLayoutProperty('terrazim-relief-layer', 'visibility', 'none');
-      }
+      setLandReliefVisibility(false);
       const poiSrc = map.getSource('backcountry-pois') as maplibregl.GeoJSONSource | undefined;
       poiSrc?.setData({ type: 'FeatureCollection', features: [] });
       const hydroSrc = map.getSource('terrazim-hydrography') as maplibregl.GeoJSONSource | undefined;
@@ -2467,9 +2723,7 @@ async function bootstrap(): Promise<void> {
     if (rebuildSources) {
       rebuildReliefAndDemSources();
     }
-    if (map.getLayer('terrazim-relief-layer')) {
-      map.setLayoutProperty('terrazim-relief-layer', 'visibility', shouldShowTerrainRelief() ? 'visible' : 'none');
-    }
+    setLandReliefVisibility(shouldShowTerrainRelief());
 
     await Promise.all(
       activeEntries.map(async (e) => {
@@ -2560,6 +2814,7 @@ async function bootstrap(): Promise<void> {
       const sourceId = `terrazim-trails-mvt-${safeSlug}`;
       map.addSource(sourceId, {
         type: 'vector',
+        encoding: resolveVectorSourceEncoding(undefined, spec.tileUrl),
         tiles: [spec.tileUrl],
         minzoom: spec.minzoom,
         maxzoom: spec.maxzoom,
@@ -2769,9 +3024,15 @@ async function bootstrap(): Promise<void> {
               tileSize: 256,
               bounds: st.bounds ?? entry.bounds ?? datasetBounds,
               minzoom: st.minZoom,
-              maxzoom: Math.min(15, st.maxZoom),
+              maxzoom: st.maxZoom,
             });
           }
+          const layerRank = resolveImageryLayerRank({
+            priorityRank: st.priorityRank,
+            tier: st.tier,
+            layerType: st.layerType,
+            layerId: lyrId,
+          });
           if (!map.getLayer(lyrId)) {
             const curMode = getReliefThemeMode();
             map.addLayer(
@@ -2784,11 +3045,15 @@ async function bootstrap(): Promise<void> {
                   'raster-fade-duration': 0,
                   'raster-brightness-max': curMode === 'day' ? 1.0 : curMode === 'dim-night' ? 0.46 : 0.34,
                   'raster-saturation': curMode === 'day' ? 0 : curMode === 'dim-night' ? -0.45 : -0.85,
+                  'raster-layer-blend': buildRasterBlendMode(curMode, 'imagery', {
+                    pansharpen: dayPansharpenEnabled,
+                  }),
                 },
               },
               beforeId,
             );
           }
+          imageryLayerRanks.set(lyrId, layerRank);
           layerIds.push(lyrId);
           if (!allImageryLayerIds.includes(lyrId)) {
             allImageryLayerIds.push(lyrId);
@@ -2809,6 +3074,7 @@ async function bootstrap(): Promise<void> {
               });
             }
             if (!map.getLayer(uLyrId)) {
+              const curMode = getReliefThemeMode();
               map.addLayer(
                 {
                   id: uLyrId,
@@ -2819,11 +3085,15 @@ async function bootstrap(): Promise<void> {
                   paint: {
                     'raster-opacity': imageryOpacity,
                     'raster-fade-duration': 0,
+                    'raster-layer-blend': buildRasterBlendMode(curMode, 'imagery', {
+                      pansharpen: dayPansharpenEnabled,
+                    }),
                   },
                 },
                 beforeId,
               );
             }
+            imageryLayerRanks.set(uLyrId, layerRank);
             layerIds.push(uLyrId);
             if (!allImageryLayerIds.includes(uLyrId)) {
               allImageryLayerIds.push(uLyrId);
@@ -2840,8 +3110,10 @@ async function bootstrap(): Promise<void> {
     let totalEox = 0;
     let totalUsgs = 0;
     let maxUhd: number | null = null;
+    let maxImgZoom = 0;
     let loadedAny = false;
     const attributions: string[] = [];
+    const licenses: string[] = [];
 
     for (const [id, item] of imageryBridgeCache.entries()) {
       const isSelected = activeIds.has(id);
@@ -2849,11 +3121,15 @@ async function bootstrap(): Promise<void> {
         loadedAny = true;
         totalEox += item.status.eoxTiles;
         totalUsgs += item.status.usgsTiles;
+        maxImgZoom = Math.max(maxImgZoom, item.status.maxZoom);
         if (item.status.uhdMaxZoom !== null) {
           maxUhd = maxUhd === null ? item.status.uhdMaxZoom : Math.max(maxUhd, item.status.uhdMaxZoom);
         }
         if (item.status.attribution) {
           attributions.push(item.status.attribution);
+        }
+        if (item.status.license) {
+          licenses.push(item.status.license);
         }
       }
       const vis = isSelected && imageryVisible ? 'visible' : 'none';
@@ -2870,10 +3146,12 @@ async function bootstrap(): Promise<void> {
       foundSibling: loadedAny,
       loaded: loadedAny,
       visible: loadedAny && imageryVisible,
+      maxZoom: loadedAny ? maxImgZoom : activeImageryStatus.maxZoom,
       uhdMaxZoom: maxUhd,
       eoxTiles: totalEox,
       usgsTiles: totalUsgs,
       attribution: attributions[0] ?? activeImageryStatus.attribution,
+      license: licenses.length > 0 ? Array.from(new Set(licenses)).join(' / ') : activeImageryStatus.license,
     };
 
     toggleImagery.disabled = !loadedAny;
@@ -2882,6 +3160,7 @@ async function bootstrap(): Promise<void> {
       imageryStatusEl.title = attributions[0];
     }
     applyImageryUI(loadedAny && activeEntries.length > 0 && imageryVisible);
+    syncFsr1OverzoomState();
   }
 
   let basemapLoaded = false;
@@ -3065,6 +3344,7 @@ async function bootstrap(): Promise<void> {
       if (!map.getSource(BASEMAP_MVT_SOURCE_ID)) {
         map.addSource(BASEMAP_MVT_SOURCE_ID, {
           type: 'vector',
+          encoding: resolveVectorSourceEncoding(bCfg, mvtTpl),
           tiles: [mvtTpl],
           minzoom: activeEntry.minZoom ?? 0,
           maxzoom: bCfg.vectorMaxZoom ?? activeEntry.maxZoom ?? 8,
@@ -3117,16 +3397,38 @@ async function bootstrap(): Promise<void> {
     if (marineSoundingsRow) marineSoundingsRow.hidden = !hasAnyMarineVector();
   }
 
+  function setLandReliefVisibility(visible: boolean): void {
+    const vis: 'visible' | 'none' = visible && hasTerrainArchive ? 'visible' : 'none';
+    const hillshadeVis: 'visible' | 'none' =
+      (visible ||
+        (dayPansharpenEnabled && imageryVisible && activeImageryStatus.loaded && activeViewMode !== 'streets')) &&
+      hasTerrainArchive
+        ? 'visible'
+        : 'none';
+    if (map.getLayer('terrazim-color-relief-layer')) {
+      map.setLayoutProperty('terrazim-color-relief-layer', 'visibility', vis);
+    }
+    if (map.getLayer('terrazim-relief-layer')) {
+      map.setLayoutProperty('terrazim-relief-layer', 'visibility', hillshadeVis);
+    }
+    if (map.getLayer('terrazim-gpu-relief-layer')) {
+      map.setLayoutProperty('terrazim-gpu-relief-layer', 'visibility', vis);
+    }
+  }
+
+  function setMarineReliefLayersVisible(visible: boolean): void {
+    const vis: 'visible' | 'none' = visible && hasMarineBathy() ? 'visible' : 'none';
+    for (const lid of ['terrazim-marine-relief-layer', 'terrazim-marine-hillshade-layer']) {
+      if (map.getLayer(lid)) {
+        map.setLayoutProperty(lid, 'visibility', vis);
+      }
+    }
+  }
+
   function applyMarineVisibility(on: boolean): void {
     const hasAnyMarine = hasAnyMarineVector() || hasMarineBathy();
     marineVisible = on && hasAnyMarine;
-    if (map.getLayer('terrazim-marine-relief-layer')) {
-      map.setLayoutProperty(
-        'terrazim-marine-relief-layer',
-        'visibility',
-        marineVisible && hasMarineBathy() ? 'visible' : 'none',
-      );
-    }
+    setMarineReliefLayersVisible(marineVisible);
     for (const mount of marineVectorMounts.values()) {
       const entryActive =
         marineVisible && (!catalogComposer || catalogComposer.isLayerActive(mount.entryId));
@@ -3484,43 +3786,134 @@ async function bootstrap(): Promise<void> {
     return { ...marineShader, customColors: [...marineShader.customColors] as [string, string, string] };
   }
 
-  function reloadRasterSource(sourceId: string, tileUrl: string): void {
-    const src = map.getSource(sourceId) as maplibregl.RasterTileSource | undefined;
-    if (!src) return;
-    src.setTiles([tileUrl]);
-    const caches = (map.style as unknown as { sourceCaches?: Record<string, { clearTiles?: () => void }> })?.sourceCaches;
-    caches?.[sourceId]?.clearTiles?.();
-  }
-
   function syncReliefSource(updateDem = false): void {
+    perfTelemetry.markSliderStart();
     syncMarineShaderIntoReliefState();
-    reliefState.version += 1;
-    reloadRasterSource('terrazim-relief', buildTerrainReliefUrl(reliefState));
-    reloadRasterSource(
-      'terrazim-marine-relief',
-      buildTerrainReliefUrl({
-        ...reliefState,
-        mode: 'topo_sun',
-        ...marineShaderToReliefParams(marineShader),
-        waterOnly: true,
-      }),
-    );
+    const themeMode = reliefState.themeMode ?? 'day';
+
+    // Drive land & marine relief/palette sliders via MapLibre global-state (zero tile reload!)
+    applyReliefGlobalState(map, {
+      reliefTheme: themeMode,
+      sunAzimuth: reliefState.sunAzimuthDeg,
+      sunElevation: reliefState.sunElevationDeg,
+      reliefExag: reliefState.exaggeration,
+      landMode: reliefState.mode,
+      multiDir: reliefState.multiDir,
+      castShadows: getCastShadows(),
+      marinePalette: marineShader.palette,
+      marineMinDepthM: marineShader.minDepthM,
+      marineMaxDepthM: marineShader.maxDepthM,
+      marineExag: marineShader.exaggeration,
+      marineSunAzimuth: marineShader.sunAzimuthDeg,
+      marineSunElevation: marineShader.sunElevationDeg,
+      marineOpacity: marineShader.opacity,
+      dayPansharpen: dayPansharpenEnabled,
+      fsr1Active: fsr1OverzoomLayer.getState().active,
+    });
+
+    const setIfChanged = (layerId: string, prop: string, val: unknown) => {
+      try {
+        const cur = map.getPaintProperty(layerId, prop as never);
+        if (JSON.stringify(cur) === JSON.stringify(val)) return;
+      } catch {
+        // proceed to set
+      }
+      map.setPaintProperty(layerId, prop as never, val as never);
+    };
+
+    if (map.getLayer('terrazim-relief-layer')) {
+      const hsPaint = buildNativeHillshadePaint({
+        method: reliefState.multiDir ? 'multidirectional' : 'igor',
+        azimuthDeg: reliefState.sunAzimuthDeg,
+        altitudeDeg: reliefState.sunElevationDeg,
+        exaggeration: Math.min(1.0, reliefState.exaggeration * 0.25),
+        themeMode,
+        multiDir: reliefState.multiDir,
+      });
+      for (const [k, v] of Object.entries(hsPaint)) {
+        setIfChanged('terrazim-relief-layer', k, v);
+      }
+    }
+    if (map.getLayer('terrazim-color-relief-layer')) {
+      setIfChanged(
+        'terrazim-color-relief-layer',
+        'color-relief-color',
+        buildNativeColorReliefExpression({
+          mode: reliefState.mode,
+          themeMode,
+          minElevM: reliefState.minElevM,
+          maxElevM: reliefState.maxElevM,
+          waterOnly: false,
+        }),
+      );
+    }
     if (map.getLayer('terrazim-marine-relief-layer')) {
-      map.setPaintProperty(
+      setIfChanged(
         'terrazim-marine-relief-layer',
-        'raster-opacity',
+        'color-relief-color',
+        buildNativeColorReliefExpression({
+          mode: 'topo_sun',
+          themeMode,
+          minElevM: reliefState.minElevM,
+          maxElevM: reliefState.maxElevM,
+          waterOnly: true,
+          marinePalette: marineShader.palette,
+          marineMinDepthM: marineShader.minDepthM,
+          marineMaxDepthM: marineShader.maxDepthM,
+        }),
+      );
+      setIfChanged(
+        'terrazim-marine-relief-layer',
+        'color-relief-opacity',
         marineShader.opacity,
       );
     }
+    if (map.getLayer('terrazim-marine-hillshade-layer')) {
+      const mHsPaint = buildNativeHillshadePaint({
+        method: marineShader.multiDir ? 'multidirectional' : 'igor',
+        azimuthDeg: marineShader.sunAzimuthDeg,
+        altitudeDeg: marineShader.sunElevationDeg,
+        exaggeration: Math.min(0.75, marineShader.exaggeration * 0.16),
+        themeMode,
+        multiDir: marineShader.multiDir,
+      });
+      for (const [k, v] of Object.entries(mHsPaint)) {
+        setIfChanged('terrazim-marine-hillshade-layer', k, v);
+      }
+    }
+    gpuReliefLayer.setUniforms({
+      mode: reliefState.mode,
+      themeMode,
+      sunAzimuthDeg: reliefState.sunAzimuthDeg,
+      sunElevationDeg: reliefState.sunElevationDeg,
+      exaggeration: reliefState.exaggeration,
+      multiDir: reliefState.multiDir,
+      castShadows: getCastShadows(),
+      minElevM: reliefState.minElevM,
+      maxElevM: reliefState.maxElevM,
+      marinePalette: marineShader.palette,
+      marineMinDepthM: marineShader.minDepthM,
+      marineMaxDepthM: marineShader.maxDepthM,
+      marineExag: marineShader.exaggeration,
+      marineOpacity: marineShader.opacity,
+      dayPansharpen: dayPansharpenEnabled,
+      fsr1Enabled,
+    });
+
     if (updateDem) {
-      const demSrc = map.getSource('terrazim-dem') as maplibregl.RasterDEMTileSource | undefined;
-      if (demSrc) {
-        demSrc.setTiles([buildTerrainDemUrl(reliefState.compareTier, reliefState.version, getMarineDemBathyScale())]);
-        const caches = (map.style as unknown as { sourceCaches?: Record<string, { clearTiles?: () => void }> })?.sourceCaches;
-        caches?.['terrazim-dem']?.clearTiles?.();
+      reliefState.version += 1;
+      const nextUrl = buildTerrainDemUrl(reliefState.compareTier, reliefState.version, getMarineDemBathyScale());
+      const caches = (map.style as unknown as { sourceCaches?: Record<string, { clearTiles?: () => void }> })?.sourceCaches;
+      for (const sid of ['terrazim-dem', 'terrazim-relief-dem', 'terrazim-marine-dem']) {
+        const demSrc = map.getSource(sid) as maplibregl.RasterDEMTileSource | undefined;
+        if (demSrc) {
+          demSrc.setTiles([nextUrl]);
+          caches?.[sid]?.clearTiles?.();
+        }
       }
     }
     missionSlicer.syncRenderReadout();
+    requestAnimationFrame(() => perfTelemetry.markSliderRendered());
   }
 
   let layersUiMode: LayersUiMode = readLayersUiMode();
@@ -3764,9 +4157,10 @@ async function bootstrap(): Promise<void> {
       }
     }
     imageryStatusEl.textContent = formatImageryLabel(imageryVisible);
-    if (map.getLayer('terrazim-relief-layer') && activeViewMode === '3d-hybrid') {
-      map.setLayoutProperty('terrazim-relief-layer', 'visibility', shouldShowTerrainRelief() ? 'visible' : 'none');
+    if (activeViewMode === '3d-hybrid' || activeViewMode === 'marine' || dayPansharpenEnabled) {
+      setLandReliefVisibility(shouldShowTerrainRelief());
     }
+    syncFsr1OverzoomState();
     enforceLayerZOrder();
   }
 
@@ -4001,11 +4395,11 @@ async function bootstrap(): Promise<void> {
     (catalogComposer?.getEntriesByKind('streetzim').some((e) => catalogComposer!.isLayerActive(e.id)) ?? false);
 
   const shouldShowTerrainRelief = (): boolean => {
-    if (!(hasTerrainArchive || hasMarineBathy())) return false;
-    if (activeViewMode === 'streets' && (hasMountedStreetsPack() || osmStarter.isActive() || isBasemapActive())) {
+    if (!hasTerrainArchive) return false;
+    if (activeViewMode === 'streets') {
       return false;
     }
-    if (activeViewMode === '3d-hybrid' && activeImageryStatus.loaded && imageryVisible) {
+    if ((activeViewMode === '3d-hybrid' || activeViewMode === 'marine') && activeImageryStatus.loaded && imageryVisible) {
       return false;
     }
     return true;
@@ -4022,10 +4416,17 @@ async function bootstrap(): Promise<void> {
       if (id === 'bg-dark') return 0;
       if (id === BASEMAP_RASTER_LAYER_ID || id.startsWith('terrazim-basemap-') || id.startsWith('openmapzim-basemap-')) return 10;
       if (id === OSM_STARTER_LAYER_ID) return 15;
+      if (id === 'terrazim-color-relief-layer') return 19;
       if (id === 'terrazim-relief-layer') return 20;
+      if (id === 'terrazim-gpu-relief-layer') return 21;
       if (id.startsWith('terrazim-marine-') && id.endsWith('-raster')) return 22;
       if (id === 'terrazim-marine-uhd-outline') return 25;
-      if (id === IMAGERY_LAYER_ID || id.startsWith(`${IMAGERY_LAYER_ID}-`) || id.startsWith('terrazim-imagery')) return 30;
+      if (id === IMAGERY_LAYER_ID || id.startsWith(`${IMAGERY_LAYER_ID}-`) || id.startsWith('terrazim-imagery')) {
+        if (id === 'terrazim-imagery-fsr1-layer') return 32;
+        const explicitRank = imageryLayerRanks.get(id);
+        if (explicitRank !== undefined) return explicitRank;
+        return resolveImageryLayerRank({ layerId: id });
+      }
       if (id === 'terrazim-topo-contours-minor') return 35;
       if (id === 'terrazim-topo-contours-index') return 36;
       if (id === 'terrazim-topo-contours-labels') return 37;
@@ -4036,7 +4437,8 @@ async function bootstrap(): Promise<void> {
       // HERO S-102 shaded bathymetry (`waterOnly: true`): 100% transparent over land,
       // strictly ABOVE all flat water fills & imagery so vivid seafloor spectrum pops,
       // and strictly BELOW roads, bridges, buildings, marine chart vectors, trails & labels!
-      if (id === 'terrazim-marine-relief-layer') return 51;
+      if (id === 'terrazim-marine-relief-layer') return 50;
+      if (id === 'terrazim-marine-hillshade-layer') return 51;
       if (id.endsWith('-waterway') && id.startsWith('streetzim')) return 52;
       if (id.endsWith('-roads-casing') && id.startsWith('streetzim')) return 53;
       if (id.endsWith('-roads') && id.startsWith('streetzim')) return 54;
@@ -4059,8 +4461,8 @@ async function bootstrap(): Promise<void> {
       return 65;
     };
     const ordered = layers
-      .map((l, idx) => ({ id: l.id, rank: rankOf(l.id), idx }))
-      .sort((a, b) => a.rank - b.rank || a.idx - b.idx);
+      .map((l: maplibregl.LayerSpecification, idx: number) => ({ id: l.id, rank: rankOf(l.id), idx }))
+      .sort((a: { rank: number; idx: number }, b: { rank: number; idx: number }) => a.rank - b.rank || a.idx - b.idx);
     for (const item of ordered) {
       if (map.getLayer(item.id)) {
         try {
@@ -4294,6 +4696,9 @@ async function bootstrap(): Promise<void> {
   };
   map.on('dragstart', () => { userMovedMap = true; });
   map.on('zoomstart', () => { userMovedMap = true; });
+  map.on('zoom', () => {
+    syncFsr1OverzoomState();
+  });
   map.on('moveend', () => {
     emitMapState();
     if (saveCamTimer !== null) window.clearTimeout(saveCamTimer);
@@ -4315,12 +4720,8 @@ async function bootstrap(): Promise<void> {
       applyTopoContoursVisible(false);
       if (activeTrailsStatus.loaded) applyTrailsUI(true);
       if (activeImageryStatus.loaded) applyImageryUI(false);
-      if (map.getLayer('terrazim-relief-layer')) {
-        map.setLayoutProperty('terrazim-relief-layer', 'visibility', shouldShowTerrainRelief() ? 'visible' : 'none');
-      }
-      if (map.getLayer('terrazim-marine-relief-layer')) {
-        map.setLayoutProperty('terrazim-marine-relief-layer', 'visibility', 'none');
-      }
+      setLandReliefVisibility(false);
+      setMarineReliefLayersVisible(false);
       enforceLayerZOrder();
       persistLastCamera();
       emitMapState();
@@ -4332,9 +4733,8 @@ async function bootstrap(): Promise<void> {
       map.easeTo({ pitch: 0, duration: 450 });
       applyOverlayUI(true);
       if (activeImageryStatus.loaded) applyImageryUI(false);
-      if (map.getLayer('terrazim-relief-layer') && (hasTerrainArchive || hasMarineBathy())) {
-        map.setLayoutProperty('terrazim-relief-layer', 'visibility', 'visible');
-      }
+      setLandReliefVisibility(hasTerrainArchive);
+      setMarineReliefLayersVisible(false);
       applyModeUI('topo_sun');
       applyTopoContoursVisible(true);
       if (activeTrailsStatus.loaded) applyTrailsUI(true);
@@ -4370,13 +4770,12 @@ async function bootstrap(): Promise<void> {
         };
       }
       applyMarineVisibility(true);
+      setMarineReliefLayersVisible(true);
       if (activeImageryStatus.loaded) {
         applyImageryUI(true, 1.0);
-        if (map.getLayer('terrazim-relief-layer')) {
-          map.setLayoutProperty('terrazim-relief-layer', 'visibility', 'none');
-        }
-      } else if (map.getLayer('terrazim-relief-layer')) {
-        map.setLayoutProperty('terrazim-relief-layer', 'visibility', hasTerrainArchive ? 'visible' : 'none');
+        setLandReliefVisibility(false);
+      } else {
+        setLandReliefVisibility(hasTerrainArchive);
       }
       applyModeUI('topo_sun');
       if (!batterySaverEnabled && hasMountedTerrainPack()) {
@@ -4426,13 +4825,9 @@ async function bootstrap(): Promise<void> {
         });
         if (activeImageryStatus.loaded) {
           applyImageryUI(true, 1.0);
-          if (map.getLayer('terrazim-relief-layer')) {
-            map.setLayoutProperty('terrazim-relief-layer', 'visibility', 'none');
-          }
+          setLandReliefVisibility(false);
         } else {
-          if (map.getLayer('terrazim-relief-layer')) {
-            map.setLayoutProperty('terrazim-relief-layer', 'visibility', 'visible');
-          }
+          setLandReliefVisibility(true);
           postParent({
             type: 'nosignal:missing-pack',
             need: 'imagery',
@@ -4442,20 +4837,17 @@ async function bootstrap(): Promise<void> {
           });
         }
         // Keep vivid S-102 bathymetry over water when Marine packs are checked ON
-        if (hasMarineBathy() && marineVisible && map.getLayer('terrazim-marine-relief-layer')) {
-          map.setLayoutProperty('terrazim-marine-relief-layer', 'visibility', 'visible');
-        }
+        setMarineReliefLayersVisible(hasMarineBathy() && marineVisible);
         if (activeTrailsStatus.loaded) applyTrailsUI(true);
       } else {
-        if (map.getLayer('terrazim-relief-layer')) {
-          map.setLayoutProperty('terrazim-relief-layer', 'visibility', 'visible');
-        }
+        setLandReliefVisibility(true);
+        setMarineReliefLayersVisible(false);
         applyTierUI('1m');
         applyModeUI('topo_sun');
         if (activeImageryStatus.loaded) applyImageryUI(false);
         if (activeTrailsStatus.loaded) applyTrailsUI(true);
         map.easeTo({
-          pitch: 62,
+          pitch: 58,
           bearing: Math.abs(map.getBearing()) < 1 ? 45 : map.getBearing(),
           duration: 600,
         });
@@ -4722,7 +5114,7 @@ async function bootstrap(): Promise<void> {
         return;
       }
       map.easeTo({
-        pitch: 62,
+        pitch: 58,
         bearing: Math.abs(map.getBearing()) < 1 ? 68 : map.getBearing(),
         duration: 900,
       });
@@ -5591,6 +5983,61 @@ async function bootstrap(): Promise<void> {
   }
 
   map.once('style.load', () => {
+    for (const sid of ['terrazim-dem', 'terrazim-relief-dem', 'terrazim-marine-dem']) {
+      const s = map.getSource(sid) as unknown as { setPremultiplyAlpha?: (v: boolean) => void } | undefined;
+      s?.setPremultiplyAlpha?.(false);
+    }
+    if (!map.getLayer(gpuReliefLayer.id)) {
+      map.addLayer(gpuReliefLayer);
+    }
+    if (!map.getLayer(fsr1OverzoomLayer.id)) {
+      map.addLayer(fsr1OverzoomLayer);
+    }
+    setLandReliefVisibility(shouldShowTerrainRelief());
+    applyReliefGlobalState(map, {
+      reliefTheme: reliefState.themeMode ?? 'day',
+      sunAzimuth: reliefState.sunAzimuthDeg,
+      sunElevation: reliefState.sunElevationDeg,
+      reliefExag: reliefState.exaggeration,
+      landMode: reliefState.mode,
+      multiDir: reliefState.multiDir,
+      castShadows: getCastShadows(),
+      marinePalette: marineShader.palette,
+      marineMinDepthM: marineShader.minDepthM,
+      marineMaxDepthM: marineShader.maxDepthM,
+      marineExag: marineShader.exaggeration,
+      marineSunAzimuth: marineShader.sunAzimuthDeg,
+      marineSunElevation: marineShader.sunElevationDeg,
+      marineOpacity: marineShader.opacity,
+      safetyContourM: 6,
+      shallowContourM: 2,
+      deepContourM: 10,
+      fourShade: true,
+      useUncertainty: activeDemCfg.hasUncertaintyBand,
+      scaminEnabled: true,
+    });
+    const gl = (map.painter as unknown as { context?: { gl?: WebGL2RenderingContext } })?.context?.gl ?? null;
+    if (gl) {
+      perfTelemetry.setGlContext(gl);
+      perfTelemetry.setMode({
+        shaderMode: gpuReliefLayer.getActiveRenderPath() === 'terrain-tile' ? 'custom-webgl2' : 'native-gpu',
+      });
+    }
+    perfTelemetry.startLoop(() => {
+      const caches = (map.style as unknown as {
+        sourceCaches?: Record<string, { getVisibleCoordinates?: () => unknown[] }>;
+      })?.sourceCaches;
+      const demTiles = caches?.['terrazim-dem']?.getVisibleCoordinates?.()?.length ?? 0;
+      let vectorTiles = 0;
+      if (caches) {
+        for (const [sid, sc] of Object.entries(caches)) {
+          if (sid.includes('marine') || sid.includes('streetzim') || sid.includes('trails') || sid.includes('mvt')) {
+            vectorTiles += sc?.getVisibleCoordinates?.()?.length ?? 0;
+          }
+        }
+      }
+      perfTelemetry.setTileCounts({ terrainTiles: demTiles, demTiles, vectorTiles });
+    });
     if (pendingTakCotMarkers) {
       const cotSrc = map.getSource(TAK_COT_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
       if (cotSrc) {
@@ -5673,38 +6120,61 @@ async function bootstrap(): Promise<void> {
     const reliefVisibility = marineVisible && hasMarineBathy() ? 'visible' : 'none';
     const mb = marineBoundsUnion();
     if (forceRebuild) {
+      if (map.getLayer('terrazim-marine-hillshade-layer')) {
+        map.removeLayer('terrazim-marine-hillshade-layer');
+      }
       if (map.getLayer('terrazim-marine-relief-layer')) {
         map.removeLayer('terrazim-marine-relief-layer');
+      }
+      if (map.getSource('terrazim-marine-dem')) {
+        map.removeSource('terrazim-marine-dem');
       }
       if (map.getSource('terrazim-marine-relief')) {
         map.removeSource('terrazim-marine-relief');
       }
     }
-    if (mb && !map.getSource('terrazim-marine-relief')) {
-      map.addSource('terrazim-marine-relief', {
-        type: 'raster',
-        tiles: [
-          buildTerrainReliefUrl({
-            ...reliefState,
-            mode: 'topo_sun',
-            ...marineShaderToReliefParams(marineShader),
-            waterOnly: true,
-          }),
-        ],
-        tileSize: 256,
-        bounds: mb,
-        minzoom: marineMinZoom(),
-        maxzoom: marineMaxZoom(),
-      });
+    if (mb && !map.getSource('terrazim-marine-dem')) {
+      const mMinZ = Math.max(6, Math.min(marineMinZoom(), marineMaxZoom() || 15));
+      const mMaxZ = Math.max(mMinZ, marineMaxZoom() || 15);
+      map.addSource('terrazim-marine-dem', makeDemSourceSpec(mb, mMinZ, mMaxZ));
+      const mDem = map.getSource('terrazim-marine-dem') as unknown as { setPremultiplyAlpha?: (v: boolean) => void } | undefined;
+      mDem?.setPremultiplyAlpha?.(false);
+    }
+    if (mb && map.getSource('terrazim-marine-dem') && !map.getLayer('terrazim-marine-relief-layer')) {
       map.addLayer({
         id: 'terrazim-marine-relief-layer',
-        type: 'raster',
-        source: 'terrazim-marine-relief',
+        type: 'color-relief',
+        source: 'terrazim-marine-dem',
         layout: { visibility: reliefVisibility },
         paint: {
-          'raster-opacity': marineShader.opacity,
-          'raster-fade-duration': 0,
+          'color-relief-color': buildNativeColorReliefExpression({
+            mode: 'topo_sun',
+            themeMode: reliefState.themeMode ?? 'day',
+            minElevM: reliefState.minElevM,
+            maxElevM: reliefState.maxElevM,
+            waterOnly: true,
+            marinePalette: marineShader.palette,
+            marineMinDepthM: marineShader.minDepthM,
+            marineMaxDepthM: marineShader.maxDepthM,
+          }),
+          'color-relief-opacity': marineShader.opacity,
         },
+      });
+    }
+    if (mb && map.getSource('terrazim-marine-dem') && !map.getLayer('terrazim-marine-hillshade-layer')) {
+      map.addLayer({
+        id: 'terrazim-marine-hillshade-layer',
+        type: 'hillshade',
+        source: 'terrazim-marine-dem',
+        layout: { visibility: reliefVisibility },
+        paint: buildNativeHillshadePaint({
+          method: marineShader.multiDir ? 'multidirectional' : 'igor',
+          azimuthDeg: marineShader.sunAzimuthDeg,
+          altitudeDeg: marineShader.sunElevationDeg,
+          exaggeration: Math.min(0.75, marineShader.exaggeration * 0.16),
+          themeMode: reliefState.themeMode ?? 'day',
+          multiDir: marineShader.multiDir,
+        }),
       });
     }
 
@@ -5760,9 +6230,10 @@ async function bootstrap(): Promise<void> {
         const vis = entryActive ? 'visible' : 'none';
         const layerIds: string[] = [];
 
-        if (/\.(pbf|mvt)(\?|$)/i.test(baseTpl)) {
+        if (/\.(pbf|mvt|mlt)(\?|$)/i.test(baseTpl)) {
           map.addSource(sourceId, {
             type: 'vector',
+            encoding: resolveVectorSourceEncoding(mCfg, baseTpl),
             tiles: [tpl],
             minzoom: entry.minZoom ?? 0,
             maxzoom: mCfg.vectorMaxZoom ?? entry.maxZoom ?? 15,
@@ -6250,6 +6721,24 @@ async function bootstrap(): Promise<void> {
     getImageryInfo(): ImageryStatus {
       return imageryBridge.getStatus(imageryVisible, imageryOpacity);
     },
+    getActiveImageryMaxZoom(): number | null {
+      return getActiveImageryMaxZoom();
+    },
+    async setDayPansharpen(on: boolean): Promise<boolean> {
+      applyDayPansharpen(on);
+      await waitForIdle(map);
+      return dayPansharpenEnabled;
+    },
+    async setFsr1Enabled(on: boolean): Promise<ReturnType<typeof fsr1OverzoomLayer.getState>> {
+      fsr1Enabled = Boolean(on);
+      toggleFsr1Overzoom.checked = fsr1Enabled;
+      syncFsr1OverzoomState();
+      await waitForIdle(map);
+      return fsr1OverzoomLayer.getState();
+    },
+    getFsr1State(): ReturnType<typeof fsr1OverzoomLayer.getState> {
+      return fsr1OverzoomLayer.getState();
+    },
     getOverlayVisible(): boolean {
       return overlayVisible;
     },
@@ -6698,7 +7187,11 @@ async function bootstrap(): Promise<void> {
       ['Canada Elevation & Gazetteer', 'OGL-Canada', 'Open Government Licence – Canada (NRCan HRDEM / CGNDB / ISED).'],
       ['Land Cover / RF Clutter', 'CC-BY 4.0', '© ESA WorldCover 2021 / modified Copernicus Sentinel data (2021).'],
       activeImageryStatus.loaded && activeImageryStatus.attribution
-        ? ['Active Imagery Layer', activeImageryStatus.eoxTiles > 0 ? 'CC-BY-NC-SA 4.0' : 'Public Domain', activeImageryStatus.attribution]
+        ? [
+            'Active Imagery Layer',
+            activeImageryStatus.license ?? (activeImageryStatus.eoxTiles > 0 ? 'CC-BY-NC-SA 4.0' : 'Public Domain'),
+            activeImageryStatus.attribution,
+          ]
         : ['Optional Satellite Imagery', 'CC-BY-NC-SA 4.0 / PD', 'Sentinel-2 cloudless (s2maps.eu, EOX IT Services GmbH; Copernicus Sentinel 2023; NC-SA) · USGS ImageryOnly & USDA NAIP (Public Domain).'],
     ];
     const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

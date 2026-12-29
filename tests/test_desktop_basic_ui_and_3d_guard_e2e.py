@@ -839,26 +839,34 @@ def test_multilayer_slice_classification_zorder_and_4_view_modes() -> None:
             assert order.index("streetzim-road-labels") < order.index("streetzim-poi-circles")
             assert order.index("streetzim-poi-circles") < order.index("nosignal-coverage-outlines-line")
 
-            # Mode 1: Streets -> relief HIDDEN, imagery HIDDEN, 3D OFF
+            # Verify dedicated DEM sources separate from 3D terrain mesh (zero MapLibre same-source warning)
+            assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getLayer('terrazim-color-relief-layer')?.source") == "terrazim-relief-dem"
+            assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getLayer('terrazim-relief-layer')?.source") == "terrazim-relief-dem"
+
+            # Mode 1: Streets -> ALL land relief layers HIDDEN, imagery HIDDEN, 3D OFF
             assert page.evaluate("() => window.__TERRAZIM_DEMO__.applyViewPreset('streets')") is True
+            assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getLayoutProperty('terrazim-color-relief-layer', 'visibility')") == "none"
             assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getLayoutProperty('terrazim-relief-layer', 'visibility')") == "none"
             assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getLayoutProperty('terrazim-imagery-layer', 'visibility')") == "none"
 
-            # Mode 2: Topo -> relief VISIBLE, imagery HIDDEN, 3D OFF
+            # Mode 2: Topo -> ALL land relief layers VISIBLE, imagery HIDDEN, 3D OFF
             assert page.evaluate("() => window.__TERRAZIM_DEMO__.applyViewPreset('topo')") is True
+            assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getLayoutProperty('terrazim-color-relief-layer', 'visibility')") == "visible"
             assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getLayoutProperty('terrazim-relief-layer', 'visibility')") == "visible"
             assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getLayoutProperty('terrazim-imagery-layer', 'visibility')") == "none"
 
-            # Mode 3: 3D Hybrid -> 3D ON, Satellite Imagery VISIBLE @ 1.0, hypsometric relief HIDDEN (zero mint-green washout!)
+            # Mode 3: 3D Hybrid -> 3D ON, Satellite Imagery VISIBLE @ 1.0, ALL land relief layers HIDDEN (zero dark washout!)
             assert page.evaluate("() => window.__TERRAZIM_DEMO__.applyViewPreset('3d-hybrid')") is True
             assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getTerrain() !== null") is True
             assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getLayoutProperty('terrazim-imagery-layer', 'visibility')") == "visible"
             assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getPaintProperty('terrazim-imagery-layer', 'raster-opacity')") == 1.0
+            assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getLayoutProperty('terrazim-color-relief-layer', 'visibility')") == "none"
             assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getLayoutProperty('terrazim-relief-layer', 'visibility')") == "none"
 
-            # Mode 4: 3D LiDAR -> 3D ON, relief VISIBLE, imagery HIDDEN
+            # Mode 4: 3D LiDAR -> 3D ON, ALL land relief layers VISIBLE, imagery HIDDEN
             assert page.evaluate("() => window.__TERRAZIM_DEMO__.applyViewPreset('3d-lidar')") is True
             assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getTerrain() !== null") is True
+            assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getLayoutProperty('terrazim-color-relief-layer', 'visibility')") == "visible"
             assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getLayoutProperty('terrazim-relief-layer', 'visibility')") == "visible"
             assert page.evaluate("() => window.__TERRAZIM_DEMO__.map.getLayoutProperty('terrazim-imagery-layer', 'visibility')") == "none"
 

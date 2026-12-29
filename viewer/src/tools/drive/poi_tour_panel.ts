@@ -7,7 +7,7 @@
  */
 
 import type { Feature, FeatureCollection, Point } from 'geojson';
-import type maplibregl from 'maplibre-gl';
+import type * as maplibregl from 'maplibre-gl';
 import { exportGpx } from '../gpx_kml_io';
 import { PoisZimBridge } from '../pois_bridge';
 import {

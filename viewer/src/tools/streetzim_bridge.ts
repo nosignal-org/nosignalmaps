@@ -1,5 +1,5 @@
 import type { FeatureCollection } from 'geojson';
-import type maplibregl from 'maplibre-gl';
+import type * as maplibregl from 'maplibre-gl';
 
 export const STREETZIM_MVT_SOURCE_ID = 'streetzim-mvt';
 export const STREETZIM_MVT_LAYER_IDS = [
@@ -69,16 +69,20 @@ export function attachStreetZimVectorSource(
     maxzoom?: number;
     beforeId?: string;
     visible?: boolean;
+    encoding?: 'mlt' | 'mvt';
   },
 ): StreetZimVectorMount | null {
   if (!tileUrlTemplate) return null;
 
   const sourceId = options?.sourceId ?? STREETZIM_MVT_SOURCE_ID;
   const prefix = options?.layerPrefix ?? 'streetzim';
+  const encoding: 'mlt' | 'mvt' =
+    options?.encoding === 'mlt' || /\.mlt(?:$|[?#])/i.test(tileUrlTemplate) ? 'mlt' : 'mvt';
 
   if (!map.getSource(sourceId)) {
     map.addSource(sourceId, {
       type: 'vector',
+      encoding,
       tiles: [tileUrlTemplate],
       minzoom: options?.minzoom ?? 0,
       maxzoom: options?.maxzoom ?? 14,

@@ -13,6 +13,8 @@ from typing import Any
 from libzim.reader import Archive
 
 ZIM_MAGIC = 0x44D495A
+MAX_IDX_BYTES = 64 * 1024 * 1024  # 64 MiB hard cap for sidecar .zim.idx
+_NON_COMMERCIAL_MARKERS = ("cc-by-nc-sa-4.0", "cc-by-nc-sa 4.0", "cc-by-nc")
 _TILE_RE = re.compile(r"^tiles/([^/]+)/(\d+)/(\d+)/(\d+)\.(?:webp|avif|png|jpg|jpeg|pbf|mvt)$")
 _IMAGERY_TILE_RE = re.compile(r"^tiles/(\d+)/(\d+)/(\d+)\.(?:webp|avif|png|jpg|jpeg)$")
 _VECTOR_TILE_RE = re.compile(r"^tiles/(\d+)/(\d+)/(\d+)\.(?:pbf|mvt)$")
@@ -290,6 +292,12 @@ def build_zim_spatial_index(
         or bool(map_config.get("tileLanguages") or map_config.get("tile_languages"))
     ):
         resolved_layer_kind = "streets"
+    elif (
+        layer_kind_lc == "imagery"
+        or layer_type_lc.startswith("imagery")
+        or cfg_project_lc == "imagery"
+    ):
+        resolved_layer_kind = "imagery"
     else:
         resolved_layer_kind = layer_kind_raw or None
 
@@ -344,6 +352,18 @@ def build_zim_spatial_index(
         else None
     )
 
+    raw_layer_type = map_config.get("layerType") or map_config.get("layer_type")
+    raw_tier = map_config.get("tier")
+    raw_dedup_owner = map_config.get("dedupOwner") or map_config.get("dedup_owner")
+    raw_priority = map_config.get("priorityRank") if "priorityRank" in map_config else map_config.get("priority_rank")
+    raw_license = map_config.get("license")
+    raw_comm = (
+        map_config.get("commercialUseAllowed")
+        if "commercialUseAllowed" in map_config
+        else map_config.get("commercial_use_allowed")
+    )
+    raw_sources_list = map_config.get("sourcesList") or map_config.get("sources_list")
+
     payload: dict[str, Any] = {
         "schema": "terrazim.zim-idx.v1",
         "zim_filename": zim_path.name,
@@ -358,6 +378,13 @@ def build_zim_spatial_index(
         "range_sliceable": range_sliceable,
         **({"range_slicing_warning": range_slicing_warning} if range_slicing_warning else {}),
         **({"layer_kind": resolved_layer_kind} if resolved_layer_kind else {}),
+        **({"layer_type": str(raw_layer_type)} if raw_layer_type else {}),
+        **({"tier": str(raw_tier)} if raw_tier else {}),
+        **({"dedup_owner": str(raw_dedup_owner)} if raw_dedup_owner else {}),
+        **({"priority_rank": int(raw_priority)} if isinstance(raw_priority, (int, float)) and not isinstance(raw_priority, bool) else {}),
+        **({"license": str(raw_license)} if raw_license else {}),
+        **({"commercial_use_allowed": bool(raw_comm)} if isinstance(raw_comm, bool) else {}),
+        **({"sources_list": list(raw_sources_list)} if isinstance(raw_sources_list, list) and raw_sources_list else {}),
         **({"data_only": bool(map_config["dataOnly"])} if isinstance(map_config.get("dataOnly"), bool) else {}),
         **({"uhd_coverage_boxes": uhd_boxes} if uhd_boxes else {}),
         **({"overlays_base_packs": overlays_base} if overlays_base else {}),
@@ -397,3 +424,167 @@ def read_tile_by_zim_index(
     with Path(zim_path).open("rb") as f:
         f.seek(off)
         return f.read(length)
+
+
+def validate_imagery_license_purity(
+    map_config: dict[str, Any],
+    *,
+    require_commercial_safe: bool = False,
+) -> dict[str, Any]:
+    """Fail-closed license purity gate rejecting NC licenses when `commercialUseAllowed: true`."""
+    lic = str(map_config.get("license") or "")
+    comm_allowed = bool(map_config.get("commercialUseAllowed", False))
+    sources_list = map_config.get("sourcesList") or []
+    attribution = str(map_config.get("attribution") or "")
+
+    haystack_parts = [lic, attribution]
+    for src in sources_list:
+        if isinstance(src, dict):
+            haystack_parts.append(str(src.get("license") or ""))
+            haystack_parts.append(str(src.get("name") or ""))
+            haystack_parts.append(str(src.get("id") or ""))
+            haystack_parts.append(str(src.get("attribution") or ""))
+        else:
+            haystack_parts.append(str(src))
+    haystack = " | ".join(haystack_parts).lower()
+
+    found_nc = [m for m in _NON_COMMERCIAL_MARKERS if m in haystack]
+    # Also ignore stale descriptive keys unless license/sourcesList actually indicate NC
+    if comm_allowed and found_nc:
+        raise ValueError(
+            f"License purity gate FAILED: commercialUseAllowed=True conflicts with non-commercial marker(s) "
+            f"{found_nc} (license={lic!r})."
+        )
+    if require_commercial_safe and (not comm_allowed or found_nc):
+        raise ValueError(
+            f"Commercial-safe license purity gate FAILED: license={lic!r}, "
+            f"commercialUseAllowed={comm_allowed}, nc_markers={found_nc}."
+        )
+    return {
+        "ok": True,
+        "license": lic,
+        "commercial_use_allowed": comm_allowed,
+        "nc_markers": found_nc,
+    }
+
+
+def _load_idx_dict(idx_or_path: dict[str, Any] | Path | str) -> dict[str, Any]:
+    if isinstance(idx_or_path, dict):
+        return idx_or_path
+    return json.loads(Path(idx_or_path).read_text(encoding="utf-8"))
+
+
+def verify_zero_tile_overlap(
+    coastal_idx: dict[str, Any] | Path | str,
+    land_idx: dict[str, Any] | Path | str,
+    *,
+    tier: str | None = "imagery",
+    raise_on_overlap: bool = True,
+) -> dict[str, Any]:
+    """Verify strict zero `(z, x, y)` overlap between coastal and land `.zim.idx` indices."""
+    c_data = _load_idx_dict(coastal_idx)
+    l_data = _load_idx_dict(land_idx)
+
+    def _collect_keys(data: dict[str, Any]) -> set[str]:
+        tiers_obj = data.get("tiers") or {}
+        if tier is not None:
+            t_map = tiers_obj.get(tier) or {}
+            return set(t_map.keys()) if isinstance(t_map, dict) else set()
+        keys: set[str] = set()
+        for t_map in tiers_obj.values():
+            if isinstance(t_map, dict):
+                keys.update(t_map.keys())
+        return keys
+
+    c_keys = _collect_keys(c_data)
+    l_keys = _collect_keys(l_data)
+    overlap = sorted(c_keys.intersection(l_keys))
+    report = {
+        "ok": len(overlap) == 0,
+        "coastal_tiles": len(c_keys),
+        "land_tiles": len(l_keys),
+        "overlap_count": len(overlap),
+        "sample_overlaps": overlap[:20],
+    }
+    if overlap and raise_on_overlap:
+        raise ValueError(
+            f"Cross-pack tile overlap detected: {len(overlap)} duplicate (z/x/y) key(s) between "
+            f"{c_data.get('zim_filename', 'coastal')} and {l_data.get('zim_filename', 'land')} "
+            f"(sample={overlap[:5]})"
+        )
+    return report
+
+
+def verify_zim_qa(
+    zim_path: Path | str,
+    idx_path: Path | str | None = None,
+    *,
+    max_idx_bytes: int = MAX_IDX_BYTES,
+    require_commercial_safe: bool = True,
+    allow_empty_tiles: bool = False,
+) -> dict[str, Any]:
+    """Fail-closed QA validator for ImageryZIM archives and `.zim.idx` sidecars.
+
+    Verifies:
+      - `libzim.reader.Archive.check()` (when archive contains a checksum)
+      - `.zim.idx` size `<= max_idx_bytes` (default 64 MiB)
+      - `range_sliceable == True` and `compressed_tile_count == 0`
+      - License purity gate on embedded `map-config.json`
+    """
+    zpath = Path(zim_path)
+    if not zpath.is_file():
+        raise FileNotFoundError(f"ZIM file not found: {zpath}")
+    ipath = Path(idx_path) if idx_path is not None else Path(f"{zpath}.idx")
+    if not ipath.is_file():
+        raise FileNotFoundError(f"ZIM index sidecar not found: {ipath}")
+
+    idx_bytes = ipath.stat().st_size
+    if idx_bytes > int(max_idx_bytes):
+        raise ValueError(
+            f".zim.idx exceeds cap: {idx_bytes} bytes > {int(max_idx_bytes)} bytes ({ipath})"
+        )
+
+    arc = Archive(str(zpath))
+    has_cksum = bool(arc.has_checksum)
+    archive_check_ok = bool(arc.check()) if has_cksum else True
+    if not archive_check_ok:
+        raise ValueError(f"libzim Archive.check() FAILED for {zpath}")
+
+    map_config: dict[str, Any] = {}
+    if arc.has_entry_by_path("map-config.json"):
+        mc_raw = bytes(arc.get_entry_by_path("map-config.json").get_item().content)
+        map_config = json.loads(mc_raw.decode("utf-8"))
+
+    lic_report = validate_imagery_license_purity(
+        map_config,
+        require_commercial_safe=require_commercial_safe,
+    )
+
+    idx_data = _load_idx_dict(ipath)
+    compressed_count = int(idx_data.get("compressed_tile_count", 0))
+    tile_count = int(idx_data.get("tile_count", 0))
+    range_sliceable = bool(idx_data.get("range_sliceable", False))
+
+    if compressed_count != 0:
+        raise ValueError(
+            f"QA FAILED: compressed_tile_count={compressed_count} != 0 in {ipath}"
+        )
+    if not allow_empty_tiles and tile_count <= 0:
+        raise ValueError(f"QA FAILED: tile_count={tile_count} <= 0 in {ipath}")
+    if not allow_empty_tiles and not range_sliceable:
+        raise ValueError(f"QA FAILED: range_sliceable is False in {ipath}")
+
+    return {
+        "ok": True,
+        "zim_path": str(zpath),
+        "zim_bytes": zpath.stat().st_size,
+        "idx_path": str(ipath),
+        "idx_bytes": idx_bytes,
+        "max_idx_bytes": int(max_idx_bytes),
+        "has_checksum": has_cksum,
+        "archive_check_ok": archive_check_ok,
+        "tile_count": tile_count,
+        "compressed_tile_count": compressed_count,
+        "range_sliceable": range_sliceable,
+        "license_check": lic_report,
+    }

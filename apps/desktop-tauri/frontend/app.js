@@ -119,6 +119,11 @@
   let mapFrameReady = false;
   let storeFrameReady = false;
 
+  // Per-launch cache-buster so upgraded macOS WKWebView instances never reuse a stale
+  // NetworkCache entry for /content/{viewer}/index.html across app versions or restarts.
+  const SESSION_CACHE_NONCE = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  let frameCacheEpoch = 0;
+
   let pendingStoreIntent = null;
   let pendingPickArea = null;
   let pendingFlyTo = null;
@@ -261,15 +266,40 @@
     };
   }
 
-  function buildDesktopMapUrl(rawUrl) {
+  function getFrameCacheBuster() {
+    const ver =
+      lastStatus && typeof lastStatus.app_version === "string" && lastStatus.app_version.trim()
+        ? lastStatus.app_version.trim()
+        : "desktop";
+    return frameCacheEpoch > 0
+      ? `${ver}-${SESSION_CACHE_NONCE}-${frameCacheEpoch}`
+      : `${ver}-${SESSION_CACHE_NONCE}`;
+  }
+
+  function withCacheBuster(rawUrl) {
     if (!rawUrl) return null;
+    const tag = getFrameCacheBuster();
     try {
       const u = new URL(rawUrl);
-      u.searchParams.set("embed", "desktop");
+      u.searchParams.set("v", tag);
       return u.toString();
     } catch {
       const sep = rawUrl.includes("?") ? "&" : "?";
-      return `${rawUrl}${sep}embed=desktop`;
+      return `${rawUrl}${sep}v=${encodeURIComponent(tag)}`;
+    }
+  }
+
+  function buildDesktopMapUrl(rawUrl) {
+    if (!rawUrl) return null;
+    const tag = getFrameCacheBuster();
+    try {
+      const u = new URL(rawUrl);
+      u.searchParams.set("embed", "desktop");
+      u.searchParams.set("v", tag);
+      return u.toString();
+    } catch {
+      const sep = rawUrl.includes("?") ? "&" : "?";
+      return `${rawUrl}${sep}embed=desktop&v=${encodeURIComponent(tag)}`;
     }
   }
 
@@ -358,6 +388,9 @@
 
   function syncEmbeddedFrames(forceReloadMaps = false) {
     if (!lastStatus || !lastStatus.healthy) return;
+    if (forceReloadMaps) {
+      frameCacheEpoch += 1;
+    }
     const { mapViewerUrl, driveNavUrl, hamRfUrl } = resolveAppUrls(lastStatus);
 
     const desktopMapUrl = buildDesktopMapUrl(mapViewerUrl);
@@ -388,15 +421,16 @@
       els.meshFrame.src = lastStatus.mesh_url;
     }
 
-    if (driveNavUrl) {
+    const bustedDriveUrl = withCacheBuster(driveNavUrl);
+    if (bustedDriveUrl) {
       els.driveMissingPanel.classList.add("hidden");
       els.driveFrame.classList.remove("hidden");
-      if (activePanel === "drive" && (loadedDriveUrl !== driveNavUrl || forceReloadMaps)) {
-        loadedDriveUrl = driveNavUrl;
-        els.driveFrame.src = driveNavUrl;
+      if (activePanel === "drive" && (loadedDriveUrl !== bustedDriveUrl || forceReloadMaps)) {
+        loadedDriveUrl = bustedDriveUrl;
+        els.driveFrame.src = bustedDriveUrl;
       } else if (forceReloadMaps && loadedDriveUrl) {
-        loadedDriveUrl = driveNavUrl;
-        els.driveFrame.src = driveNavUrl;
+        loadedDriveUrl = bustedDriveUrl;
+        els.driveFrame.src = bustedDriveUrl;
       }
     } else {
       loadedDriveUrl = null;
@@ -405,15 +439,16 @@
       els.driveMissingPanel.classList.remove("hidden");
     }
 
-    if (hamRfUrl) {
+    const bustedHamUrl = withCacheBuster(hamRfUrl);
+    if (bustedHamUrl) {
       els.hamMissingPanel.classList.add("hidden");
       els.hamFrame.classList.remove("hidden");
-      if (activePanel === "ham" && (loadedHamUrl !== hamRfUrl || forceReloadMaps)) {
-        loadedHamUrl = hamRfUrl;
-        els.hamFrame.src = hamRfUrl;
+      if (activePanel === "ham" && (loadedHamUrl !== bustedHamUrl || forceReloadMaps)) {
+        loadedHamUrl = bustedHamUrl;
+        els.hamFrame.src = bustedHamUrl;
       } else if (forceReloadMaps && loadedHamUrl) {
-        loadedHamUrl = hamRfUrl;
-        els.hamFrame.src = hamRfUrl;
+        loadedHamUrl = bustedHamUrl;
+        els.hamFrame.src = bustedHamUrl;
       }
     } else {
       loadedHamUrl = null;
@@ -573,7 +608,8 @@
   }
 
   function showMissingPackNotice(data) {
-    const need = data && data.need === "imagery" ? "imagery" : "3d-terrain";
+    const rawNeed = data && typeof data.need === "string" ? data.need : "3d-terrain";
+    const need = rawNeed === "imagery" || rawNeed === "marine" ? rawNeed : "3d-terrain";
     missingPackState = {
       need,
       center: sanitizeCenter(data && data.center) || mapState.center || undefined,
@@ -582,6 +618,9 @@
     if (need === "imagery") {
       els.missingPackText.textContent = "No offline satellite imagery here";
       els.btnMissingPackCta.textContent = "Download Hero 3D Slice →";
+    } else if (need === "marine") {
+      els.missingPackText.textContent = "No offline marine charts / bathymetry here";
+      els.btnMissingPackCta.textContent = "Download Marine Charts →";
     } else {
       els.missingPackText.textContent = "No offline 3D terrain here";
       els.btnMissingPackCta.textContent = "Download 12 mi Hero 3D Slice →";
@@ -590,12 +629,12 @@
   }
 
   function setViewMode(mode) {
-    if (!["streets", "topo", "3d-hybrid", "3d-lidar"].includes(mode)) return;
+    if (!["streets", "topo", "3d-hybrid", "3d-lidar", "marine"].includes(mode)) return;
     if (activePanel === "drive" || activePanel === "ham") {
       setActivePanel("none");
     }
     missingPackState = null;
-    if (mode === "streets" || mode === "topo") {
+    if (mode === "streets" || mode === "topo" || mode === "marine") {
       mapState.viewMode = mode;
       updateViewDockUi(mode);
     }
@@ -1083,6 +1122,7 @@
   async function handleRestart() {
     if (!invoke) return;
     els.btnRestart.disabled = true;
+    frameCacheEpoch += 1;
     loadedMapUrl = null;
     loadedStoreUrl = null;
     loadedDriveUrl = null;
@@ -1459,7 +1499,7 @@
     const state = missingPackState;
     missingPackState = null;
     openDownloadDrawer({
-      intent: "3d",
+      intent: state && state.need === "marine" ? "default" : "3d",
       center: (state && state.center) || mapState.center,
       zoom: (state && state.zoom) || mapState.zoom,
       innerRadiusMiles: DEFAULT_INNER_MI,

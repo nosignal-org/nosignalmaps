@@ -1,4 +1,4 @@
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import './tactical.css';
 import {
   MOBILE_LOS_FREQ_PRESETS,

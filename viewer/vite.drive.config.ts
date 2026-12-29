@@ -1,4 +1,20 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+
+function copyMaplibreWorker(): Plugin {
+  return {
+    name: 'copy-maplibre-worker',
+    closeBundle() {
+      const workerSrc = path.resolve(__dirname, 'node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs');
+      if (fs.existsSync(workerSrc)) {
+        const assetsDir = path.resolve(__dirname, 'dist-drive/assets');
+        fs.mkdirSync(assetsDir, { recursive: true });
+        fs.copyFileSync(workerSrc, path.join(assetsDir, 'maplibre-gl-worker.mjs'));
+      }
+    },
+  };
+}
 
 function renameDriveHtmlToIndex(): Plugin {
   return {
@@ -17,7 +33,7 @@ function renameDriveHtmlToIndex(): Plugin {
 
 export default defineConfig({
   base: './',
-  plugins: [renameDriveHtmlToIndex()],
+  plugins: [renameDriveHtmlToIndex(), copyMaplibreWorker()],
   build: {
     outDir: 'dist-drive',
     emptyOutDir: true,

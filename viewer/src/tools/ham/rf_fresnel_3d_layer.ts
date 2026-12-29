@@ -3,7 +3,8 @@
  * terrain-occluded LOS, 60%/100% 1st-Fresnel ellipsoid, diffraction pinch ring,
  * 3D SOTA AZ collar, foxhunt bearing curtains, and 3D horizon sky-dome.
  */
-import maplibregl, { type CustomLayerInterface, type CustomRenderMethodInput } from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
+import type { CustomLayerInterface, CustomRenderMethodInput } from 'maplibre-gl';
 import { computeEarthBulgeM, computeFirstFresnelRadiusM, haversineMeters, DEFAULT_K_FACTOR } from './rf_physics';
 
 export interface Fresnel3dPathSpec {

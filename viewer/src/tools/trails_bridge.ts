@@ -16,6 +16,171 @@ export const MAX_GEOJSON_TRAILS_BYTES = 15 * 1024 * 1024;
 export const MAX_TRAILS_GRAPH_BYTES = 20 * 1024 * 1024;
 export const MAX_GEOJSON_TRAILS_FEATURES = 150_000;
 
+export type BoundedTrailsOverlayResult =
+  | {
+      mode: 'mvt';
+      tileUrl: string;
+      sourceLayer: string;
+      minZoom: number;
+      maxZoom: number;
+      bounds?: [number, number, number, number];
+    }
+  | {
+      mode: 'geojson';
+      geojson: FeatureCollection;
+    }
+  | {
+      mode: 'none';
+    };
+
+/**
+ * Fetches JSON with a hard `Content-Length` + streaming byte cap so oversized
+ * statewide GeoJSON / graph files (e.g. 460 MB Florida trails) never OOM WebKit.
+ */
+export async function readBoundedJson<T>(
+  url: string,
+  maxBytes: number,
+  fetchFn: typeof fetch = fetch,
+): Promise<T | null> {
+  const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let resp: Response;
+  try {
+    resp = await fetchFn(url, ac ? { signal: ac.signal } : undefined);
+  } catch {
+    return null;
+  }
+  if (!resp.ok) return null;
+  const rawCl = resp.headers?.get('content-length');
+  if (rawCl !== null && rawCl !== undefined && rawCl.trim() !== '') {
+    const cl = Number(rawCl);
+    if (Number.isFinite(cl) && cl > maxBytes) {
+      try {
+        ac?.abort();
+        await resp.body?.cancel();
+      } catch {
+        // ignore abort/cancel errors
+      }
+      return null;
+    }
+  }
+  if (resp.body && typeof resp.body.getReader === 'function') {
+    const reader = resp.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          ac?.abort();
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(value);
+      }
+    } catch {
+      return null;
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    const text = new TextDecoder('utf-8').decode(merged);
+    return JSON.parse(text) as T;
+  }
+  if (typeof resp.text === 'function') {
+    const text = await resp.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      return null;
+    }
+    return JSON.parse(text) as T;
+  }
+  return (await resp.json()) as T;
+}
+
+/**
+ * Resolves a trails archive for overlay rendering (e.g. HAM RF map):
+ * 1. Prefers lightweight MVT vector tiles (`sources.tiles` / `sources.vector`) from `map-config.json`.
+ * 2. Falls back to `trails_roads.geojson` ONLY when bounded below `maxGeoJsonBytes` (default 15 MiB)
+ *    and `MAX_GEOJSON_TRAILS_FEATURES`.
+ */
+export async function resolveBoundedTrailsOverlay(
+  contentBase: string,
+  opts?: { maxGeoJsonBytes?: number; fetchFn?: typeof fetch },
+): Promise<BoundedTrailsOverlayResult> {
+  const maxBytes = opts?.maxGeoJsonBytes ?? MAX_GEOJSON_TRAILS_BYTES;
+  const fetchFn = opts?.fetchFn ?? fetch;
+  try {
+    const base = contentBase.endsWith('/') ? contentBase : `${contentBase}/`;
+    const cfgUrl = new URL('map-config.json', base);
+    if (typeof window !== 'undefined' && cfgUrl.origin !== window.location.origin) {
+      return { mode: 'none' };
+    }
+
+    let cfgResp: Response | null = null;
+    try {
+      cfgResp = await fetchFn(cfgUrl.href, { cache: 'no-store' });
+    } catch {
+      cfgResp = null;
+    }
+
+    if (cfgResp?.ok) {
+      const cfg = (await cfgResp.json()) as TrailsSiblingConfig;
+      const tilesRel = cfg.sources?.tiles ?? cfg.sources?.vector;
+      if (tilesRel && /\.(pbf|mvt)(\?|$)/i.test(tilesRel)) {
+        const tileUrl = new URL(tilesRel, base).href
+          .replace(/%7Bz%7D/gi, '{z}')
+          .replace(/%7Bx%7D/gi, '{x}')
+          .replace(/%7By%7D/gi, '{y}');
+        return {
+          mode: 'mvt',
+          tileUrl,
+          sourceLayer: 'trails',
+          minZoom: typeof cfg.minZoom === 'number' ? cfg.minZoom : 6,
+          maxZoom: typeof cfg.maxZoom === 'number' ? cfg.maxZoom : 14,
+          ...(Array.isArray(cfg.bounds) && cfg.bounds.length === 4 ? { bounds: cfg.bounds } : {}),
+        };
+      }
+
+      const cfgTotal =
+        (typeof cfg.counts?.hiking_trails === 'number' ? cfg.counts.hiking_trails : 0) +
+        (typeof cfg.counts?.fire_roads === 'number' ? cfg.counts.fire_roads : 0) +
+        (typeof cfg.counts?.highways === 'number' ? cfg.counts.highways : 0);
+      if (cfgTotal > MAX_GEOJSON_TRAILS_FEATURES) {
+        return { mode: 'none' };
+      }
+
+      const trailsRel = cfg.sources?.trails ?? 'data/trails_roads.geojson';
+      const dataUrl = new URL(trailsRel, base);
+      if (typeof window !== 'undefined' && dataUrl.origin !== window.location.origin) {
+        return { mode: 'none' };
+      }
+      const fc = await readBoundedJson<FeatureCollection>(dataUrl.href, maxBytes, fetchFn);
+      if (fc && Array.isArray(fc.features) && fc.features.length > 0 && fc.features.length <= MAX_GEOJSON_TRAILS_FEATURES) {
+        return { mode: 'geojson', geojson: { type: 'FeatureCollection', features: fc.features } };
+      }
+      return { mode: 'none' };
+    }
+
+    // Legacy pack without map-config.json: strictly bounded GeoJSON fallback
+    const fallbackUrl = new URL('data/trails_roads.geojson', base);
+    if (typeof window !== 'undefined' && fallbackUrl.origin !== window.location.origin) {
+      return { mode: 'none' };
+    }
+    const fc = await readBoundedJson<FeatureCollection>(fallbackUrl.href, maxBytes, fetchFn);
+    if (fc && Array.isArray(fc.features) && fc.features.length > 0 && fc.features.length <= MAX_GEOJSON_TRAILS_FEATURES) {
+      return { mode: 'geojson', geojson: { type: 'FeatureCollection', features: fc.features } };
+    }
+  } catch {
+    // Trails overlay optional when missing or malformed
+  }
+  return { mode: 'none' };
+}
+
 export interface TrailsStatus {
   foundSibling: boolean;
   loaded: boolean;
@@ -180,55 +345,6 @@ export class TrailsZimBridge {
         const cfgFireRoads = typeof cfg.counts?.fire_roads === 'number' ? cfg.counts.fire_roads : 0;
         const cfgHighways = typeof cfg.counts?.highways === 'number' ? cfg.counts.highways : 0;
         const cfgTotal = cfgTrails + cfgFireRoads + cfgHighways;
-
-        const readBoundedJson = async <T>(
-          url: string,
-          maxBytes: number,
-        ): Promise<T | null> => {
-          const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const resp = await fetch(url, ac ? { signal: ac.signal } : undefined);
-          if (!resp.ok) return null;
-          const cl = Number(resp.headers.get('content-length') ?? '');
-          if (Number.isFinite(cl) && cl > maxBytes) {
-            try {
-              ac?.abort();
-              await resp.body?.cancel();
-            } catch {
-              // ignore abort/cancel errors
-            }
-            return null;
-          }
-          if (resp.body && typeof resp.body.getReader === 'function') {
-            const reader = resp.body.getReader();
-            const chunks: Uint8Array[] = [];
-            let total = 0;
-            try {
-              while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                if (!value) continue;
-                total += value.byteLength;
-                if (total > maxBytes) {
-                  ac?.abort();
-                  await reader.cancel().catch(() => {});
-                  return null;
-                }
-                chunks.push(value);
-              }
-            } catch {
-              return null;
-            }
-            const merged = new Uint8Array(total);
-            let offset = 0;
-            for (const c of chunks) {
-              merged.set(c, offset);
-              offset += c.byteLength;
-            }
-            const text = new TextDecoder('utf-8').decode(merged);
-            return JSON.parse(text) as T;
-          }
-          return (await resp.json()) as T;
-        };
 
         const loadOptionalGraph = async (): Promise<{
           graph: TrailsGraphV1Json | null;

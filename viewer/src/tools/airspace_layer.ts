@@ -1,4 +1,4 @@
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 
 export const AIRSPACE_SOURCE_ID = 'terrazim-airspace';
 export const AIRSPACE_EXTRUSION_LAYER_ID = 'terrazim-airspace-extrusion';

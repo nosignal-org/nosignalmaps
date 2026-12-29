@@ -1,4 +1,11 @@
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
+import {
+  cropHaloInRgbaBuffer,
+  decodeUnpremultipliedRgba,
+  shouldStripDemAlpha,
+  stripAlphaForDemBitmap,
+} from './dem_alpha';
+import type { TerrainEncodingId } from '../shaders/gpu_relief_layer';
 
 export type LandMode = 'topo_sun' | 'topo_paper' | 'slope_grade' | 'elev_band' | 'lidar_mono';
 export type CompareTier = '1m' | '30m';
@@ -454,6 +461,7 @@ export interface MarineBathymetryOpts {
   bounds: [number, number, number, number];
   uhdCoverageBoxes?: Array<[number, number, number, number]>;
   layerKind?: string;
+  terrainEncoding?: TerrainEncodingId;
 }
 
 export interface MarineUhdStatus {
@@ -509,6 +517,7 @@ interface ResolvedMarineBathymetryOpts {
   bounds: [number, number, number, number];
   uhdCoverageBoxes: Array<[number, number, number, number]>;
   layerKind: string;
+  terrainEncoding: TerrainEncodingId;
 }
 
 interface ResolvedProtocolOpts {
@@ -545,6 +554,28 @@ let emptyPngPromise: Promise<ArrayBuffer> | null = null;
 let flatZeroDemPngPromise: Promise<ArrayBuffer> | null = null;
 let castShadowsEnabled = false;
 let reliefThemeMode: ReliefThemeMode = 'day';
+let gpuReliefMode = false;
+let demTerrainEncoding: TerrainEncodingId = 'mapbox';
+
+export function setDemTerrainEncoding(enc: TerrainEncodingId): void {
+  demTerrainEncoding = enc;
+}
+
+export function getDemTerrainEncoding(): TerrainEncodingId {
+  return demTerrainEncoding;
+}
+
+export function setGpuReliefMode(enabled: boolean): void {
+  gpuReliefMode = Boolean(enabled);
+  if (gpuReliefMode) {
+    elevCache.clear();
+    horizonCache.clear();
+  }
+}
+
+export function isGpuReliefMode(): boolean {
+  return gpuReliefMode;
+}
 
 export function setCastShadows(enabled: boolean): void {
   castShadowsEnabled = Boolean(enabled);
@@ -613,6 +644,7 @@ export function getElevCache(): Map<string, Float32Array | null> {
 }
 
 function setElevCache(key: string, val: Float32Array | null): void {
+  if (gpuReliefMode) return;
   if (elevCache.has(key)) elevCache.delete(key);
   elevCache.set(key, val);
   if (elevCache.size > MAX_CACHE) {
@@ -751,41 +783,48 @@ function maskGridToBounds(
   return out;
 }
 
-async function decodeTerrainBlob(blob: Blob): Promise<Float32Array> {
-  const bmp = await createImageBitmap(blob);
-  const w = bmp.width;
-  const h = bmp.height;
-  let rgba: Uint8ClampedArray | null = null;
-  if (typeof OffscreenCanvas !== 'undefined') {
-    try {
-      const cv = new OffscreenCanvas(w, h);
-      const ctx = cv.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(bmp, 0, 0);
-        rgba = ctx.getImageData(0, 0, w, h).data;
+export function decodeTerrainRgbaPixels(
+  rgba: Uint8ClampedArray,
+  w: number,
+  h: number,
+  encoding: TerrainEncodingId = demTerrainEncoding,
+): Float32Array {
+  const cropped =
+    encoding === 'rgba-cm-v2'
+      ? cropHaloInRgbaBuffer(rgba, w, h, 256, false)
+      : { width: w, height: h, data: rgba };
+  const px = cropped.data;
+  const out = new Float32Array(cropped.width * cropped.height);
+  if (encoding === 'rgba-cm-v2') {
+    for (let i = 0, p = 0; i < out.length; i++, p += 4) {
+      if (px[p + 3] === 0) {
+        out[i] = -10000;
+      } else {
+        out[i] = -12000 + (px[p] * 655.36 + px[p + 1] * 2.56 + px[p + 2] * 0.01);
       }
-    } catch {
-      rgba = null;
     }
+    return out;
   }
-  if (!rgba) {
-    const cv = document.createElement('canvas');
-    cv.width = w;
-    cv.height = h;
-    const ctx = cv.getContext('2d')!;
-    ctx.drawImage(bmp, 0, 0);
-    rgba = ctx.getImageData(0, 0, w, h).data;
-  }
-  bmp.close();
-  const out = new Float32Array(w * h);
   for (let i = 0, p = 0; i < out.length; i++, p += 4) {
-    if (rgba[p + 3] === 0) {
+    if (px[p + 3] === 0) {
       out[i] = -10000;
     } else {
-      out[i] = -10000 + (rgba[p] * 65536 + rgba[p + 1] * 256 + rgba[p + 2]) * 0.1;
+      out[i] = -10000 + (px[p] * 65536 + px[p + 1] * 256 + px[p + 2]) * 0.1;
     }
   }
   return out;
+}
+
+async function decodeTerrainBlob(
+  blob: Blob,
+  encoding: TerrainEncodingId = demTerrainEncoding,
+): Promise<Float32Array> {
+  // Only preserve non-255 uncertainty alpha via WebGL2 for rgba-cm-v2; mapbox opaque RGB skips ReadPixels!
+  const { width: w, height: h, data: rgba } = await decodeUnpremultipliedRgba(
+    blob,
+    encoding === 'rgba-cm-v2',
+  );
+  return decodeTerrainRgbaPixels(rgba, w, h, encoding);
 }
 
 async function fetchRawTileBuffer(
@@ -1048,6 +1087,7 @@ function toResolvedBathyOpts(opts: MarineBathymetryOpts): ResolvedMarineBathymet
     bounds: opts.bounds,
     uhdCoverageBoxes: boxes,
     layerKind: opts.layerKind ?? 'marinezim',
+    terrainEncoding: opts.terrainEncoding === 'rgba-cm-v2' ? 'rgba-cm-v2' : 'mapbox',
   };
 }
 
@@ -1167,7 +1207,7 @@ async function fetchMarineBathyTile(
   if (!tileIntersectsBounds(z, x, y, bathy.bounds)) {
     return null;
   }
-  const key = `${bathy.baseUrl}|${kind}:${z}/${x}/${y}`;
+  const key = `${bathy.baseUrl}|${bathy.terrainEncoding}|${kind}:${z}/${x}/${y}`;
   const cached = getElevCacheLRU(key);
   if (cached !== undefined) return cached;
 
@@ -1190,7 +1230,7 @@ async function fetchMarineBathyTile(
           return null;
         }
         const blob = await resp.blob();
-        const decoded = await decodeTerrainBlob(blob);
+        const decoded = await decodeTerrainBlob(blob, bathy.terrainEncoding);
         setElevCache(key, decoded);
         return decoded;
       } catch {
@@ -1611,16 +1651,20 @@ function emptyPng(): Promise<ArrayBuffer> {
 async function encodeElevationTerrainRgbPng(
   elev: Float32Array,
   bathyScale = 1.0,
+  encoding: TerrainEncodingId = demTerrainEncoding,
 ): Promise<ArrayBuffer> {
   const img = new ImageData(256, 256);
   const out = img.data;
+  const isV2 = encoding === 'rgba-cm-v2';
   for (let i = 0, p = 0; i < 65536; i++, p += 4) {
     const e = elev[i];
     let clamped = isNodata(e) ? 0.0 : e;
     if (clamped < 0 && bathyScale !== 1.0) {
       clamped = Math.max(-9500, clamped * bathyScale);
     }
-    const raw = Math.max(0, Math.min(16777215, Math.round((clamped + 10000) * 10)));
+    const raw = isV2
+      ? Math.max(0, Math.min(16777215, Math.round((clamped + 12000) * 100)))
+      : Math.max(0, Math.min(16777215, Math.round((clamped + 10000) * 10)));
     out[p] = (raw >> 16) & 255;
     out[p + 1] = (raw >> 8) & 255;
     out[p + 2] = raw & 255;
@@ -1705,10 +1749,12 @@ function getOrComputeHorizonGrid(
     }
   }
 
-  horizonCache.set(hKey, out);
-  if (horizonCache.size > MAX_HORIZON_CACHE) {
-    const oldest = horizonCache.keys().next().value;
-    if (oldest !== undefined) horizonCache.delete(oldest);
+  if (!gpuReliefMode) {
+    horizonCache.set(hKey, out);
+    if (horizonCache.size > MAX_HORIZON_CACHE) {
+      const oldest = horizonCache.keys().next().value;
+      if (oldest !== undefined) horizonCache.delete(oldest);
+    }
   }
   return out;
 }
@@ -2507,7 +2553,7 @@ export function registerTerrainArchives(
 
   if (!demRegistered) {
     demRegistered = true;
-    maplibregl.addProtocol('terrazim-dem', async (req, abortController) => {
+    maplibregl.addProtocol('terrazim-dem', async (req: maplibregl.RequestParameters, abortController: AbortController) => {
       if (activeTerrainArchives.length === 0 && activeMarineBathymetryArchives.length === 0) {
         return { data: await flatZeroDemPng() };
       }
@@ -2544,7 +2590,13 @@ export function registerTerrainArchives(
         if (z >= active.lidarMinZoom && z <= maxNativeLidarZ) {
           const tpl = compareTier === '30m' ? active.compare30mUrl : active.lidarUrl;
           const buf = await fetchRawTileBuffer(tpl, active.baseUrl, z, x, y, abortController.signal);
-          if (buf) return { data: buf };
+          if (buf) {
+            return {
+              data: shouldStripDemAlpha(demTerrainEncoding)
+                ? await stripAlphaForDemBitmap(buf)
+                : buf,
+            };
+          }
         }
 
         if (active.baseMaxZoom >= active.minZoom && active.baseTerrainUrl && z >= active.minZoom && z <= active.baseMaxZoom) {
@@ -2556,7 +2608,13 @@ export function registerTerrainArchives(
             y,
             abortController.signal,
           );
-          if (buf) return { data: buf };
+          if (buf) {
+            return {
+              data: shouldStripDemAlpha(demTerrainEncoding)
+                ? await stripAlphaForDemBitmap(buf)
+                : buf,
+            };
+          }
         }
       }
 
@@ -2584,7 +2642,7 @@ export function registerTerrainArchives(
   if (reliefRegistered) return;
   reliefRegistered = true;
 
-  maplibregl.addProtocol('terrazim-relief', async (req, abortController) => {
+  maplibregl.addProtocol('terrazim-relief', async (req: maplibregl.RequestParameters, abortController: AbortController) => {
     if (!currentOpts && activeMarineBathymetryArchives.length === 0) return { data: await emptyPng() };
 
     const u = new URL(req.url.replace(/^terrazim-relief:\/\//, 'http://terrazim-relief/'));
@@ -2804,7 +2862,7 @@ let memImageSeq = 0;
 export function registerMemoryImage(key: string, bytes: Uint8Array): string {
   if (!memImageProtoRegistered) {
     memImageProtoRegistered = true;
-    maplibregl.addProtocol('terrazim-mem', async (req) => {
+    maplibregl.addProtocol('terrazim-mem', async (req: maplibregl.RequestParameters) => {
       const k = req.url.slice('terrazim-mem://'.length).split('?')[0];
       const buf = memImageRegistry.get(k);
       if (!buf) throw new Error(`Memory image not found: ${k}`);

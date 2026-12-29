@@ -27,6 +27,7 @@ from tests.visual_qa.assertions import (
     assert_canonical_layer_zorder,
     assert_canvas_not_blank,
     assert_modes_visually_distinct,
+    assert_no_dark_relief_slab,
     compute_image_rms_diff,
 )
 from tests.visual_qa.report import ScenarioResult, write_html_report
@@ -67,6 +68,14 @@ def test_visual_assertions_primitives() -> None:
     red_oled = np.full((200, 300, 3), [130, 12, 10], dtype=np.uint8)
     m_red = analyze_image_metrics(_png_from_rgb(red_oled), crop_box=(0.0, 0.0, 1.0, 1.0))
     assert m_red.red_dominance_ratio > 0.9
+
+    # 4b. Dark forest-green (#283d32) & midnight-navy (#0d1033) PR #98 slab guards
+    dark_forest = np.full((200, 300, 3), [40, 61, 50], dtype=np.uint8)
+    assert assert_no_dark_relief_slab(_png_from_rgb(dark_forest), label="dark_forest").passed is False
+    midnight_ocean = np.full((200, 300, 3), [13, 16, 51], dtype=np.uint8)
+    assert assert_no_dark_relief_slab(_png_from_rgb(midnight_ocean), label="midnight_ocean").passed is False
+    bright_daylight = np.full((200, 300, 3), [212, 224, 198], dtype=np.uint8)
+    assert assert_no_dark_relief_slab(_png_from_rgb(bright_daylight), label="bright_daylight", min_luma_mean=95.0).passed is True
 
     # 5. Canonical z-order catches buried marine bathymetry relief under water fills
     buried_layers = [

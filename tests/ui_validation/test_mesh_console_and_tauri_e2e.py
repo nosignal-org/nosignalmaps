@@ -890,7 +890,12 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
             assert map_box and map_box["width"] >= 1270 and map_box["height"] >= 830, f"Map not full-bleed: {map_box}"
             assert f"Online · :{mesh_port}" in page.locator("#status-text").inner_text()
             if has_real_viewer:
-                assert "embed=desktop" in (page.locator("#map-frame").get_attribute("src") or "")
+                map_src = page.locator("#map-frame").get_attribute("src") or ""
+                assert "embed=desktop" in map_src and "&v=" in map_src, f"Expected cache-busted map src, got {map_src}"
+                with urllib.request.urlopen(f"{mesh_base}/content/openmapzim_viewer/index.html", timeout=5) as r_html:
+                    cc_html = r_html.headers.get("Cache-Control", "")
+                    assert "no-cache" in cc_html and "must-revalidate" in cc_html, f"Expected no-cache on index.html, got {cc_html!r}"
+                    assert "immutable" not in cc_html, f"index.html must never be immutable: {cc_html!r}"
 
             # Verify instant CSS hover tooltips (data-tip) on ALL 9 right-rail icons & ALL 4 View Dock buttons
             for rail_id in (
@@ -906,13 +911,42 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
             ):
                 tip = page.locator(rail_id).get_attribute("data-tip") or ""
                 assert len(tip) >= 6, f"Missing instant data-tip on {rail_id}"
-            for dock_id in ("#view-btn-streets", "#view-btn-topo", "#view-btn-3d-hybrid", "#view-btn-3d-lidar"):
+            for dock_id in (
+                "#view-btn-streets",
+                "#view-btn-topo",
+                "#view-btn-3d-hybrid",
+                "#view-btn-3d-lidar",
+                "#view-btn-marine",
+            ):
                 tip = page.locator(dock_id).get_attribute("data-tip") or ""
                 assert len(tip) >= 10, f"Missing instant data-tip on {dock_id}"
 
-            # View Mode Dock 1-click cycling (Streets / Topo)
+            # View Mode Dock 1-click cycling (Streets / Topo / Marine + postMessage payload verification)
+            map_el = page.locator("#map-frame").element_handle()
+            map_cf = map_el.content_frame() if map_el else None
+            assert map_cf is not None, "#map-frame content_frame must be mounted"
+            map_cf.wait_for_load_state("load", timeout=10000)
+            page.wait_for_timeout(350)
+            map_cf.evaluate(
+                """() => {
+                window.__recordedViewModes = [];
+                window.addEventListener('message', (ev) => {
+                    if (ev && ev.data && ev.data.type === 'nosignal:set-view-mode') {
+                        window.__recordedViewModes.push(ev.data.mode);
+                    }
+                });
+            }"""
+            )
             page.locator("#view-btn-topo").click()
             assert page.locator("#view-btn-topo").get_attribute("aria-pressed") == "true"
+            page.locator("#view-btn-marine").click()
+            assert page.locator("#view-btn-marine").get_attribute("aria-pressed") == "true"
+            assert "active" in (page.locator("#view-btn-marine").get_attribute("class") or "")
+            page.wait_for_timeout(150)
+            recorded_modes = map_cf.evaluate("() => window.__recordedViewModes || []")
+            assert "marine" in recorded_modes, (
+                f"Expected #view-btn-marine to post nosignal:set-view-mode 'marine' to #map-frame, got {recorded_modes}"
+            )
             page.locator("#view-btn-streets").click()
             assert page.locator("#view-btn-streets").get_attribute("aria-pressed") == "true"
 
@@ -931,12 +965,18 @@ def test_tauri_frontend_shell_all_buttons_and_ipc_e2e(live_mesh_node):
             # Drive Nav full-bleed overlay + Back to Map pill
             page.locator("#rail-drive").click()
             page.wait_for_selector("#drive-overlay:not(.hidden)", timeout=3000)
+            if has_real_drive:
+                drive_src = page.locator("#drive-frame").get_attribute("src") or ""
+                assert "?v=" in drive_src or "&v=" in drive_src, f"Expected cache-busted drive src, got {drive_src}"
             page.locator("#btn-drive-back").click()
             assert page.locator("#drive-overlay").is_hidden()
 
             # HAM RF full-bleed overlay + Esc returns to pure map
             page.locator("#rail-ham").click()
             page.wait_for_selector("#ham-overlay:not(.hidden)", timeout=3000)
+            if has_real_ham:
+                ham_src = page.locator("#ham-frame").get_attribute("src") or ""
+                assert "?v=" in ham_src or "&v=" in ham_src, f"Expected cache-busted ham src, got {ham_src}"
             page.keyboard.press("Escape")
             assert page.locator("#ham-overlay").is_hidden()
 

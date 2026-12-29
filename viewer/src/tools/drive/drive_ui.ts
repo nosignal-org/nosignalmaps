@@ -6,7 +6,7 @@
  *   - Built-in Mobile Companion Drive Mode (`apps/mobile-companion/`, App Store 2.5.2 compliant)
  */
 
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import './drive_styles.css';
 import {
   OfflineDriveGeocoder,

@@ -33,6 +33,8 @@ class ImageMetrics:
     red_dominance_ratio: float
     vivid_color_pixel_ratio: float
     mint_cyan_washout_ratio: float
+    dark_forest_slab_ratio: float = 0.0
+    midnight_ocean_slab_ratio: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -47,6 +49,8 @@ class ImageMetrics:
             "red_dominance_ratio": round(self.red_dominance_ratio, 4),
             "vivid_color_pixel_ratio": round(self.vivid_color_pixel_ratio, 4),
             "mint_cyan_washout_ratio": round(self.mint_cyan_washout_ratio, 4),
+            "dark_forest_slab_ratio": round(self.dark_forest_slab_ratio, 4),
+            "midnight_ocean_slab_ratio": round(self.midnight_ocean_slab_ratio, 4),
         }
 
 
@@ -147,6 +151,14 @@ def analyze_image_metrics(
     mint_mask = (g > 155.0) & (g > r * 1.18 + 12.0) & (b > 110.0) & (sat >= 0.20)
     mint_cyan_washout_ratio = float(np.mean(mint_mask))
 
+    # Opaque dark forest-green (#283d32) relief slab detector (PR #98 regression guard)
+    dark_forest_mask = (r >= 18.0) & (r <= 62.0) & (g >= 35.0) & (g <= 84.0) & (b >= 24.0) & (b <= 70.0) & (g >= r + 6.0) & (luma <= 76.0)
+    dark_forest_slab_ratio = float(np.mean(dark_forest_mask))
+
+    # Pitch-black / midnight-navy (#0d1033) global marine ocean box detector (PR #98 regression guard)
+    midnight_ocean_mask = (r <= 34.0) & (g <= 38.0) & (b >= 20.0) & (b <= 78.0) & (b >= r + 8.0) & (luma <= 42.0)
+    midnight_ocean_slab_ratio = float(np.mean(midnight_ocean_mask))
+
     return ImageMetrics(
         width=w,
         height=h,
@@ -159,6 +171,8 @@ def analyze_image_metrics(
         red_dominance_ratio=red_dominance_ratio,
         vivid_color_pixel_ratio=vivid_ratio,
         mint_cyan_washout_ratio=mint_cyan_washout_ratio,
+        dark_forest_slab_ratio=dark_forest_slab_ratio,
+        midnight_ocean_slab_ratio=midnight_ocean_slab_ratio,
     )
 
 
@@ -386,8 +400,9 @@ def assert_satellite_imagery_visible(
             });
             const imagery = layers.filter(l => l.id === 'terrazim-imagery-layer' || l.id.startsWith('terrazim-imagery-layer-'));
             const relief = layers.find(l => l.id === 'terrazim-relief-layer') || null;
+            const colorRelief = layers.find(l => l.id === 'terrazim-color-relief-layer') || null;
             const streets = layers.filter(l => l.id.startsWith('streetzim') && !l.id.startsWith('streetzim-poi'));
-            return { ready: true, imagery, relief, streetsCount: streets.length, minStreetIdx: streets.length ? Math.min(...streets.map(s => s.idx)) : null };
+            return { ready: true, imagery, relief, colorRelief, streetsCount: streets.length, minStreetIdx: streets.length ? Math.min(...streets.map(s => s.idx)) : null };
         }"""
     )
     vis_imgs = [l for l in dom.get("imagery", []) if l.get("vis") == "visible"]
@@ -395,10 +410,17 @@ def assert_satellite_imagery_visible(
         l.get("opacity") is None or float(l["opacity"]) >= 0.9 for l in vis_imgs
     )
     relief = dom.get("relief")
-    relief_hidden = relief is None or relief.get("vis") == "none"
+    color_relief = dom.get("colorRelief")
+    # Strictly require BOTH hillshade AND GPU color-relief layers hidden under 3D Hybrid imagery
+    # (prevents wasted GPU pass and opaque #283d32 slab bleed-through outside slice edges).
+    relief_hidden = (relief is None or relief.get("vis") == "none") and (
+        color_relief is None or color_relief.get("vis") == "none"
+    )
     zorder_ok = True
     if vis_imgs and relief is not None:
         zorder_ok = zorder_ok and (relief["idx"] < min(l["idx"] for l in vis_imgs))
+    if vis_imgs and color_relief is not None:
+        zorder_ok = zorder_ok and (color_relief["idx"] < min(l["idx"] for l in vis_imgs))
     if vis_imgs and dom.get("minStreetIdx") is not None:
         zorder_ok = zorder_ok and (max(l["idx"] for l in vis_imgs) < dom["minStreetIdx"])
     washout_ok = m.mint_cyan_washout_ratio <= max_mint_washout
@@ -647,6 +669,7 @@ def assert_canonical_layer_zorder(
     violations: list[str] = []
 
     relief_idx = by_id.get("terrazim-relief-layer")
+    color_relief_idx = by_id.get("terrazim-color-relief-layer")
     marine_relief_idx = by_id.get("terrazim-marine-relief-layer")
     img_indices = [
         int(l["idx"])
@@ -684,11 +707,15 @@ def assert_canonical_layer_zorder(
     trail_indices = [int(l["idx"]) for l in layers if l["id"].startswith("terrazim-trails-")]
     cov_idx = by_id.get("nosignal-coverage-outlines-line")
 
-    # 1. Relief below imagery & streets
+    # 1. Relief (both hillshade & MapLibre 6.23 GPU color-relief) below imagery & streets
     if relief_idx is not None and img_indices and relief_idx >= min(img_indices):
         violations.append(f"relief({relief_idx}) >= imagery({img_indices})")
+    if color_relief_idx is not None and img_indices and color_relief_idx >= min(img_indices):
+        violations.append(f"color_relief({color_relief_idx}) >= imagery({img_indices})")
     if relief_idx is not None and street_all_indices and relief_idx >= min(street_all_indices):
         violations.append(f"relief({relief_idx}) >= streetzim({street_all_indices})")
+    if color_relief_idx is not None and street_all_indices and color_relief_idx >= min(street_all_indices):
+        violations.append(f"color_relief({color_relief_idx}) >= streetzim({street_all_indices})")
 
     # 2. Imagery strictly below streets
     if img_indices and street_all_indices and max(img_indices) >= min(street_all_indices):
@@ -912,4 +939,375 @@ def assert_download_telemetry_and_hot_reload(
             "cfg2_tile_count": cfg2_json.get("tileCount"),
             "t2_after_status": st_t2_after,
         },
+    )
+
+
+def assert_standalone_ui_zims_v623(
+    *,
+    context: Any,
+    node_base_url: str,
+    ui_pack_ids: list[str],
+    expected_maplibre_prefix: str = "6.23",
+    out_dir: Path | None = None,
+) -> tuple[list[AssertionResult], dict[str, bytes]]:
+    """Verify every standalone Kiwix UI ZIM (`openmapzim_viewer`, `nosignal_ui_drive`,
+    `nosignal_ui_ham`, `nosignal_ui_topo`) boots cleanly on MapLibre 6.23.x with zero
+    uncaught JS/CSP errors and Day-mode default."""
+    results: list[AssertionResult] = []
+    shots: dict[str, bytes] = {}
+    for pack_id in ui_pack_ids:
+        pg = context.new_page()
+        pg.set_viewport_size({"width": 1280, "height": 800})
+        page_errs: list[str] = []
+        console_errs: list[str] = []
+        maplibre_versions: set[str] = set()
+        pg.on("pageerror", lambda e: page_errs.append(str(e)))
+        pg.on(
+            "console",
+            lambda m: console_errs.append(m.text)
+            if m.type == "error"
+            and m.text.strip() != "Error"
+            and "status of 404" not in m.text
+            and "Failed to load resource: the server responded with a status of 404" not in m.text
+            else None,
+        )
+
+        def _on_resp(resp: Any, vers: set[str] = maplibre_versions) -> None:
+            u = resp.url.lower()
+            if resp.status == 200 and u.endswith(".js") and ("maplibre" in u or "assets/" in u):
+                try:
+                    txt = resp.text()
+                    if "6.23.1" in txt:
+                        vers.add("6.23.1")
+                    elif "6.23." in txt:
+                        vers.add("6.23.x")
+                except Exception:
+                    pass
+
+        pg.on("response", _on_resp)
+        try:
+            url = f"{node_base_url}/content/{pack_id}/index.html"
+            resp = pg.goto(url, wait_until="domcontentloaded", timeout=15000)
+            http_status = resp.status if resp is not None else 0
+            pg.wait_for_timeout(1600)
+            dom_info = pg.evaluate(
+                """() => {
+                    const canvas = document.querySelector('canvas');
+                    const rect = canvas ? canvas.getBoundingClientRect() : null;
+                    const mpVer =
+                        window.__TERRAZIM_DEMO__?.map?.version ||
+                        window.maplibregl?.version ||
+                        '';
+                    const bodyTheme = document.body.getAttribute('data-theme') || '';
+                    const bodyCls = document.body.className || '';
+                    return {
+                        title: document.title || '',
+                        hasCanvas: Boolean(rect && rect.width > 100 && rect.height > 100),
+                        canvasSize: rect ? [Math.round(rect.width), Math.round(rect.height)] : [0, 0],
+                        mpVer: String(mpVer || ''),
+                        bodyTheme,
+                        bodyCls,
+                    };
+                }"""
+            )
+            if dom_info.get("mpVer"):
+                maplibre_versions.add(str(dom_info["mpVer"]))
+            png = pg.screenshot()
+            shots[pack_id] = png
+            if out_dir is not None:
+                (out_dir / f"vqa_standalone_{pack_id}.png").write_bytes(png)
+
+            img_m = analyze_image_metrics(png, crop_box=(0.05, 0.08, 0.95, 0.92))
+            ver_ok = any(v.startswith(expected_maplibre_prefix) for v in maplibre_versions)
+            not_red_oled = "theme-red-light" not in str(dom_info.get("bodyCls", "")).lower()
+            ok = (
+                http_status == 200
+                and bool(dom_info.get("hasCanvas"))
+                and ver_ok
+                and not_red_oled
+                and len(page_errs) == 0
+                and len(console_errs) == 0
+                and img_m.distinct_rgb_buckets >= 6
+            )
+            results.append(
+                AssertionResult(
+                    name=f"standalone_ui_zim:{pack_id}",
+                    passed=ok,
+                    detail=(
+                        f"{pack_id}: HTTP {http_status}, canvas={dom_info.get('canvasSize')}, "
+                        f"maplibre={sorted(maplibre_versions)}, day_ok={not_red_oled}, "
+                        f"js_errs={len(page_errs)}, console_errs={len(console_errs)}, rgb_buckets={img_m.distinct_rgb_buckets}"
+                    ),
+                    metrics={
+                        "http_status": http_status,
+                        "dom": dom_info,
+                        "maplibre_versions": sorted(maplibre_versions),
+                        "page_errors": page_errs[:3],
+                        "console_errors": console_errs[:3],
+                        "image": img_m.to_dict(),
+                    },
+                )
+            )
+        finally:
+            pg.close()
+    return results, shots
+
+
+def assert_mobile_ui_parity(
+    *,
+    context: Any,
+    mobile_base_url: str,
+    viewports: tuple[tuple[str, tuple[int, int]], ...] = (
+        ("phone_390x844", (390, 844)),
+        ("tablet_1024x768", (1024, 768)),
+    ),
+    expected_maplibre_prefix: str = "6.23",
+    out_dir: Path | None = None,
+) -> tuple[list[tuple[str, tuple[int, int], Path | None, bytes, list[AssertionResult]]], list[AssertionResult]]:
+    """Validate Cross-Device Mobile UI Parity (`390x844` phone & `1024x768` tablet):
+    - Exact 5-mode View Dock (`Streets | Topo | 3D Hybrid | 3D LiDAR | Marine`)
+    - Day-first default (zero Red OLED / night auto-jump across launch & modes)
+    - Full-bleed map-first canvas (`>= 85%` viewport unobstructed, drawers collapsed)
+    - Zero UI overlap & zero clipped controls
+    - MapLibre 6.23.x + zero uncaught JS errors
+    """
+    scenario_tuples: list[tuple[str, tuple[int, int], Path | None, bytes, list[AssertionResult]]] = []
+    extra_globals: list[AssertionResult] = []
+    required_modes = ("streets", "topo", "3d-hybrid", "3d-lidar", "marine")
+
+    for vp_label, (vw, vh) in viewports:
+        pg = context.new_page()
+        pg.set_viewport_size({"width": vw, "height": vh})
+        page_errs: list[str] = []
+        maplibre_versions: set[str] = set()
+        pg.on("pageerror", lambda e: page_errs.append(str(e)))
+
+        def _on_resp(resp: Any, vers: set[str] = maplibre_versions) -> None:
+            u = resp.url.lower()
+            if resp.status == 200 and u.endswith(".js"):
+                try:
+                    txt = resp.text()
+                    if "6.23.1" in txt:
+                        vers.add("6.23.1")
+                    elif "6.23." in txt:
+                        vers.add("6.23.x")
+                except Exception:
+                    pass
+
+        pg.on("response", _on_resp)
+        try:
+            pg.goto(f"{mobile_base_url}/index.html", wait_until="domcontentloaded", timeout=15000)
+            pg.wait_for_timeout(1800)
+
+            dom = pg.evaluate(
+                """() => {
+                    const vw = window.innerWidth;
+                    const vh = window.innerHeight;
+                    const dock = document.querySelector('#view-mode-dock, [data-testid="mobile-view-dock"], [data-testid="view-mode-dock"]');
+                    const dockBtns = Array.from(document.querySelectorAll('[data-view-mode], [data-testid^="view-btn-"], [id^="view-btn-"]'));
+                    const modeKeys = dockBtns.map(b => b.getAttribute('data-view-mode') || (b.id || '').replace(/^view-btn-/, '') || (b.getAttribute('data-testid') || '').replace(/^view-btn-/, ''));
+                    const grab = (name, sel) => {
+                        const el = document.querySelector(sel);
+                        if (!el || el.hidden) return null;
+                        const st = getComputedStyle(el);
+                        if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') < 0.05) return null;
+                        const r = el.getBoundingClientRect();
+                        if (r.width < 2 || r.height < 2) return null;
+                        return { name, left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+                    };
+                    const mapEl = document.querySelector('#map, .maplibregl-map, canvas');
+                    const mr = mapEl ? mapEl.getBoundingClientRect() : null;
+                    const mapCoverage = mr ? ((mr.width * mr.height) / Math.max(1, vw * vh)) : 0;
+                    const openSheets = Array.from(document.querySelectorAll('.sheet.open, .drawer.open, [data-sheet-open="true"]')).length;
+                    const bodyCls = (document.body.className || '').toLowerCase();
+                    const dataTheme = (document.body.getAttribute('data-theme') || document.documentElement.getAttribute('data-theme') || '').toLowerCase();
+                    const dataOled = (document.body.getAttribute('data-oled') || document.body.getAttribute('data-oled-mode') || '').toLowerCase();
+                    return {
+                        vw,
+                        vh,
+                        hasDock: Boolean(dock),
+                        modeKeys: Array.from(new Set(modeKeys)),
+                        mapCoverage: Number(mapCoverage.toFixed(3)),
+                        openSheets,
+                        bodyCls,
+                        dataTheme,
+                        dataOled,
+                        boxes: [
+                            grab('top-bar', '#floating-search-bar, .search-pill, .mobile-top-bar, [data-testid="mobile-top-bar"], header.floating-top, .top-search-row'),
+                            grab('view-dock', '#view-mode-dock, [data-testid="mobile-view-dock"], [data-testid="view-mode-dock"]'),
+                            grab('right-rail', '#icon-rail, [data-testid="mobile-map-rail"], .mobile-right-rail, .right-rail, [data-testid="mobile-right-rail"]'),
+                        ].filter(Boolean),
+                    };
+                }"""
+            )
+            png = pg.screenshot()
+            shot_path = (out_dir / f"vqa_mobile_{vp_label}.png") if out_dir else None
+            if shot_path is not None:
+                shot_path.write_bytes(png)
+
+            img_m = analyze_image_metrics(png, crop_box=(0.0, 0.0, 1.0, 1.0))
+            found_modes = set(dom.get("modeKeys", []))
+            missing_modes = [m for m in required_modes if m not in found_modes]
+            dock_ok = bool(dom.get("hasDock")) and len(missing_modes) == 0
+
+            forced_night = (
+                "theme-red-light" in dom.get("bodyCls", "")
+                or "red-light" in dom.get("bodyCls", "")
+                or dom.get("dataTheme", "") in ("red-light", "night", "dark-red")
+                or dom.get("dataOled", "") == "true"
+                or (img_m.red_dominance_ratio > 0.25 and img_m.luminance_mean < 60.0)
+            )
+            day_ok = not forced_night
+            fullbleed_ok = float(dom.get("mapCoverage", 0.0)) >= 0.85 and int(dom.get("openSheets", 0)) == 0
+
+            boxes = {b["name"]: b for b in dom.get("boxes", [])}
+            clipped: list[str] = []
+            for name, b in boxes.items():
+                if b["left"] < -2 or b["top"] < -2 or b["right"] > vw + 2 or b["bottom"] > vh + 2:
+                    clipped.append(f"{name}({b['left']:.0f},{b['top']:.0f},{b['right']:.0f},{b['bottom']:.0f})")
+            overlaps: list[str] = []
+            for a_name, b_name in (("top-bar", "view-dock"), ("top-bar", "right-rail"), ("right-rail", "view-dock")):
+                if a_name in boxes and b_name in boxes and _rects_overlap(boxes[a_name], boxes[b_name]):
+                    overlaps.append(f"{a_name}<->{b_name}")
+            layout_ok = not clipped and not overlaps
+
+            # Exercise cycling all 5 mobile view modes & assert Day-mode guard stays intact (esp. Marine!)
+            mode_day_ok = True
+            for mkey in required_modes:
+                btn = pg.locator(
+                    f"[data-view-mode='{mkey}'], #view-btn-{mkey}, [data-testid='view-btn-{mkey}']"
+                ).first
+                if btn.count() > 0:
+                    btn.evaluate("el => el.click()")
+                    pg.wait_for_timeout(200)
+                    bcls = pg.evaluate("() => (document.body.className || '').toLowerCase()")
+                    dth = pg.evaluate("() => (document.body.getAttribute('data-theme') || '').toLowerCase()")
+                    if "red-light" in bcls or dth in ("red-light", "night"):
+                        mode_day_ok = False
+
+            ver_ok = any(v.startswith(expected_maplibre_prefix) for v in maplibre_versions)
+
+            checks = [
+                AssertionResult(
+                    name=f"mobile_5mode_dock:{vp_label}",
+                    passed=dock_ok,
+                    detail=f"hasDock={dom.get('hasDock')}, modes={sorted(found_modes)}, missing={missing_modes}",
+                ),
+                AssertionResult(
+                    name=f"mobile_day_first_guard:{vp_label}",
+                    passed=day_ok and mode_day_ok,
+                    detail=f"launch_day_ok={day_ok}, all_5_modes_day_ok={mode_day_ok}, theme={dom.get('dataTheme')!r}, red_dom={img_m.red_dominance_ratio:.3f}",
+                ),
+                AssertionResult(
+                    name=f"mobile_fullbleed_and_layout:{vp_label}",
+                    passed=fullbleed_ok and layout_ok,
+                    detail=f"mapCoverage={dom.get('mapCoverage')}, openSheets={dom.get('openSheets')}, overlaps={overlaps}, clipped={clipped}",
+                ),
+                AssertionResult(
+                    name=f"mobile_maplibre_and_js:{vp_label}",
+                    passed=ver_ok and len(page_errs) == 0,
+                    detail=f"maplibre={sorted(maplibre_versions)}, page_errors={len(page_errs)}",
+                    metrics={"page_errors": page_errs[:3]},
+                ),
+            ]
+            scenario_tuples.append((vp_label, (vw, vh), shot_path, png, checks))
+        finally:
+            pg.close()
+
+    return scenario_tuples, extra_globals
+
+
+def assert_no_dark_relief_slab(
+    png_bytes: bytes,
+    *,
+    label: str,
+    max_dark_forest: float = 0.18,
+    max_midnight_ocean: float = 0.18,
+    min_luma_mean: float | None = None,
+    crop_box: tuple[float, float, float, float] | None = (0.06, 0.10, 0.90, 0.86),
+) -> AssertionResult:
+    """Guard against PR #98 dark-box regressions:
+    - Opaque dark forest-green (`#283d32`) land relief slabs covering low-elevation regions/oceans.
+    - Pitch-black / midnight-navy (`#0d1033`) global marine ocean squares at regional/continental zooms.
+    - Optionally enforce bright daylight mean luminance (e.g. for `Topo` and `3D LiDAR` land).
+    """
+    m = analyze_image_metrics(png_bytes, crop_box=crop_box)
+    forest_ok = m.dark_forest_slab_ratio <= max_dark_forest
+    ocean_ok = m.midnight_ocean_slab_ratio <= max_midnight_ocean
+    luma_ok = True if min_luma_mean is None else (m.luminance_mean >= min_luma_mean)
+    ok = forest_ok and ocean_ok and luma_ok
+    detail = (
+        f"{label}: dark_forest={m.dark_forest_slab_ratio:.3f} (max {max_dark_forest}), "
+        f"midnight_ocean={m.midnight_ocean_slab_ratio:.3f} (max {max_midnight_ocean}), "
+        f"luma_mean={m.luminance_mean:.1f}"
+        + (f" (min {min_luma_mean})" if min_luma_mean is not None else "")
+    )
+    return AssertionResult(
+        name=f"no_dark_relief_slab:{label}",
+        passed=ok,
+        detail=detail,
+        metrics=m.to_dict(),
+    )
+
+
+def assert_color_relief_visibility(
+    map_frame: Any,
+    *,
+    mode_name: str,
+    has_imagery: bool = False,
+) -> AssertionResult:
+    """Enforce exact `terrazim-color-relief-layer` / `terrazim-relief-layer` /
+    `terrazim-gpu-relief-layer` / `terrazim-marine-relief-layer` visibility per View Dock mode (#694)."""
+    vis_map = map_frame.evaluate(
+        """() => {
+            const m = window.__TERRAZIM_DEMO__?.map;
+            if (!m) return {};
+            const ids = [
+                'terrazim-color-relief-layer',
+                'terrazim-relief-layer',
+                'terrazim-gpu-relief-layer',
+                'terrazim-marine-relief-layer',
+            ];
+            const out = {};
+            for (const id of ids) {
+                if (!m.getLayer(id)) out[id] = 'absent';
+                else out[id] = m.getLayoutProperty(id, 'visibility') || 'visible';
+            }
+            return out;
+        }"""
+    )
+    cr = vis_map.get("terrazim-color-relief-layer", "absent")
+    hl = vis_map.get("terrazim-relief-layer", "absent")
+    gp = vis_map.get("terrazim-gpu-relief-layer", "absent")
+    mr = vis_map.get("terrazim-marine-relief-layer", "absent")
+
+    violations: list[str] = []
+    if mode_name == "streets":
+        for k, v in (("color-relief", cr), ("hillshade", hl), ("gpu-relief", gp), ("marine-relief", mr)):
+            if v == "visible":
+                violations.append(f"{k} must be 'none' in streets (got 'visible')")
+    elif mode_name == "3d-hybrid" and has_imagery:
+        for k, v in (("color-relief", cr), ("hillshade", hl), ("gpu-relief", gp)):
+            if v == "visible":
+                violations.append(f"{k} must be 'none' under 3D Hybrid imagery (got 'visible')")
+    elif mode_name in ("topo", "3d-lidar"):
+        if cr != "visible" and hl != "visible":
+            violations.append(f"land relief must be 'visible' in {mode_name} (color={cr}, hillshade={hl})")
+        if mr == "visible":
+            violations.append(f"marine-relief must be 'none' by default in {mode_name} (got 'visible')")
+    elif mode_name == "marine":
+        if mr != "visible":
+            violations.append(f"marine-relief must be 'visible' in marine mode (got {mr!r})")
+
+    ok = len(violations) == 0
+    detail = (
+        f"[{mode_name}] color={cr}, hillshade={hl}, gpu={gp}, marine={mr}"
+        if ok
+        else f"[{mode_name}] RELIEF VISIBILITY VIOLATIONS: {'; '.join(violations)} ({vis_map})"
+    )
+    return AssertionResult(
+        name=f"color_relief_visibility:{mode_name}",
+        passed=ok,
+        detail=detail,
+        metrics=vis_map,
     )

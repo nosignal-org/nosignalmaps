@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import {
+  buildMarineContourTextField,
   buildMarineSoundingSortKey,
   buildMarineSoundingTextField,
   buildTerrainDemUrl,
@@ -13,11 +14,12 @@ import {
   getElevCache,
   getMarineSoundingMinZoom,
   getMarineSoundingPadding,
+  isGpuReliefMode,
   marineShaderConfigFromPreset,
-  marineShaderToReliefParams,
   normalizeMarinePresetId,
   normalizeMarineSoundingDensity,
   registerTerrainArchives,
+  setGpuReliefMode,
   setReliefThemeMode,
   type LandMode,
   type MarineBathymetryOpts,
@@ -28,10 +30,21 @@ import {
   type TerrainProtocolOpts,
 } from '../../../viewer/src/protocol/terrain_relief_proto';
 import {
+  buildNativeColorReliefExpression,
+  buildNativeHillshadePaint,
+  resolveDemSourceConfig,
+} from '../../../viewer/src/shaders/gpu_relief_layer';
+import {
   buildContourTileUrl,
   ensureTopoContourDemSource,
   getContourPalette,
 } from '../../../viewer/src/tools/topo/topo_contours';
+import { resolveImageryLayerRank } from '../../../viewer/src/tools/imagery_bridge';
+
+export type MobileViewMode = 'streets' | 'topo' | '3d-hybrid' | '3d-lidar' | 'marine';
+
+const MAX_MOBILE_TRAILS_GEOJSON_BYTES = 15 * 1024 * 1024;
+const MAX_MOBILE_TRAILS_FEATURES = 150_000;
 import type { GazetteerEntry } from './gazetteer';
 import type { BullseyeLocationInput } from './mission_sync';
 import {
@@ -136,7 +149,7 @@ let imageryProtocolRegistered = false;
 let transparentTilePromise: Promise<ArrayBuffer> | null = null;
 const activeImageryArchives = new Map<
   string,
-  { baseUrl: string; minZoom: number; maxZoom: number; bounds?: [number, number, number, number] }
+  { baseUrl: string; minZoom: number; maxZoom: number; bounds?: [number, number, number, number]; tileExt?: 'webp' | 'avif' }
 >();
 const imageryBitmapCache = new Map<string, ImageBitmap | null>();
 
@@ -189,11 +202,12 @@ async function fetchImageryTileOrParent(
     }
   };
 
+  const ext = arch.tileExt ?? 'webp';
   const tryDirect = async (tz: number, tx: number, ty: number): Promise<ArrayBuffer | null> => {
-    const tiered = await tryUrl(`${arch.baseUrl}tiles/imagery/${tz}/${tx}/${ty}.webp`);
+    const tiered = await tryUrl(`${arch.baseUrl}tiles/imagery/${tz}/${tx}/${ty}.${ext}`);
     if (tiered) return tiered;
-    // Fallback for standalone 4-segment imagery ZIMs (`tiles/{z}/{x}/{y}.webp`)
-    return tryUrl(`${arch.baseUrl}tiles/${tz}/${tx}/${ty}.webp`);
+    // Fallback for standalone 4-segment imagery ZIMs (`tiles/{z}/{x}/{y}.webp|avif`)
+    return tryUrl(`${arch.baseUrl}tiles/${tz}/${tx}/${ty}.${ext}`);
   };
 
   // Fast path: exact tile exists
@@ -817,6 +831,19 @@ export class RegionPickerController {
   private bundleViewer = true;
   private loopbackBaseUrl = '';
   private mountedArchives = new Map<string, LoopbackArchiveSummary>();
+  private archiveMapConfigs = new Map<
+    string,
+    {
+      terrainEncoding?: 'rgba-cm-v2' | 'mapbox';
+      vectorEncoding?: 'mlt' | 'mvt';
+      vectorUrl?: string;
+      imageryPriorityRank?: number;
+      imageryTier?: string;
+      imageryLayerType?: string;
+      imageryTileExt?: 'webp' | 'avif';
+    }
+  >();
+  private archiveMapConfigInflight = new Set<string>();
   private trailFeaturesByArchive = new Map<string, GeoJSON.Feature[]>();
   private trailFetchInflight = new Set<string>();
   private terrain3dEnabled = false;
@@ -831,7 +858,21 @@ export class RegionPickerController {
   private lastLandReliefMode: 'topo_sun' | 'lidar_mono' = 'topo_sun';
   private lastLandReliefLandOnly = false;
   private isOledRelief = false;
-  private mountedMarineEncArchiveId: string | null = null;
+  private activeViewMode: MobileViewMode = 'topo';
+  private onViewModeChangeCb: ((mode: MobileViewMode) => void) | null = null;
+  private marineEncMounts = new Map<
+    string,
+    {
+      archiveId: string;
+      sourceId: string;
+      prefix: string;
+      layerIds: string[];
+      soundingLayerId: string;
+      contourLabelLayerId: string;
+    }
+  >();
+  private trailsMvtMounts = new Map<string, { sourceId: string; layerIds: string[] }>();
+  private mountedTrailsFeatureCounts = new Map<string, number>();
   private autoMarineTimer: ReturnType<typeof setTimeout> | null = null;
   private autoMarineInflight = false;
   private onMarineShaderChangeCb: ((cfg: MarineShaderConfig) => void) | null = null;
@@ -873,6 +914,8 @@ export class RegionPickerController {
   };
 
   attachMap(map: maplibregl.Map): void {
+    // Enable MapLibre GL JS 6.23.1 native GPU relief (color-relief + hillshade) — zero CPU hillshade worker hammering!
+    setGpuReliefMode(true);
     this.tacticalTools?.destroy();
     this.tacticalTools = null;
     this.driveNav?.destroy();
@@ -1119,11 +1162,98 @@ export class RegionPickerController {
   mountLoopbackArchive(loopbackBaseUrl: string, archive: LoopbackArchiveSummary): void {
     this.loopbackBaseUrl = loopbackBaseUrl.replace(/\/+$/, '');
     this.mountedArchives.set(archive.archiveId, archive);
+    this.fetchArchiveMapConfig(archive.archiveId);
     this.refreshMapOverlays();
+  }
+
+  private teardownMarineEncMounts(): void {
+    if (this.map) {
+      for (const m of this.marineEncMounts.values()) {
+        for (const lid of m.layerIds) {
+          if (this.map.getLayer(lid)) {
+            try { this.map.removeLayer(lid); } catch { /* ignore */ }
+          }
+        }
+        if (this.map.getSource(m.sourceId)) {
+          try { this.map.removeSource(m.sourceId); } catch { /* ignore */ }
+        }
+      }
+    }
+    this.marineEncMounts.clear();
+  }
+
+  private fetchArchiveMapConfig(archiveId: string): void {
+    if (!this.loopbackBaseUrl || this.archiveMapConfigs.has(archiveId) || this.archiveMapConfigInflight.has(archiveId)) {
+      return;
+    }
+    this.archiveMapConfigInflight.add(archiveId);
+    const encId = encodeURIComponent(archiveId);
+    fetch(`${this.loopbackBaseUrl}/content/${encId}/map-config.json`)
+      .then((resp) => (resp.ok ? resp.json() : null))
+      .then((cfg: Record<string, unknown> | null) => {
+        if (!cfg || typeof cfg !== 'object') {
+          this.archiveMapConfigs.set(archiveId, {});
+          return;
+        }
+        const rawTerr = typeof cfg.terrainEncoding === 'string' ? cfg.terrainEncoding.trim().toLowerCase() : '';
+        const rawVec = typeof cfg.vectorEncoding === 'string' ? cfg.vectorEncoding.trim().toLowerCase() : '';
+        const sources = cfg.sources && typeof cfg.sources === 'object' ? (cfg.sources as Record<string, unknown>) : null;
+        const vectorUrl = sources && typeof sources.vector === 'string' && sources.vector.trim() ? sources.vector.trim() : undefined;
+        const imgTpl =
+          (sources && typeof sources.imagery === 'string' ? sources.imagery : '') ||
+          (sources && typeof sources.tiles === 'string' ? sources.tiles : '');
+        const imageryTileExt: 'webp' | 'avif' | undefined = /\.avif(\?|$)/i.test(imgTpl)
+          ? 'avif'
+          : /\.webp(\?|$)/i.test(imgTpl)
+            ? 'webp'
+            : undefined;
+        const rawPriorityRank =
+          typeof cfg.priorityRank === 'number'
+            ? cfg.priorityRank
+            : typeof cfg.priority_rank === 'number'
+              ? cfg.priority_rank
+              : undefined;
+        const imageryTier = typeof cfg.tier === 'string' ? cfg.tier : undefined;
+        const imageryLayerType =
+          typeof cfg.layerType === 'string'
+            ? cfg.layerType
+            : typeof cfg.layer_type === 'string'
+              ? cfg.layer_type
+              : undefined;
+        const parsed = {
+          terrainEncoding: rawTerr === 'rgba-cm-v2' ? ('rgba-cm-v2' as const) : rawTerr === 'mapbox' ? ('mapbox' as const) : undefined,
+          vectorEncoding: rawVec === 'mlt' ? ('mlt' as const) : rawVec === 'mvt' ? ('mvt' as const) : undefined,
+          vectorUrl,
+          imageryPriorityRank: rawPriorityRank,
+          imageryTier,
+          imageryLayerType,
+          imageryTileExt,
+        };
+        this.archiveMapConfigs.set(archiveId, parsed);
+        if (
+          parsed.terrainEncoding === 'rgba-cm-v2' ||
+          parsed.vectorEncoding === 'mlt' ||
+          parsed.vectorUrl ||
+          parsed.imageryTileExt === 'avif' ||
+          parsed.imageryPriorityRank !== undefined ||
+          parsed.imageryTier !== undefined
+        ) {
+          this.teardownMarineEncMounts();
+          this.refreshMapOverlays();
+        }
+      })
+      .catch(() => {
+        this.archiveMapConfigs.set(archiveId, {});
+      })
+      .finally(() => {
+        this.archiveMapConfigInflight.delete(archiveId);
+      });
   }
 
   unmountLoopbackArchive(archiveId: string): void {
     this.mountedArchives.delete(archiveId);
+    this.archiveMapConfigs.delete(archiveId);
+    this.archiveMapConfigInflight.delete(archiveId);
     this.trailFeaturesByArchive.delete(archiveId);
     this.trailFetchInflight.delete(archiveId);
     this.updateTrailsSourceOnly();
@@ -1231,28 +1361,6 @@ export class RegionPickerController {
     return this.getMarineShaderConfig();
   }
 
-  private buildLandReliefTileUrl(): string {
-    const effSurface = this.getEffectiveLandSurface();
-    const baseMode: 'topo_sun' | 'lidar_mono' = effSurface === 'lidar_mono' ? 'lidar_mono' : 'topo_sun';
-    const hasActiveMarine = this.hasActiveMarineArchive();
-    this.lastLandReliefMode = baseMode;
-    this.lastLandReliefLandOnly = hasActiveMarine;
-    return buildTerrainReliefUrl({
-      mode: baseMode,
-      compareTier: '1m',
-      sunAzimuthDeg: 315,
-      sunElevationDeg: this.layerVis.landSunElevationDeg,
-      exaggeration: this.layerVis.landReliefExag,
-      multiDir: true,
-      minElevM: this.layerVis.elevBandMinM,
-      maxElevM: this.layerVis.elevBandMaxM,
-      version: this.reliefVersion,
-      castShadows: this.layerVis.landCastShadows,
-      themeMode: this.effectiveReliefTheme(),
-      landOnly: hasActiveMarine,
-    });
-  }
-
   private getContourMaxDemZoom(): number {
     let maxZ = 15;
     for (const arch of this.mountedArchives.values()) {
@@ -1314,14 +1422,46 @@ export class RegionPickerController {
 
   private updateLandReliefLayerFast(): void {
     if (!this.map) return;
-    const src = this.map.getSource('nosignal-relief') as maplibregl.RasterTileSource | undefined;
-    if (!src) return;
-    this.reliefVersion += 1;
-    try {
-      src.setTiles([this.buildLandReliefTileUrl()]);
-      const caches = (this.map.style as unknown as { sourceCaches?: Record<string, { clearTiles?: () => void }> })?.sourceCaches;
-      caches?.['nosignal-relief']?.clearTiles?.();
-    } catch { /* ignore if style transitioning */ }
+    const themeMode = this.effectiveReliefTheme();
+    const effSurface = this.getEffectiveLandSurface();
+    const landMode: LandMode = effSurface === 'lidar_mono' ? 'lidar_mono' : 'topo_sun';
+    this.lastLandReliefMode = landMode;
+    this.lastLandReliefLandOnly = this.hasActiveMarineArchive();
+
+    if (this.map.getLayer('nosignal-color-relief-layer')) {
+      try {
+        this.map.setPaintProperty(
+          'nosignal-color-relief-layer',
+          'color-relief-color',
+          buildNativeColorReliefExpression({
+            mode: landMode,
+            themeMode,
+            minElevM: this.layerVis.elevBandMinM,
+            maxElevM: this.layerVis.elevBandMaxM,
+            waterOnly: false,
+          }) as unknown as maplibregl.ExpressionSpecification,
+        );
+      } catch { /* ignore if style transitioning */ }
+    }
+    if (this.map.getLayer('nosignal-relief-layer')) {
+      const hsPaint = buildNativeHillshadePaint({
+        method: 'multidirectional',
+        azimuthDeg: 315,
+        altitudeDeg: this.layerVis.landSunElevationDeg || 26,
+        exaggeration: Math.min(1.0, (this.layerVis.landReliefExag || 2.6) * 0.25),
+        themeMode,
+        multiDir: true,
+      });
+      for (const [k, v] of Object.entries(hsPaint)) {
+        try {
+          (this.map.setPaintProperty as (layerId: string, name: string, value: unknown) => void)(
+            'nosignal-relief-layer',
+            k,
+            v,
+          );
+        } catch { /* ignore */ }
+      }
+    }
   }
 
   private updateAnalysisLayerFast(): void {
@@ -1336,40 +1476,47 @@ export class RegionPickerController {
     } catch { /* ignore if style transitioning */ }
   }
 
-  private buildMarineReliefTileUrl(): string {
-    const ms = this.layerVis.marineShader;
-    return buildTerrainReliefUrl({
-      mode: 'topo_sun',
-      compareTier: '1m',
-      sunAzimuthDeg: ms.sunAzimuthDeg,
-      sunElevationDeg: ms.sunElevationDeg,
-      exaggeration: ms.exaggeration,
-      multiDir: ms.multiDir,
-      minElevM: 0,
-      maxElevM: 100,
-      version: this.reliefVersion,
-      themeMode: this.effectiveReliefTheme(),
-      ...marineShaderToReliefParams(ms),
-      waterOnly: true,
-    });
-  }
-
   private updateMarineReliefLayerFast(): void {
     if (!this.map) return;
-    this.reliefVersion += 1;
     const ms = this.layerVis.marineShader;
-    const src = this.map.getSource('nosignal-marine-relief') as maplibregl.RasterTileSource | undefined;
-    if (src) {
-      try {
-        src.setTiles([this.buildMarineReliefTileUrl()]);
-        const caches = (this.map.style as unknown as { sourceCaches?: Record<string, { clearTiles?: () => void }> })?.sourceCaches;
-        caches?.['nosignal-marine-relief']?.clearTiles?.();
-      } catch { /* ignore if style transitioning */ }
-    }
+    const themeMode = this.effectiveReliefTheme();
     if (this.map.getLayer('nosignal-marine-relief-layer')) {
       try {
-        this.map.setPaintProperty('nosignal-marine-relief-layer', 'raster-opacity', ms.opacity);
+        this.map.setPaintProperty(
+          'nosignal-marine-relief-layer',
+          'color-relief-color',
+          buildNativeColorReliefExpression({
+            mode: 'topo_sun',
+            themeMode,
+            minElevM: 0,
+            maxElevM: 100,
+            waterOnly: true,
+            marinePalette: ms.palette,
+            marineMinDepthM: ms.minDepthM,
+            marineMaxDepthM: ms.maxDepthM,
+          }) as unknown as maplibregl.ExpressionSpecification,
+        );
+        this.map.setPaintProperty('nosignal-marine-relief-layer', 'color-relief-opacity', ms.opacity);
       } catch { /* ignore if style transitioning */ }
+    }
+    if (this.map.getLayer('nosignal-marine-hillshade-layer')) {
+      const mHsPaint = buildNativeHillshadePaint({
+        method: ms.multiDir ? 'multidirectional' : 'igor',
+        azimuthDeg: ms.sunAzimuthDeg,
+        altitudeDeg: ms.sunElevationDeg,
+        exaggeration: Math.min(0.75, ms.exaggeration * 0.16),
+        themeMode,
+        multiDir: ms.multiDir,
+      });
+      for (const [k, v] of Object.entries(mHsPaint)) {
+        try {
+          (this.map.setPaintProperty as (layerId: string, name: string, value: unknown) => void)(
+            'nosignal-marine-hillshade-layer',
+            k,
+            v,
+          );
+        } catch { /* ignore */ }
+      }
     }
   }
 
@@ -1382,14 +1529,17 @@ export class RegionPickerController {
 
   private updateDemBathyScaleFast(): void {
     if (!this.map || !this.hasActiveMarineArchive()) return;
-    const demSrc = this.map.getSource('nosignal-dem') as maplibregl.RasterDEMTileSource | undefined;
-    if (!demSrc) return;
     this.reliefVersion += 1;
-    try {
-      demSrc.setTiles([buildTerrainDemUrl('1m', this.reliefVersion, this.getMarineDemBathyScale())]);
-      const caches = (this.map.style as unknown as { sourceCaches?: Record<string, { clearTiles?: () => void }> })?.sourceCaches;
-      caches?.['nosignal-dem']?.clearTiles?.();
-    } catch { /* ignore if style transitioning */ }
+    const nextUrl = buildTerrainDemUrl('1m', this.reliefVersion, this.getMarineDemBathyScale());
+    const caches = (this.map.style as unknown as { sourceCaches?: Record<string, { clearTiles?: () => void }> })?.sourceCaches;
+    for (const sid of ['nosignal-dem', 'nosignal-relief-dem', 'nosignal-marine-dem']) {
+      const demSrc = this.map.getSource(sid) as maplibregl.RasterDEMTileSource | undefined;
+      if (!demSrc) continue;
+      try {
+        demSrc.setTiles([nextUrl]);
+        caches?.[sid]?.clearTiles?.();
+      } catch { /* ignore if style transitioning */ }
+    }
   }
 
   setMarineShaderConfig(
@@ -1417,7 +1567,7 @@ export class RegionPickerController {
 
     this.layerVis.marineShader = next;
     this.layerVis.marinePreset = next.preset;
-    if (this.map?.getSource('nosignal-marine-relief')) {
+    if (this.map?.getLayer('nosignal-marine-relief-layer')) {
       this.updateMarineReliefLayerFast();
     } else {
       this.lastTerrainSignature = '';
@@ -1439,7 +1589,7 @@ export class RegionPickerController {
     const next = marineShaderConfigFromPreset(normalizedId, this.layerVis.marineShader);
     this.layerVis.marineShader = next;
     this.layerVis.marinePreset = next.preset;
-    if (this.map?.getSource('nosignal-marine-relief')) {
+    if (this.map?.getLayer('nosignal-marine-relief-layer')) {
       this.updateMarineReliefLayerFast();
       this.syncTerrain3d();
     } else {
@@ -1455,14 +1605,25 @@ export class RegionPickerController {
   setMarineDepthUnit(unit: MarineDepthUnit): void {
     const normalized: MarineDepthUnit = unit === 'm' ? 'm' : 'ft';
     this.layerVis.marineDepthUnit = normalized;
-    if (this.map?.getLayer('nosignal-marine-enc-soundings')) {
-      try {
-        this.map.setLayoutProperty(
-          'nosignal-marine-enc-soundings',
-          'text-field',
-          buildMarineSoundingTextField(normalized),
-        );
-      } catch { /* ignore if style transitioning */ }
+    for (const mount of this.marineEncMounts.values()) {
+      if (this.map?.getLayer(mount.soundingLayerId)) {
+        try {
+          this.map.setLayoutProperty(
+            mount.soundingLayerId,
+            'text-field',
+            buildMarineSoundingTextField(normalized),
+          );
+        } catch { /* ignore if style transitioning */ }
+      }
+      if (this.map?.getLayer(mount.contourLabelLayerId)) {
+        try {
+          this.map.setLayoutProperty(
+            mount.contourLabelLayerId,
+            'text-field',
+            buildMarineContourTextField(normalized),
+          );
+        } catch { /* ignore if style transitioning */ }
+      }
     }
     if (this.map?.getSource('nosignal-contours')) {
       this.updateContoursLayerFast();
@@ -1472,27 +1633,147 @@ export class RegionPickerController {
   setMarineSoundingDensity(density: MarineSoundingDensity): void {
     const normalized = normalizeMarineSoundingDensity(density);
     this.layerVis.marineSoundingDensity = normalized;
-    if (this.map?.getLayer('nosignal-marine-enc-soundings')) {
-      const showSoundings =
-        this.layerVis.marine && this.hasActiveMarineArchive() && normalized !== 'off';
+    const showSoundings =
+      this.layerVis.marine && this.hasActiveMarineArchive() && normalized !== 'off';
+    for (const mount of this.marineEncMounts.values()) {
+      if (!this.map?.getLayer(mount.soundingLayerId)) continue;
+      const archVisible = !this.layerVis.hiddenArchives.includes(mount.archiveId);
       try {
         this.map.setLayoutProperty(
-          'nosignal-marine-enc-soundings',
+          mount.soundingLayerId,
           'text-padding',
           getMarineSoundingPadding(normalized),
         );
         this.map.setLayoutProperty(
-          'nosignal-marine-enc-soundings',
+          mount.soundingLayerId,
           'visibility',
-          showSoundings ? 'visible' : 'none',
+          showSoundings && archVisible ? 'visible' : 'none',
         );
         this.map.setLayerZoomRange(
-          'nosignal-marine-enc-soundings',
+          mount.soundingLayerId,
           getMarineSoundingMinZoom(normalized),
           24,
         );
       } catch { /* ignore if style transitioning */ }
     }
+  }
+
+  onViewModeChange(cb: ((mode: MobileViewMode) => void) | null): void {
+    this.onViewModeChangeCb = cb;
+  }
+
+  getViewMode(): MobileViewMode {
+    return this.activeViewMode;
+  }
+
+  getGpuReliefActive(): boolean {
+    return isGpuReliefMode();
+  }
+
+  getLayerOrder(): string[] {
+    return (this.map?.getStyle()?.layers ?? []).map((l) => l.id);
+  }
+
+  getMountedMarineEncIds(): string[] {
+    return Array.from(this.marineEncMounts.keys());
+  }
+
+  resetNorth(duration = 400): void {
+    if (!this.map) return;
+    try {
+      this.map.easeTo({ bearing: 0, pitch: 0, duration });
+    } catch { /* ignore */ }
+  }
+
+  applyViewMode(mode: MobileViewMode): MobileViewMode {
+    this.activeViewMode = mode;
+    if (mode === 'streets') {
+      this.setLayerVisibility({
+        terrain: false,
+        imagery: false,
+        contours: false,
+        streets: true,
+        trails: true,
+        marine: false,
+        terrain3d: false,
+        view3d: false,
+      });
+      this.set3dPitch(0, 350);
+    } else if (mode === 'topo') {
+      this.setLayerVisibility({
+        terrain: true,
+        landSurface: 'topo_sun',
+        reliefMode: 'topo_sun',
+        imagery: false,
+        contours: true,
+        streets: true,
+        trails: true,
+        marine: false,
+        terrain3d: false,
+        view3d: false,
+      });
+      this.set3dPitch(0, 350);
+    } else if (mode === '3d-hybrid') {
+      this.setLayerVisibility({
+        terrain: true,
+        landSurface: 'satellite',
+        imagery: true,
+        imageryOpacity: 1.0,
+        contours: false,
+        streets: true,
+        trails: true,
+        marine: this.hasActiveMarineArchive(),
+        terrain3d: true,
+        view3d: true,
+      });
+      this.set3dPitch(55, 450);
+    } else if (mode === '3d-lidar') {
+      this.setLayerVisibility({
+        terrain: true,
+        landSurface: 'lidar_mono',
+        reliefMode: 'lidar_mono',
+        imagery: false,
+        contours: true,
+        streets: true,
+        trails: true,
+        marine: false,
+        terrain3d: true,
+        view3d: true,
+      });
+      this.set3dPitch(60, 450);
+    } else if (mode === 'marine') {
+      // Day-first Hero S-102 Marine mode: NEVER forces OLED/Night mode; lifts vivid S-102
+      // shaded bathymetry ABOVE flat water fills while preserving onshore streets & 3D buildings!
+      const curMs = this.layerVis.marineShader;
+      this.setMarineShaderConfig(
+        {
+          preset: 'auto',
+          autoMode: true,
+          palette: 'spectrum',
+          exaggeration: Math.max(2.5, curMs.exaggeration),
+          opacity: Math.max(0.92, curMs.opacity),
+        },
+        { skipAutoTrigger: true },
+      );
+      this.setLayerVisibility({
+        terrain: true,
+        landSurface: 'topo_sun',
+        imagery: false,
+        contours: false,
+        streets: true,
+        trails: true,
+        marine: true,
+        terrain3d: this.hasActiveMarineArchive() || this.hasTerrainArchive(),
+        view3d: true,
+      });
+      this.set3dPitch(52, 450);
+      if (this.hasMarineArchive()) {
+        void this.applyAutoMarineDepthRange(true);
+      }
+    }
+    this.enforceOverlayZOrder();
+    this.onViewModeChangeCb?.(this.activeViewMode);
+    return this.activeViewMode;
   }
 
   hasMarineArchive(): boolean {
@@ -1842,12 +2123,12 @@ export class RegionPickerController {
     setReliefThemeMode(this.effectiveReliefTheme());
     this.sync3dSky();
     if (this.map && this.mountedArchives.size > 0) {
-      if (this.map.getSource('nosignal-relief')) {
+      if (this.map.getSource('nosignal-dem')) {
         this.updateLandReliefLayerFast();
         if (this.map.getSource('nosignal-analysis')) {
           this.updateAnalysisLayerFast();
         }
-        if (this.map.getSource('nosignal-marine-relief')) {
+        if (this.map.getLayer('nosignal-marine-relief-layer')) {
           this.updateMarineReliefLayerFast();
         }
         this.applyLayerVisibility();
@@ -2080,20 +2361,24 @@ export class RegionPickerController {
     }
 
     const isDay = this.effectiveReliefTheme() === 'day';
-    // Keep Topo Sun relief visible underneath satellite imagery so non-imagery areas never lose topo relief.
-    setVis('nosignal-relief-layer', this.layerVis.terrain);
-    if (this.map.getLayer('nosignal-relief-layer')) {
+    const hasActiveImagery = Array.from(this.mountedArchives.values()).some(
+      (arch) => arch.tiers.includes('imagery') && !this.layerVis.hiddenArchives.includes(arch.archiveId),
+    );
+    const showLandColorRelief = this.layerVis.terrain && !(showSatellite && hasActiveImagery && this.layerVis.imageryOpacity >= 0.95);
+    setVis('nosignal-color-relief-layer', showLandColorRelief);
+    setVis('nosignal-relief-layer', this.layerVis.terrain && !showSatellite);
+    if (this.map.getLayer('nosignal-color-relief-layer')) {
       const reliefOpacity = effSurface === 'lidar_mono'
         ? (isDay ? 0.98 : 0.95)
         : (isDay ? 0.96 : 0.94);
       try {
-        this.map.setPaintProperty('nosignal-relief-layer', 'raster-opacity', reliefOpacity);
+        this.map.setPaintProperty('nosignal-color-relief-layer', 'color-relief-opacity', reliefOpacity);
       } catch { /* ignore if style transitioning */ }
     }
     setVis('nosignal-dem-hillshade', showSatellite);
     if (this.map.getLayer('nosignal-dem-hillshade')) {
       try {
-        this.map.setPaintProperty('nosignal-dem-hillshade', 'hillshade-exaggeration', 0.55);
+        this.map.setPaintProperty('nosignal-dem-hillshade', 'hillshade-exaggeration', 0.45);
       } catch { /* ignore if style transitioning */ }
     }
 
@@ -2127,38 +2412,37 @@ export class RegionPickerController {
 
     const showMarine = this.layerVis.marine && this.hasActiveMarineArchive();
     setVis('nosignal-marine-relief-layer', showMarine);
+    setVis('nosignal-marine-hillshade-layer', showMarine);
     setVis('nosignal-marine-uhd-coverage', showMarine && this.hasVisibleMarineUhdArchive());
     setVis('nosignal-terrain-uhd-coverage', this.layerVis.terrain && this.hasVisibleTerrainUhdArchive());
-    for (const mlid of [
-      'nosignal-marine-enc-contours',
-      'nosignal-marine-enc-routes',
-      'nosignal-marine-enc-hazards',
-      'nosignal-marine-enc-bridges',
-      'nosignal-marine-enc-atons',
-      'nosignal-marine-enc-places',
-    ]) {
-      setVis(mlid, showMarine);
-    }
     const soundingDensity = normalizeMarineSoundingDensity(this.layerVis.marineSoundingDensity);
-    if (this.map.getLayer('nosignal-marine-enc-soundings')) {
-      setVis('nosignal-marine-enc-soundings', showMarine && soundingDensity !== 'off');
-      try {
-        this.map.setLayoutProperty(
-          'nosignal-marine-enc-soundings',
-          'text-padding',
-          getMarineSoundingPadding(soundingDensity),
-        );
-        this.map.setLayerZoomRange(
-          'nosignal-marine-enc-soundings',
-          getMarineSoundingMinZoom(soundingDensity),
-          24,
-        );
-      } catch { /* ignore if style transitioning */ }
+    for (const mount of this.marineEncMounts.values()) {
+      const archVisible = !this.layerVis.hiddenArchives.includes(mount.archiveId);
+      const encVis = showMarine && archVisible;
+      for (const lid of mount.layerIds) {
+        if (lid === mount.soundingLayerId) {
+          setVis(lid, encVis && soundingDensity !== 'off');
+          if (this.map.getLayer(lid)) {
+            try {
+              this.map.setLayoutProperty(lid, 'text-padding', getMarineSoundingPadding(soundingDensity));
+              this.map.setLayerZoomRange(lid, getMarineSoundingMinZoom(soundingDensity), 24);
+            } catch { /* ignore if style transitioning */ }
+          }
+        } else {
+          setVis(lid, encVis);
+        }
+      }
     }
 
     setVis('companion-trails-casing', this.layerVis.trails);
     setVis('companion-trails-line', this.layerVis.trails);
     setVis('companion-trails-label', this.layerVis.trails);
+    for (const [archId, mount] of this.trailsMvtMounts.entries()) {
+      const tVis = this.layerVis.trails && !this.layerVis.hiddenArchives.includes(archId);
+      for (const lid of mount.layerIds) {
+        setVis(lid, tVis);
+      }
+    }
 
     setVis('companion-footprints-fill', this.layerVis.footprints);
     setVis('companion-footprints-line', this.layerVis.footprints);
@@ -2246,7 +2530,8 @@ export class RegionPickerController {
     if (!this.map) return;
     this.styleReady = false;
     this.pendingOverlaySync = true;
-    this.mountedMarineEncArchiveId = null;
+    this.marineEncMounts.clear();
+    this.trailsMvtMounts.clear();
     const worldZim = this.getOfflineWorldBasemap();
     if (mode === 'online' && !isStrictOfflineAirGap()) {
       this.map.setStyle(OPENFREEMAP_LIBERTY_STYLE_URL);
@@ -3175,7 +3460,7 @@ export class RegionPickerController {
     const terrainOpts: TerrainProtocolOpts[] = [];
     const terrainSigParts: string[] = [];
     const marineBathys: MarineBathymetryOpts[] = [];
-    let marineEncArchive: LoopbackArchiveSummary | null = null;
+    const marineEncArchives: LoopbackArchiveSummary[] = [];
 
     for (const arch of this.mountedArchives.values()) {
       const encId = encodeURIComponent(arch.archiveId);
@@ -3231,6 +3516,8 @@ export class RegionPickerController {
           const s102Max = tz['marine-s102-uhd']?.[1] ?? tz['marine-s102']?.[1] ?? (isUhd ? 17 : 15);
           const baseMin = tz['marine-bathy']?.[0] ?? (isUhd ? s102Min : 0);
           const baseMax = tz['marine-bathy']?.[1] ?? (isUhd ? s102Min : 13);
+          const archCfg = this.archiveMapConfigs.get(arch.archiveId);
+          const terrainEncoding = archCfg?.terrainEncoding ?? 'mapbox';
           marineBathys.push({
             baseUrl: `${this.loopbackBaseUrl}/content/${encId}/`,
             terrainUrl: hasBaseBathy || !isUhd ? 'terrain/{z}/{x}/{y}.webp' : '',
@@ -3242,14 +3529,15 @@ export class RegionPickerController {
             bounds: bounds && bounds.length === 4 ? bounds : [-180, -85, 180, 85],
             uhdCoverageBoxes: arch.uhdCoverageBoxes,
             layerKind: arch.layerKind ?? (isUhd ? 'marine-s102-uhd' : undefined),
+            terrainEncoding,
           });
           terrainSigParts.push(
-            `marine:${arch.archiveId}:${isUhd ? 'uhd' : 'base'}:${baseMin}-${baseMax}/${s102Min}-${s102Max}`,
+            `marine:${arch.archiveId}:${isUhd ? 'uhd' : 'base'}:${terrainEncoding}:${baseMin}-${baseMax}/${s102Min}-${s102Max}`,
           );
         }
-        // Critical ENC guard: never let an additive UHD S-102 overlay clobber base ENC charts.
+        // Collect ALL active ENC marine archives so regional US Gulf & FL Keys packs mount simultaneously above broad packs!
         if (hasEnc) {
-          marineEncArchive = arch;
+          marineEncArchives.push(arch);
         }
       }
       const isTerrainUhd = isTerrainUhdOverlayArchive(arch);
@@ -3295,18 +3583,13 @@ export class RegionPickerController {
       }
 
       if (this.isTrailsArchive(arch) && !archHidden) {
-        if (!this.trailFeaturesByArchive.has(arch.archiveId) && !this.trailFetchInflight.has(arch.archiveId)) {
+        if (
+          !this.trailsMvtMounts.has(arch.archiveId) &&
+          !this.trailFeaturesByArchive.has(arch.archiveId) &&
+          !this.trailFetchInflight.has(arch.archiveId)
+        ) {
           this.trailFetchInflight.add(arch.archiveId);
-          const trailsUrl = `${this.loopbackBaseUrl}/content/${encId}/data/trails_roads.geojson`;
-          void fetch(trailsUrl)
-            .then(async (resp) => {
-              if (!resp.ok) return;
-              const data = (await resp.json()) as { features?: GeoJSON.Feature[] };
-              const feats = Array.isArray(data?.features) ? data.features : [];
-              this.trailFeaturesByArchive.set(arch.archiveId, feats);
-              this.updateTrailsSourceOnly();
-              this.enforceOverlayZOrder();
-            })
+          void this.loadTrailsArchiveSafe(arch)
             .catch(() => { /* optional trails archive */ })
             .finally(() => {
               this.trailFetchInflight.delete(arch.archiveId);
@@ -3321,11 +3604,13 @@ export class RegionPickerController {
         const imgMinZ = arch.tierZooms?.['imagery']?.[0] ?? 0;
         const imgMaxZ = Math.max(arch.tierZooms?.['imagery']?.[1] ?? 13, 13);
         const nonGlobalBounds = bounds && bounds.length === 4 && (bounds[2] - bounds[0]) < 180 ? bounds : undefined;
+        const imgCfg = this.archiveMapConfigs.get(arch.archiveId);
         activeImageryArchives.set(arch.archiveId, {
           baseUrl: `${this.loopbackBaseUrl}/content/${encId}/`,
           minZoom: imgMinZ,
           maxZoom: imgMaxZ,
           bounds: nonGlobalBounds,
+          tileExt: imgCfg?.imageryTileExt,
         });
         if (!this.map.getSource(srcId)) {
           this.map.addSource(srcId, {
@@ -3516,7 +3801,7 @@ export class RegionPickerController {
     const nextSig = terrainSigParts.sort().join('|');
     const needsRebuild =
       nextSig !== this.lastTerrainSignature ||
-      (hasDem && (!this.map.getSource('nosignal-relief') || !this.map.getSource('nosignal-analysis')));
+      (hasDem && (!this.map.getSource('nosignal-dem') || !this.map.getLayer('nosignal-color-relief-layer')));
 
     if (needsRebuild) {
       this.lastTerrainSignature = nextSig;
@@ -3533,21 +3818,31 @@ export class RegionPickerController {
         'nosignal-contours-minor',
         'nosignal-dem-hillshade',
         'nosignal-analysis-layer',
+        'nosignal-marine-hillshade-layer',
         'nosignal-marine-relief-layer',
         'nosignal-relief-layer',
+        'nosignal-color-relief-layer',
       ]) {
         if (this.map.getLayer(lid)) {
           try { this.map.removeLayer(lid); } catch { /* ignore */ }
         }
       }
-      for (const sid of ['nosignal-contours', 'nosignal-dem', 'nosignal-analysis', 'nosignal-marine-relief', 'nosignal-relief']) {
+      for (const sid of [
+        'nosignal-contours',
+        'nosignal-dem',
+        'nosignal-relief-dem',
+        'nosignal-marine-dem',
+        'nosignal-analysis',
+        'nosignal-marine-relief',
+        'nosignal-relief',
+      ]) {
         if (this.map.getSource(sid)) {
           try { this.map.removeSource(sid); } catch { /* ignore */ }
         }
       }
     }
 
-    if (hasDem && !this.map.getSource('nosignal-relief')) {
+    if (hasDem && !this.map.getSource('nosignal-dem')) {
       const allBounds: Array<[number, number, number, number]> = terrainOpts.map((o) => o.bounds);
       for (const mb of marineBathys) allBounds.push(mb.bounds);
       const uW = Math.max(-180, Math.min(...allBounds.map((b) => b[0])));
@@ -3583,42 +3878,103 @@ export class RegionPickerController {
       })();
 
       const effSurface = this.getEffectiveLandSurface();
+      const landMode: LandMode = effSurface === 'lidar_mono' ? 'lidar_mono' : 'topo_sun';
+      this.lastLandReliefMode = landMode;
+      this.lastLandReliefLandOnly = hasMarine;
+
+      const marineBathyScale = hasMarine ? this.getMarineDemBathyScale() : undefined;
+      const demCfg = resolveDemSourceConfig({
+        terrainEncoding: marineBathys.some((mb) => mb.terrainEncoding === 'rgba-cm-v2') ? 'rgba-cm-v2' : 'mapbox',
+      });
+      const makeDemSpec = (
+        bounds: [number, number, number, number],
+        minzoom: number,
+        maxzoom: number,
+      ): maplibregl.RasterDEMSourceSpecification =>
+        demCfg.maplibreEncoding === 'custom'
+          ? {
+              type: 'raster-dem',
+              encoding: 'custom',
+              redFactor: demCfg.redFactor,
+              greenFactor: demCfg.greenFactor,
+              blueFactor: demCfg.blueFactor,
+              baseShift: demCfg.maplibreBaseShift,
+              tiles: [buildTerrainDemUrl('1m', this.reliefVersion, marineBathyScale)],
+              tileSize: 256,
+              minzoom,
+              maxzoom,
+              bounds,
+            }
+          : {
+              type: 'raster-dem',
+              encoding: 'mapbox',
+              tiles: [buildTerrainDemUrl('1m', this.reliefVersion, marineBathyScale)],
+              tileSize: 256,
+              minzoom,
+              maxzoom,
+              bounds,
+            };
+
+      this.map.addSource('nosignal-dem', makeDemSpec(unionBounds, globalMinZ, globalMaxZ));
+      const addedDem = this.map.getSource('nosignal-dem') as unknown as { setPremultiplyAlpha?: (v: boolean) => void } | undefined;
+      addedDem?.setPremultiplyAlpha?.(false);
+
+      // Dedicated relief DEM source avoids MapLibre 6.23.1 `same source for color-relief and 3D terrain` warning
+      // and clamps minzoom >= 6 so zoomed-out continental views never paint dark blocks!
+      const landBounds: [number, number, number, number] =
+        terrainOpts.length > 0
+          ? [
+              Math.max(-180, Math.min(...terrainOpts.map((o) => o.bounds[0]))),
+              Math.max(-85, Math.min(...terrainOpts.map((o) => o.bounds[1]))),
+              Math.min(180, Math.max(...terrainOpts.map((o) => o.bounds[2]))),
+              Math.min(85, Math.max(...terrainOpts.map((o) => o.bounds[3]))),
+            ]
+          : unionBounds;
+      const reliefMinZ = Math.max(6, Math.min(globalMinZ, globalMaxZ));
+      this.map.addSource('nosignal-relief-dem', makeDemSpec(landBounds, reliefMinZ, globalMaxZ));
+      const addedReliefDem = this.map.getSource('nosignal-relief-dem') as unknown as { setPremultiplyAlpha?: (v: boolean) => void } | undefined;
+      addedReliefDem?.setPremultiplyAlpha?.(false);
+
+      // MapLibre GL JS 6.23.1 native GPU color-relief + multidirectional hillshade (ZERO CPU hillshade worker!)
       const reliefOpacity = effSurface === 'lidar_mono'
         ? (reliefTheme === 'day' ? 0.98 : 0.95)
         : (reliefTheme === 'day' ? 0.96 : 0.94);
 
-      this.map.addSource('nosignal-relief', {
-        type: 'raster',
-        tiles: [this.buildLandReliefTileUrl()],
-        tileSize: 256,
-        minzoom: globalMinZ,
-        maxzoom: globalMaxZ,
-        bounds: unionBounds,
-      });
+      this.map.addLayer(
+        {
+          id: 'nosignal-color-relief-layer',
+          type: 'color-relief',
+          source: 'nosignal-relief-dem',
+          paint: {
+            'color-relief-color': buildNativeColorReliefExpression({
+              mode: landMode,
+              themeMode: reliefTheme,
+              minElevM: this.layerVis.elevBandMinM,
+              maxElevM: this.layerVis.elevBandMaxM,
+              waterOnly: false,
+            }) as unknown as maplibregl.ExpressionSpecification,
+            'color-relief-opacity': reliefOpacity,
+          },
+        } as unknown as maplibregl.LayerSpecification,
+        reliefBeforeId,
+      );
 
       this.map.addLayer(
         {
           id: 'nosignal-relief-layer',
-          type: 'raster',
-          source: 'nosignal-relief',
-          paint: {
-            'raster-opacity': reliefOpacity,
-            'raster-fade-duration': 0,
-          },
+          type: 'hillshade',
+          source: 'nosignal-relief-dem',
+          paint: buildNativeHillshadePaint({
+            method: 'multidirectional',
+            azimuthDeg: 315,
+            altitudeDeg: this.layerVis.landSunElevationDeg || 26,
+            exaggeration: Math.min(1.0, (this.layerVis.landReliefExag || 2.6) * 0.25),
+            themeMode: reliefTheme,
+            multiDir: true,
+          }) as unknown as maplibregl.HillshadeLayerSpecification['paint'],
         },
         reliefBeforeId,
       );
-
-      const marineBathyScale = hasMarine ? this.getMarineDemBathyScale() : undefined;
-      this.map.addSource('nosignal-dem', {
-        type: 'raster-dem',
-        encoding: 'mapbox',
-        tiles: [buildTerrainDemUrl('1m', this.reliefVersion, marineBathyScale)],
-        tileSize: 256,
-        minzoom: globalMinZ,
-        maxzoom: globalMaxZ,
-        bounds: unionBounds,
-      });
 
       const overlayBefore =
         this.findFirstBasemapRoadOrLabelLayerId() ??
@@ -3628,14 +3984,15 @@ export class RegionPickerController {
         {
           id: 'nosignal-dem-hillshade',
           type: 'hillshade',
-          source: 'nosignal-dem',
-          paint: {
-            'hillshade-exaggeration': 0.45,
-            'hillshade-illumination-direction': 315,
-            'hillshade-shadow-color': '#0b1410',
-            'hillshade-highlight-color': '#fff5df',
-            'hillshade-accent-color': '#1f362c',
-          },
+          source: 'nosignal-relief-dem',
+          paint: buildNativeHillshadePaint({
+            method: 'multidirectional',
+            azimuthDeg: 315,
+            altitudeDeg: 35,
+            exaggeration: 0.45,
+            themeMode: reliefTheme,
+            multiDir: true,
+          }) as unknown as maplibregl.HillshadeLayerSpecification['paint'],
         },
         overlayBefore,
       );
@@ -3746,28 +4103,51 @@ export class RegionPickerController {
         const mE = Math.min(180, Math.max(...marineBathys.map((mb) => mb.bounds[2])));
         const mN = Math.min(85, Math.max(...marineBathys.map((mb) => mb.bounds[3])));
         const marineUnionBounds: [number, number, number, number] = [mW, mS, mE, mN];
-        this.map.addSource('nosignal-marine-relief', {
-          type: 'raster',
-          tiles: [this.buildMarineReliefTileUrl()],
-          tileSize: 256,
-          minzoom: marineMinZ,
-          maxzoom: marineMaxZ,
-          bounds: marineUnionBounds,
-        });
+        const mMinZ = Math.max(6, Math.min(marineMinZ, marineMaxZ || 15));
+        const mMaxZ = Math.max(mMinZ, marineMaxZ || 15);
+        this.map.addSource('nosignal-marine-dem', makeDemSpec(marineUnionBounds, mMinZ, mMaxZ));
+        const addedMarineDem = this.map.getSource('nosignal-marine-dem') as unknown as { setPremultiplyAlpha?: (v: boolean) => void } | undefined;
+        addedMarineDem?.setPremultiplyAlpha?.(false);
+
         this.map.addLayer(
           {
             id: 'nosignal-marine-relief-layer',
-            type: 'raster',
-            source: 'nosignal-marine-relief',
+            type: 'color-relief',
+            source: 'nosignal-marine-dem',
             paint: {
-              'raster-opacity': ms.opacity,
-              'raster-fade-duration': 0,
+              'color-relief-color': buildNativeColorReliefExpression({
+                mode: 'topo_sun',
+                themeMode: reliefTheme,
+                minElevM: 0,
+                maxElevM: 100,
+                waterOnly: true,
+                marinePalette: ms.palette,
+                marineMinDepthM: ms.minDepthM,
+                marineMaxDepthM: ms.maxDepthM,
+              }) as unknown as maplibregl.ExpressionSpecification,
+              'color-relief-opacity': ms.opacity,
             },
+          } as unknown as maplibregl.LayerSpecification,
+          overlayBefore,
+        );
+        this.map.addLayer(
+          {
+            id: 'nosignal-marine-hillshade-layer',
+            type: 'hillshade',
+            source: 'nosignal-marine-dem',
+            paint: buildNativeHillshadePaint({
+              method: ms.multiDir ? 'multidirectional' : 'igor',
+              azimuthDeg: ms.sunAzimuthDeg,
+              altitudeDeg: ms.sunElevationDeg,
+              exaggeration: Math.min(0.75, ms.exaggeration * 0.16),
+              themeMode: reliefTheme,
+              multiDir: ms.multiDir,
+            }) as unknown as maplibregl.HillshadeLayerSpecification['paint'],
           },
           overlayBefore,
         );
       }
-    } else if (hasDem && this.map.getSource('nosignal-relief')) {
+    } else if (hasDem && this.map.getSource('nosignal-dem')) {
       const effSurface = this.getEffectiveLandSurface();
       const expectedMode: 'topo_sun' | 'lidar_mono' = effSurface === 'lidar_mono' ? 'lidar_mono' : 'topo_sun';
       if (expectedMode !== this.lastLandReliefMode || hasMarine !== this.lastLandReliefLandOnly) {
@@ -3775,111 +4155,159 @@ export class RegionPickerController {
       }
     }
 
-    if (marineEncArchive && this.mountedMarineEncArchiveId !== marineEncArchive.archiveId) {
-      const encId = encodeURIComponent(marineEncArchive.archiveId);
-      const tpl = `${this.loopbackBaseUrl}/content/${encId}/tiles/{z}/{x}/{y}.pbf`;
-      const maxEncZ = marineEncArchive.tierZooms?.['marine-enc']?.[1] ?? 15;
-      for (const lid of [
-        'nosignal-marine-enc-contours',
-        'nosignal-marine-enc-routes',
-        'nosignal-marine-enc-hazards',
-        'nosignal-marine-enc-bridges',
-        'nosignal-marine-enc-atons',
-        'nosignal-marine-enc-soundings',
-        'nosignal-marine-enc-places',
-      ]) {
-        if (this.map.getLayer(lid)) {
-          try { this.map.removeLayer(lid); } catch { /* ignore */ }
-        }
-      }
-      if (this.map.getSource('nosignal-marine-enc')) {
-        try { this.map.removeSource('nosignal-marine-enc'); } catch { /* ignore */ }
-      }
-      this.map.addSource('nosignal-marine-enc', {
-        type: 'vector',
-        tiles: [tpl],
-        minzoom: 0,
-        maxzoom: maxEncZ,
-        ...(marineEncArchive.bounds && marineEncArchive.bounds.length === 4
-          ? { bounds: marineEncArchive.bounds }
-          : {}),
+    // Composite Multi-MarineZIM ENC Mounting: sort largest-bbox-first -> smallest-bbox-on-top
+    // so regional US Gulf & FL Keys NOAA ENC charts draw crisply above broad continental packs!
+    const bboxArea = (b?: [number, number, number, number]): number =>
+      b && b.length === 4 ? Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]) : Number.POSITIVE_INFINITY;
+    const sortedEncs = [...marineEncArchives].sort(
+      (a, b) => bboxArea(b.bounds) - bboxArea(a.bounds) || a.archiveId.localeCompare(b.archiveId),
+    );
+    const encSpecs = sortedEncs.map((arch, idx) => {
+      const isMostRegional = idx === sortedEncs.length - 1;
+      const safeSlug = arch.archiveId.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const prefix = isMostRegional ? 'nosignal-marine-enc' : `nosignal-marine-enc-${safeSlug}`;
+      return { arch, prefix, sourceId: prefix };
+    });
+    const encNeedsRebuild =
+      encSpecs.length !== this.marineEncMounts.size ||
+      encSpecs.some((s) => {
+        const cur = this.marineEncMounts.get(s.arch.archiveId);
+        return !cur || cur.sourceId !== s.sourceId || !this.map?.getSource(s.sourceId);
       });
-      this.map.addLayer({
-        id: 'nosignal-marine-enc-contours',
-        type: 'line',
-        source: 'nosignal-marine-enc',
-        'source-layer': 'depth_contours',
-        paint: { 'line-color': 'rgba(224,242,254,0.78)', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 14, 1.4] },
-      });
-      this.map.addLayer({
-        id: 'nosignal-marine-enc-routes',
-        type: 'line',
-        source: 'nosignal-marine-enc',
-        'source-layer': 'routes_fairways',
-        paint: { 'line-color': '#e879f9', 'line-width': 1.8, 'line-dasharray': [4, 3], 'line-opacity': 0.85 },
-      });
-      this.map.addLayer({
-        id: 'nosignal-marine-enc-hazards',
-        type: 'circle',
-        source: 'nosignal-marine-enc',
-        'source-layer': 'hazards',
-        minzoom: 12,
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 14, 4.5],
-          'circle-color': 'rgba(239,68,68,0.28)',
-          'circle-stroke-color': '#f87171',
-          'circle-stroke-width': 1.5,
-        },
-      });
-      this.map.addLayer({
-        id: 'nosignal-marine-enc-bridges',
-        type: 'line',
-        source: 'nosignal-marine-enc',
-        'source-layer': 'bridges_overhead',
-        minzoom: 11,
-        paint: { 'line-color': '#f59e0b', 'line-width': 2.8, 'line-opacity': 0.92 },
-      });
-      this.map.addLayer({
-        id: 'nosignal-marine-enc-atons',
-        type: 'circle',
-        source: 'nosignal-marine-enc',
-        'source-layer': 'atons',
-        minzoom: 12,
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 14, 4.5],
-          'circle-color': ['match', ['to-string', ['coalesce', ['get', 'COLOUR'], '']], '3', '#ef4444', '4', '#22c55e', '6', '#facc15', '#fb923c'],
-          'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': 1.3,
-        },
-      });
+
+    if (encNeedsRebuild) {
+      this.teardownMarineEncMounts();
+
       const soundingDensity = normalizeMarineSoundingDensity(this.layerVis.marineSoundingDensity);
-      this.map.addLayer({
-        id: 'nosignal-marine-enc-soundings',
-        type: 'symbol',
-        source: 'nosignal-marine-enc',
-        'source-layer': 'soundings',
-        minzoom: getMarineSoundingMinZoom(soundingDensity),
-        layout: {
-          visibility: this.layerVis.marine && this.hasActiveMarineArchive() && soundingDensity !== 'off' ? 'visible' : 'none',
-          'text-field': buildMarineSoundingTextField(this.layerVis.marineDepthUnit ?? 'ft'),
-          'text-size': 10.5,
-          'symbol-sort-key': buildMarineSoundingSortKey(),
-          'text-padding': getMarineSoundingPadding(soundingDensity),
-          'text-allow-overlap': false,
-          'text-ignore-placement': false,
-        },
-        paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(6,14,28,0.9)', 'text-halo-width': 1.5 },
-      });
-      this.map.addLayer({
-        id: 'nosignal-marine-enc-places',
-        type: 'symbol',
-        source: 'nosignal-marine-enc',
-        'source-layer': 'places',
-        minzoom: 10,
-        layout: { 'text-field': ['coalesce', ['get', 'name'], ''], 'text-size': 11, 'text-offset': [0, 0.8] },
-        paint: { 'text-color': '#f8fafc', 'text-halo-color': 'rgba(15,23,42,0.92)', 'text-halo-width': 1.4 },
-      });
-      this.mountedMarineEncArchiveId = marineEncArchive.archiveId;
+      const depthUnit = this.layerVis.marineDepthUnit ?? 'ft';
+      for (const { arch, prefix, sourceId } of encSpecs) {
+        for (const suffix of ['contours', 'contour-labels', 'routes', 'hazards', 'bridges', 'atons', 'soundings', 'places']) {
+          const staleLid = `${prefix}-${suffix}`;
+          if (this.map.getLayer(staleLid)) {
+            try { this.map.removeLayer(staleLid); } catch { /* ignore */ }
+          }
+        }
+        if (this.map.getSource(sourceId)) {
+          try { this.map.removeSource(sourceId); } catch { /* ignore */ }
+        }
+        const encId = encodeURIComponent(arch.archiveId);
+        const encCfg = this.archiveMapConfigs.get(arch.archiveId);
+        const relVecTpl = (encCfg?.vectorUrl ?? 'tiles/{z}/{x}/{y}.pbf').replace(/^\/+/, '');
+        const tpl = `${this.loopbackBaseUrl}/content/${encId}/${relVecTpl}`;
+        const isMlt = encCfg?.vectorEncoding === 'mlt' || /\.mlt(?:$|[?#])/i.test(relVecTpl);
+        const maxEncZ = arch.tierZooms?.['marine-enc']?.[1] ?? 15;
+        this.map.addSource(sourceId, {
+          type: 'vector',
+          tiles: [tpl],
+          ...(isMlt ? { encoding: 'mlt' as const } : {}),
+          minzoom: 0,
+          maxzoom: maxEncZ,
+          ...(arch.bounds && arch.bounds.length === 4 ? { bounds: arch.bounds } : {}),
+        });
+        const layerIds: string[] = [];
+        const pushLayer = (spec: maplibregl.LayerSpecification): string => {
+          this.map!.addLayer(spec);
+          layerIds.push(spec.id);
+          return spec.id;
+        };
+        pushLayer({
+          id: `${prefix}-contours`,
+          type: 'line',
+          source: sourceId,
+          'source-layer': 'depth_contours',
+          paint: { 'line-color': 'rgba(224,242,254,0.86)', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.9, 14, 1.5] },
+        });
+        const contourLabelLayerId = pushLayer({
+          id: `${prefix}-contour-labels`,
+          type: 'symbol',
+          source: sourceId,
+          'source-layer': 'depth_contours',
+          minzoom: 11,
+          layout: {
+            'symbol-placement': 'line',
+            'symbol-spacing': 260,
+            'text-field': buildMarineContourTextField(depthUnit),
+            'text-size': 10,
+            'text-max-angle': 30,
+          },
+          paint: { 'text-color': '#e0f2fe', 'text-halo-color': 'rgba(6,14,28,0.92)', 'text-halo-width': 1.4 },
+        });
+        pushLayer({
+          id: `${prefix}-routes`,
+          type: 'line',
+          source: sourceId,
+          'source-layer': 'routes_fairways',
+          paint: { 'line-color': '#e879f9', 'line-width': 1.8, 'line-dasharray': [4, 3], 'line-opacity': 0.85 },
+        });
+        pushLayer({
+          id: `${prefix}-hazards`,
+          type: 'circle',
+          source: sourceId,
+          'source-layer': 'hazards',
+          minzoom: 12,
+          paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 14, 4.5],
+            'circle-color': 'rgba(239,68,68,0.28)',
+            'circle-stroke-color': '#f87171',
+            'circle-stroke-width': 1.5,
+          },
+        });
+        pushLayer({
+          id: `${prefix}-bridges`,
+          type: 'line',
+          source: sourceId,
+          'source-layer': 'bridges_overhead',
+          minzoom: 11,
+          paint: { 'line-color': '#f59e0b', 'line-width': 2.8, 'line-opacity': 0.92 },
+        });
+        pushLayer({
+          id: `${prefix}-atons`,
+          type: 'circle',
+          source: sourceId,
+          'source-layer': 'atons',
+          minzoom: 12,
+          paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 14, 4.5],
+            'circle-color': ['match', ['to-string', ['coalesce', ['get', 'COLOUR'], '']], '3', '#ef4444', '4', '#22c55e', '6', '#facc15', '#fb923c'],
+            'circle-stroke-color': '#ffffff',
+            'circle-stroke-width': 1.3,
+          },
+        });
+        const soundingLayerId = pushLayer({
+          id: `${prefix}-soundings`,
+          type: 'symbol',
+          source: sourceId,
+          'source-layer': 'soundings',
+          minzoom: getMarineSoundingMinZoom(soundingDensity),
+          layout: {
+            visibility: this.layerVis.marine && this.hasActiveMarineArchive() && soundingDensity !== 'off' ? 'visible' : 'none',
+            'text-field': buildMarineSoundingTextField(depthUnit),
+            'text-size': 11,
+            'symbol-sort-key': buildMarineSoundingSortKey(),
+            'text-padding': getMarineSoundingPadding(soundingDensity),
+            'text-allow-overlap': false,
+            'text-ignore-placement': false,
+          },
+          paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(6,14,28,0.92)', 'text-halo-width': 1.6 },
+        });
+        pushLayer({
+          id: `${prefix}-places`,
+          type: 'symbol',
+          source: sourceId,
+          'source-layer': 'places',
+          minzoom: 10,
+          layout: { 'text-field': ['coalesce', ['get', 'name'], ''], 'text-size': 11, 'text-offset': [0, 0.8] },
+          paint: { 'text-color': '#f8fafc', 'text-halo-color': 'rgba(15,23,42,0.92)', 'text-halo-width': 1.4 },
+        });
+        this.marineEncMounts.set(arch.archiveId, {
+          archiveId: arch.archiveId,
+          sourceId,
+          prefix,
+          layerIds,
+          soundingLayerId,
+          contourLabelLayerId,
+        });
+      }
     }
 
     this.updateFootprintsSourceOnly();
@@ -3895,6 +4323,131 @@ export class RegionPickerController {
 
   private isTrailsArchive(arch: LoopbackArchiveSummary): boolean {
     return arch.tiers.includes('trails') || /_trails_/i.test(arch.filename);
+  }
+
+  private async loadTrailsArchiveSafe(arch: LoopbackArchiveSummary): Promise<void> {
+    if (!this.map || !this.loopbackBaseUrl) return;
+    const encId = encodeURIComponent(arch.archiveId);
+    const baseDir = `${this.loopbackBaseUrl}/content/${encId}/`;
+
+    let cfg: {
+      sources?: { tiles?: string; vector?: string; trails?: string };
+      counts?: { hiking_trails?: number; fire_roads?: number; highways?: number };
+      bounds?: [number, number, number, number];
+      minZoom?: number;
+      maxZoom?: number;
+    } = {};
+    try {
+      const cfgResp = await fetch(`${baseDir}map-config.json`, { cache: 'no-store' });
+      if (cfgResp.ok) {
+        cfg = (await cfgResp.json()) as typeof cfg;
+      }
+    } catch { /* fallback to GeoJSON probe */ }
+
+    const cfgTotal =
+      (cfg.counts?.hiking_trails ?? 0) +
+      (cfg.counts?.fire_roads ?? 0) +
+      (cfg.counts?.highways ?? 0);
+
+    // 1. Prefer lightweight MVT vector tiles whenever published — prevents 460 MB GeoJSON OOM crash on mobile WebView!
+    const tilesRel = cfg.sources?.tiles ?? cfg.sources?.vector;
+    if (tilesRel && /\.(pbf|mvt)(\?|$)/i.test(tilesRel)) {
+      const tpl = new URL(tilesRel, baseDir).href
+        .replace(/%7Bz%7D/gi, '{z}')
+        .replace(/%7Bx%7D/gi, '{x}')
+        .replace(/%7By%7D/gi, '{y}');
+      const safeSlug = arch.archiveId.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const sourceId = `zim-${safeSlug}-trails-mvt`;
+      if (this.map && !this.map.getSource(sourceId)) {
+        const bounds = cfg.bounds ?? arch.bounds;
+        this.map.addSource(sourceId, {
+          type: 'vector',
+          tiles: [tpl],
+          minzoom: typeof cfg.minZoom === 'number' ? cfg.minZoom : 6,
+          maxzoom: typeof cfg.maxZoom === 'number' ? cfg.maxZoom : 14,
+          ...(bounds && bounds.length === 4 ? { bounds } : {}),
+        });
+        const vis = this.layerVis.trails && !this.layerVis.hiddenArchives.includes(arch.archiveId) ? 'visible' : 'none';
+        const layerIds: string[] = [];
+        const addLyr = (
+          suffix: string,
+          filter: maplibregl.FilterSpecification,
+          paint: Record<string, unknown>,
+        ) => {
+          const lid = `${sourceId}-${suffix}`;
+          this.map!.addLayer({
+            id: lid,
+            type: 'line',
+            source: sourceId,
+            'source-layer': 'trails',
+            filter,
+            layout: { visibility: vis, 'line-cap': 'round', 'line-join': 'round' },
+            paint,
+          } as maplibregl.LayerSpecification);
+          layerIds.push(lid);
+        };
+        addLyr('highway-casing', ['==', ['get', 'kind'], 'highway'], { 'line-color': '#14181c', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 14, 4.2], 'line-opacity': 0.78 });
+        addLyr('highway', ['==', ['get', 'kind'], 'highway'], { 'line-color': '#f3e6c8', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 14, 2.6], 'line-opacity': 0.92 });
+        addLyr('fireroad-casing', ['==', ['get', 'kind'], 'fire_road'], { 'line-color': '#1a1209', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.9, 14, 3.6], 'line-opacity': 0.75 });
+        addLyr('fireroad', ['==', ['get', 'kind'], 'fire_road'], { 'line-color': '#f59e0b', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.0, 14, 2.2], 'line-dasharray': [4, 2], 'line-opacity': 0.92 });
+        addLyr('path-casing', ['==', ['get', 'kind'], 'trail'], { 'line-color': '#1c0d07', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.7, 14, 3.0], 'line-opacity': 0.72 });
+        addLyr('path', ['==', ['get', 'kind'], 'trail'], { 'line-color': '#ff6b35', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.0, 14, 2.0], 'line-dasharray': [2, 2], 'line-opacity': 0.95 });
+        this.trailsMvtMounts.set(arch.archiveId, { sourceId, layerIds });
+        this.mountedTrailsFeatureCounts.set(arch.archiveId, cfgTotal);
+        this.enforceOverlayZOrder();
+      }
+      return;
+    }
+
+    // 2. Fallback to GeoJSON ONLY when bounded safely below 15 MB (Content-Length + streaming byte cap, zero HEAD 501s)
+    if (cfgTotal > MAX_MOBILE_TRAILS_FEATURES) {
+      return;
+    }
+    const trailsRel = cfg.sources?.trails ?? 'data/trails_roads.geojson';
+    const trailsUrl = new URL(trailsRel, baseDir).href;
+    const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const resp = await fetch(trailsUrl, ac ? { signal: ac.signal } : undefined);
+    if (!resp.ok) return;
+    const cl = Number(resp.headers.get('content-length') ?? '');
+    if (Number.isFinite(cl) && cl > MAX_MOBILE_TRAILS_GEOJSON_BYTES) {
+      try {
+        ac?.abort();
+        await resp.body?.cancel();
+      } catch { /* ignore */ }
+      return;
+    }
+    let data: { features?: GeoJSON.Feature[] } | null = null;
+    if (resp.body && typeof resp.body.getReader === 'function') {
+      const reader = resp.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        total += value.byteLength;
+        if (total > MAX_MOBILE_TRAILS_GEOJSON_BYTES) {
+          ac?.abort();
+          await reader.cancel().catch(() => {});
+          return;
+        }
+        chunks.push(value);
+      }
+      const merged = new Uint8Array(total);
+      let off = 0;
+      for (const c of chunks) {
+        merged.set(c, off);
+        off += c.byteLength;
+      }
+      data = JSON.parse(new TextDecoder('utf-8').decode(merged)) as { features?: GeoJSON.Feature[] };
+    } else {
+      data = (await resp.json()) as { features?: GeoJSON.Feature[] };
+    }
+    const feats = Array.isArray(data?.features) ? data.features : [];
+    this.trailFeaturesByArchive.set(arch.archiveId, feats);
+    this.mountedTrailsFeatureCounts.set(arch.archiveId, feats.length);
+    this.updateTrailsSourceOnly();
+    this.enforceOverlayZOrder();
   }
 
   private updateTrailsSourceOnly(): void {
@@ -4045,185 +4598,77 @@ export class RegionPickerController {
     if (!this.map) return;
     const layers = this.map.getStyle()?.layers ?? [];
     if (layers.length === 0) return;
-    const basemapIds = layers
-      .map((l) => l.id)
-      .filter((id) => id === 'loopback-world-basemap-layer' || /^zim-.*-basemap-layer$/.test(id));
-    const imageryIds = layers
-      .map((l) => l.id)
-      .filter((id) => /^zim-.*-(?:imagery|rf-clutter)-layer$/.test(id));
-    // Group StreetZIM layers by semantic role across ALL mounted states so State B's
-    // water/casing never paints over State A's roads or labels on shared border tiles.
-    const streetRoleOrder = [
-      'water',
-      'waterway-casing',
-      'waterway',
-      'roads-casing',
-      'roads',
-      'road-labels',
-      'place-labels',
-    ] as const;
-    const streetIds: string[] = [];
-    for (const role of streetRoleOrder) {
-      const re = new RegExp(`^zim-.*-streets-${role}$`);
-      for (const l of layers) {
-        if (re.test(l.id)) streetIds.push(l.id);
+
+    // Canonical bottom -> top rank matching Desktop Viewer v0.1.4:
+    // Basemap (10) -> Land GPU Color-Relief (19) & Hillshade (21) -> Analysis (24) ->
+    // Imagery (30) & RF Clutter (32) -> Topo Contours (35-37) -> Flat Street Water (48) ->
+    // HERO S-102 Marine Bathymetry (51) -> Street Waterways/Roads/Buildings (52-55) ->
+    // Multi-MarineZIM ENC Vectors (58) & Soundings/Contour Labels (59) ->
+    // Trails GeoJSON & MVT (60) -> Street Road & Place Labels (70-72) ->
+    // Footprints, KML, CoT, Tactical Tools & AOI Picker (80-95).
+    const rankOf = (id: string): number => {
+      if (id === 'background' || id === 'bg-dark') return 0;
+      if (id === 'loopback-world-basemap-layer' || /^zim-.*-basemap-layer$/.test(id) || id === 'online-osm-layer' || id.startsWith('basemap-')) return 10;
+      if (id === 'nosignal-color-relief-layer') return 19;
+      if (id === 'nosignal-relief-layer') return 21;
+      if (id === 'nosignal-analysis-layer') return 24;
+      if (/^zim-.*-imagery-layer$/.test(id)) {
+        const archiveId = id.slice('zim-'.length, -'-imagery-layer'.length);
+        const cfg = this.archiveMapConfigs.get(archiveId);
+        return resolveImageryLayerRank({
+          priorityRank: cfg?.imageryPriorityRank,
+          tier: cfg?.imageryTier,
+          layerType: cfg?.imageryLayerType,
+          layerId: id,
+        });
       }
-    }
-    const topOverlayIds = [
-      ...streetIds,
-      'nosignal-terrain-uhd-coverage',
-      'nosignal-marine-uhd-coverage',
-      'nosignal-marine-enc-contours',
-      'nosignal-marine-enc-routes',
-      'nosignal-marine-enc-hazards',
-      'nosignal-marine-enc-bridges',
-      'nosignal-marine-enc-atons',
-      'nosignal-marine-enc-soundings',
-      'nosignal-marine-enc-places',
-      'companion-trails-casing',
-      'companion-trails-line',
-      'companion-trails-label',
-      'companion-footprints-fill',
-      'companion-footprints-line',
-      'picker-bullseye-fill',
-      'picker-bullseye-rings',
-      'picker-aoi-fill',
-      'picker-aoi-line',
-      'picker-draft-line',
-      'companion-kml-polygons',
-      'companion-kml-lines',
-      'companion-kml-points',
-      'companion-cot-points',
-      'tactical-viewshed-layer',
-      'tactical-viewshed-horizon',
-      'tactical-viewshed-observer',
-      'tactical-route-casing',
-      'tactical-route-line',
-      'tactical-route-wp',
-      'tactical-route-wp-label',
-      'tactical-los-line-casing',
-      'tactical-los-line',
-      'tactical-los-points',
-      'tactical-los-labels',
-    ];
-
-    const bmWaterId = this.findFirstBasemapWaterLayerId();
-    const bmRoadOrLabelId = this.findFirstBasemapRoadOrLabelLayerId();
-    const firstTopOverlayId = topOverlayIds.find((id) => this.map?.getLayer(id));
-    const reliefAnchor = bmWaterId ?? bmRoadOrLabelId ?? firstTopOverlayId ?? 'companion-trails-casing';
-    const imageryAnchor = bmRoadOrLabelId ?? firstTopOverlayId ?? 'companion-trails-casing';
-
-    const moveBeforeSafe = (id: string, beforeId?: string): void => {
-      if (!this.map?.getLayer(id)) return;
-      const target = beforeId && beforeId !== id && this.map.getLayer(beforeId) ? beforeId : undefined;
-      try {
-        this.map.moveLayer(id, target);
-      } catch { /* ignore during style transition */ }
+      if (id === 'nosignal-dem-hillshade') return 32;
+      if (/^zim-.*-rf-clutter-layer$/.test(id)) return 33;
+      if (id === 'nosignal-contours-minor') return 35;
+      if (id === 'nosignal-contours-index') return 36;
+      if (id === 'nosignal-contours-label') return 37;
+      if (/^zim-.*-streets-water$/.test(id)) return 48;
+      // HERO S-102 shaded bathymetry (`waterOnly: true`): strictly ABOVE imagery & flat water fills,
+      // strictly BELOW roads, buildings, NOAA ENC contours/soundings, trails & labels!
+      if (id === 'nosignal-marine-relief-layer') return 50;
+      if (id === 'nosignal-marine-hillshade-layer') return 51;
+      if (/^zim-.*-streets-waterway/.test(id)) return 52;
+      if (/^zim-.*-streets-roads-casing$/.test(id)) return 53;
+      if (/^zim-.*-streets-roads$/.test(id)) return 54;
+      if (/^zim-.*-streets-buildings/.test(id)) return 55;
+      if (id === 'nosignal-terrain-uhd-coverage' || id === 'nosignal-marine-uhd-coverage') return 56;
+      if (
+        id.startsWith('nosignal-marine-enc') &&
+        (id.endsWith('-contour-labels') || id.endsWith('-soundings') || id.endsWith('-places'))
+      ) {
+        return 59;
+      }
+      if (id.startsWith('nosignal-marine-enc')) return 58;
+      if (id.startsWith('companion-trails-') || /^zim-.*-trails-mvt-/.test(id)) return 60;
+      if (/^zim-.*-streets-road-labels$/.test(id)) return 70;
+      if (/^zim-.*-streets-place-labels$/.test(id)) return 72;
+      if (id.startsWith('companion-footprints-')) return 78;
+      if (id.startsWith('companion-kml-') || id.startsWith('companion-cot-') || id.startsWith('tactical-')) return 85;
+      if (id.startsWith('picker-')) return 92;
+      return 15;
     };
 
-    const idxOf = (id: string | undefined): number => (id ? layers.findIndex((l) => l.id === id) : -1);
-
-    // 0. Check whether opaque world basemap rasters sit strictly below relief / imagery / hillshade / analysis / marine
-    const satIds = [
-      ...imageryIds,
-      'nosignal-dem-hillshade',
-      'nosignal-analysis-layer',
-      'nosignal-contours-minor',
-      'nosignal-contours-index',
-      'nosignal-contours-label',
-      'nosignal-marine-relief-layer',
-    ].filter((id) => this.map?.getLayer(id));
-    const basemapAnchorCandidates = [
-      'nosignal-relief-layer',
-      ...satIds,
-      bmWaterId,
-      bmRoadOrLabelId,
-      firstTopOverlayId,
-    ].filter((id): id is string => Boolean(id && idxOf(id) !== -1));
-    let basemapAnchor: string | undefined;
-    let basemapAnchorIdx = Number.MAX_SAFE_INTEGER;
-    for (const cid of basemapAnchorCandidates) {
-      const ci = idxOf(cid);
-      if (ci !== -1 && ci < basemapAnchorIdx) {
-        basemapAnchorIdx = ci;
-        basemapAnchor = cid;
-      }
-    }
-    const basemapOk =
-      basemapIds.length === 0 ||
-      !basemapAnchor ||
-      basemapIds.every((bid) => {
-        const bi = idxOf(bid);
-        return bi !== -1 && bi < basemapAnchorIdx;
-      });
-
-    // 1. Check whether relief is already below vector water / roads / labels
-    const reliefIdx = idxOf('nosignal-relief-layer');
-    const reliefAnchorIdx = idxOf(reliefAnchor);
-    const reliefOk =
-      reliefIdx === -1 ||
-      (reliefAnchorIdx !== -1 && reliefIdx < reliefAnchorIdx);
-
-    // 2. Check whether imagery + marine relief + hillshade are above relief and below vector roads / labels
-    const imageryAnchorIdx = idxOf(imageryAnchor);
-    let satOk = true;
-    let prevSatIdx = reliefIdx;
-    for (const sid of satIds) {
-      const sIdx = idxOf(sid);
-      if (sIdx === -1) continue;
-      if (sIdx < prevSatIdx || (imageryAnchorIdx !== -1 && sIdx >= imageryAnchorIdx)) {
-        satOk = false;
+    const indexed = layers.map((l, idx) => ({ id: l.id, rank: rankOf(l.id), idx }));
+    let alreadySorted = true;
+    for (let i = 1; i < indexed.length; i++) {
+      if (indexed[i].rank < indexed[i - 1].rank) {
+        alreadySorted = false;
         break;
       }
-      prevSatIdx = sIdx;
     }
+    if (alreadySorted) return;
 
-    // 3. Check whether top overlays are in order at the very top of the style
-    const topPresent = topOverlayIds.filter((id) => this.map?.getLayer(id));
-    let topOk = true;
-    let prevTopIdx = -1;
-    for (const tid of topPresent) {
-      const tIdx = idxOf(tid);
-      if (tIdx < prevTopIdx) {
-        topOk = false;
-        break;
-      }
-      prevTopIdx = tIdx;
-    }
-    if (topPresent.length > 0 && prevTopIdx !== layers.length - 1) {
-      topOk = false;
-    }
-
-    if (basemapOk && reliefOk && satOk && topOk) return;
-
-    if (!reliefOk && reliefIdx !== -1) {
-      moveBeforeSafe('nosignal-relief-layer', reliefAnchor);
-    }
-    if (!satOk && satIds.length > 0) {
-      for (const sid of satIds) {
-        moveBeforeSafe(sid, imageryAnchor);
-      }
-    }
-    if (!basemapOk && basemapIds.length > 0) {
-      // Re-resolve earliest data layer after any relief/sat moves above.
-      const freshLayers = this.map.getStyle()?.layers ?? [];
-      const freshAnchor = freshLayers.find(
-        (l) =>
-          l.id === 'nosignal-relief-layer' ||
-          satIds.includes(l.id) ||
-          l.id === reliefAnchor ||
-          l.id === imageryAnchor ||
-          l.id === firstTopOverlayId,
-      )?.id;
-      if (freshAnchor) {
-        for (const bid of basemapIds) {
-          moveBeforeSafe(bid, freshAnchor);
-        }
-      }
-    }
-    if (!topOk) {
-      for (const tid of topPresent) {
-        moveBeforeSafe(tid);
+    const ordered = [...indexed].sort((a, b) => a.rank - b.rank || a.idx - b.idx);
+    for (const item of ordered) {
+      if (this.map.getLayer(item.id)) {
+        try {
+          this.map.moveLayer(item.id);
+        } catch { /* ignore during style transition */ }
       }
     }
   }

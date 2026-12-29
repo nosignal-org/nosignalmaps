@@ -33,10 +33,14 @@ from tests.visual_qa.assertions import (
     analyze_image_metrics,
     assert_canonical_layer_zorder,
     assert_canvas_not_blank,
+    assert_color_relief_visibility,
     assert_day_mode_guard,
     assert_download_telemetry_and_hot_reload,
+    assert_mobile_ui_parity,
     assert_modes_visually_distinct,
+    assert_no_dark_relief_slab,
     assert_satellite_imagery_visible,
+    assert_standalone_ui_zims_v623,
     assert_topo_contours_and_grid,
     assert_vivid_bathymetry_spectrum,
     assert_zero_ui_overlap,
@@ -71,7 +75,9 @@ DEFAULT_SCENARIOS: tuple[VisualScenario, ...] = (
         caption="Crisp 2D streets & canals with zero relief washout",
         view_mode="streets",
         center=(-82.62, 27.79),
-        zoom=12.6,
+        zoom=7.5,
+        real_center=(-82.62, 27.79),
+        real_zoom=12.6,
         tags=("mode", "2d"),
     ),
     VisualScenario(
@@ -123,12 +129,12 @@ DEFAULT_SCENARIOS: tuple[VisualScenario, ...] = (
 )
 
 
-def _encode_terrarium_png(elev_m: np.ndarray) -> bytes:
-    """Encode a 2D float elevation array (meters) into a 256x256 Mapzen Terrarium RGB PNG."""
-    v = np.clip(elev_m + 32768.0, 0.0, 65535.996)
-    r = np.floor(v / 256.0).astype(np.uint8)
-    g = np.floor(v % 256.0).astype(np.uint8)
-    b = np.floor((v - np.floor(v)) * 256.0).astype(np.uint8)
+def _encode_mapbox_rgb_png(elev_m: np.ndarray) -> bytes:
+    """Encode a 2D float elevation array (meters) into a 256x256 Mapbox Terrain-RGB PNG."""
+    v = np.clip(np.round((elev_m + 10000.0) * 10.0), 0, 16777215).astype(np.uint32)
+    r = ((v >> 16) & 0xFF).astype(np.uint8)
+    g = ((v >> 8) & 0xFF).astype(np.uint8)
+    b = (v & 0xFF).astype(np.uint8)
     rgb = np.stack([r, g, b], axis=-1)
     buf = io.BytesIO()
     Image.fromarray(rgb, mode="RGB").save(buf, format="PNG")
@@ -136,18 +142,18 @@ def _encode_terrarium_png(elev_m: np.ndarray) -> bytes:
 
 
 def _make_synthetic_land_dem_png() -> bytes:
-    """256x256 sloped hill Terrarium DEM (5m..220m) so topo hillshade & contours render richly."""
+    """256x256 sloped hill Mapbox Terrain-RGB DEM (5m..220m) so topo hillshade & contours render richly."""
     yy, xx = np.mgrid[0:256, 0:256].astype(np.float32)
     elev = 20.0 + 180.0 * np.exp(-(((xx - 128.0) ** 2 + (yy - 128.0) ** 2) / (2.0 * 64.0**2)))
     elev += 25.0 * np.sin(xx / 22.0) * np.cos(yy / 22.0)
-    return _encode_terrarium_png(elev)
+    return _encode_mapbox_rgb_png(elev)
 
 
 def _make_synthetic_s102_bathy_png() -> bytes:
-    """256x256 negative-depth S-102 Terrarium bathymetry (-2m..-42m) for vivid spectrum rendering."""
+    """256x256 negative-depth S-102 Mapbox Terrain-RGB bathymetry (-2m..-42m) for vivid spectrum rendering."""
     yy, xx = np.mgrid[0:256, 0:256].astype(np.float32)
     depth = -2.0 - 38.0 * (xx / 255.0) - 6.0 * np.sin(yy / 18.0)
-    return _encode_terrarium_png(depth)
+    return _encode_mapbox_rgb_png(depth)
 
 
 def _make_synthetic_satellite_png() -> bytes:
@@ -312,9 +318,14 @@ def stage_visual_qa_zims(
         if idx.is_file():
             shutil.copy2(idx, zim_dir / idx.name)
 
+    # Also stage optional standalone Topo UI ZIM if present in starter/dist dirs
+    topo_ui = _find_starter_zim("nosignal_ui_topo.zim")
+    if topo_ui is not None and topo_ui.is_file():
+        shutil.copy2(topo_ui, zim_dir / "nosignal_ui_topo.zim")
+
     using_real = False
     if real_zims_dir is not None and real_zims_dir.is_dir():
-        ui_skip = set(starter_names)
+        ui_skip = set(starter_names) | {"nosignal_ui_topo.zim"}
         linked = 0
         for p in sorted(real_zims_dir.glob("*.zim")):
             if p.name in ui_skip:
@@ -565,6 +576,7 @@ def run_visual_qa_suite(
     imagery_http_200 = 0
     page_errors: list[str] = []
     console_errors: list[str] = []
+    console_warnings: list[str] = []
 
     try:
         with _RunningMeshNode(
@@ -580,7 +592,9 @@ def run_visual_qa_suite(
                 import platform as _plat
 
                 launch_args = ["--ignore-gpu-blocklist"]
-                if _plat.system() != "Darwin":
+                if _plat.system() == "Darwin":
+                    launch_args.extend(["--use-gl=angle", "--use-angle=metal"])
+                else:
                     launch_args.extend(
                         [
                             "--use-gl=angle",
@@ -595,7 +609,9 @@ def run_visual_qa_suite(
                 page.on("pageerror", lambda exc: page_errors.append(str(exc)))
                 page.on(
                     "console",
-                    lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
+                    lambda msg: console_errors.append(msg.text)
+                    if msg.type == "error"
+                    else (console_warnings.append(msg.text) if msg.type == "warning" else None),
                 )
 
                 def _on_response(resp: Any) -> None:
@@ -687,6 +703,26 @@ def run_visual_qa_suite(
                         )
                         page.wait_for_timeout(1200)
 
+                    # For Marine S-102, wait for tiles + debounced auto depth range + GPU color-relief re-paint (#657)
+                    if sc.view_mode == "marine" or sc.check_marine_spectrum:
+                        for _ in range(24):
+                            settled = map_frame.evaluate(
+                                """() => {
+                                    const m = window.__TERRAZIM_DEMO__?.map;
+                                    if (!m) return false;
+                                    const loaded = Boolean(m.isStyleLoaded() && m.areTilesLoaded());
+                                    const vis = m.getLayer('terrazim-marine-relief-layer')
+                                        ? (m.getLayoutProperty('terrazim-marine-relief-layer', 'visibility') || 'visible') === 'visible'
+                                        : false;
+                                    return loaded && vis;
+                                }"""
+                            )
+                            if settled:
+                                # Allow debounced applyAutoMarineDepthRange() + GPU color-relief frame repaint to finish
+                                page.wait_for_timeout(1800)
+                                break
+                            page.wait_for_timeout(450)
+
                     png_bytes = page.screenshot()
                     shot_path = (out_dir / f"vqa_{sc.scenario_id}.png") if out_dir else None
                     if shot_path is not None:
@@ -704,6 +740,11 @@ def run_visual_qa_suite(
                         ),
                         assert_canvas_not_blank(png_bytes, label=sc.scenario_id),
                         assert_day_mode_guard(page, map_frame, png_bytes, context_label=sc.scenario_id),
+                        assert_color_relief_visibility(
+                            map_frame,
+                            mode_name=sc.view_mode,
+                            has_imagery=(sc.check_satellite or imagery_http_200 > 0),
+                        ),
                         assert_canonical_layer_zorder(
                             layers,
                             mode_name=sc.view_mode,
@@ -711,6 +752,14 @@ def run_visual_qa_suite(
                         ),
                         assert_zero_ui_overlap(page, map_frame, viewport_label=f"{sc.scenario_id}_{sc.viewport[0]}x{sc.viewport[1]}"),
                     ]
+                    if sc.view_mode in ("streets", "topo", "3d-lidar"):
+                        checks.append(
+                            assert_no_dark_relief_slab(
+                                png_bytes,
+                                label=sc.scenario_id,
+                                min_luma_mean=95.0 if sc.view_mode in ("topo", "3d-lidar") else None,
+                            )
+                        )
 
                     if sc.check_satellite:
                         checks.append(
@@ -757,6 +806,63 @@ def run_visual_qa_suite(
                             },
                         )
                     )
+
+                # Zoomed-out continental/regional dark-box sanity check (z5.2 across ALL 5 modes, #694)
+                page.set_viewport_size({"width": 1440, "height": 900})
+                continental_checks: list[AssertionResult] = []
+                continental_shot_png: bytes | None = None
+                for zmode in ("streets", "topo", "3d-hybrid", "3d-lidar", "marine"):
+                    map_frame.evaluate(
+                        "() => window.__TERRAZIM_DEMO__.map.jumpTo({ center: [-84.0, 28.5], zoom: 5.2, pitch: 0, bearing: 0 })"
+                    )
+                    click_view_mode(page, map_frame, zmode)
+                    page.wait_for_timeout(900)
+                    map_frame.evaluate(
+                        "() => window.__TERRAZIM_DEMO__.map.jumpTo({ center: [-84.0, 28.5], zoom: 5.2, pitch: 0, bearing: 0 })"
+                    )
+                    page.wait_for_timeout(600)
+                    z_png = page.screenshot()
+                    continental_checks.append(
+                        assert_no_dark_relief_slab(
+                            z_png,
+                            label=f"continental_z5_{zmode}",
+                            max_dark_forest=0.15,
+                            max_midnight_ocean=0.15,
+                        )
+                    )
+                    continental_checks.append(
+                        assert_color_relief_visibility(
+                            map_frame,
+                            mode_name=zmode,
+                            has_imagery=(imagery_http_200 > 0),
+                        )
+                    )
+                    if zmode == "marine":
+                        continental_shot_png = z_png
+                if continental_shot_png is not None:
+                    c_shot_path = (out_dir / "vqa_continental_sanity_z5.png") if out_dir else None
+                    if c_shot_path is not None:
+                        c_shot_path.write_bytes(continental_shot_png)
+                    scenario_results.append(
+                        ScenarioResult(
+                            scenario_id="continental_sanity_z5",
+                            title="Continental Zoom Sanity (z5.2 · All 5 Modes)",
+                            caption="Zoomed-out Florida and Gulf with zero dark relief slabs",
+                            mode="continental-z5",
+                            viewport=(1440, 900),
+                            screenshot_path=c_shot_path,
+                            screenshot_bytes=continental_shot_png,
+                            assertions=continental_checks,
+                        )
+                    )
+                else:
+                    global_assertions.extend(continental_checks)
+
+                # Restore camera over Florida land before profile/drawer checks
+                map_frame.evaluate(
+                    "() => window.__TERRAZIM_DEMO__.map.jumpTo({ center: [-82.62, 27.79], zoom: 12.6, pitch: 0, bearing: 0 })"
+                )
+                page.wait_for_timeout(300)
 
                 # Pairwise visual distinctness checks across captured view modes
                 distinct_pairs = [
@@ -856,6 +962,67 @@ def run_visual_qa_suite(
                         )
                     )
 
+                # Standalone Kiwix UI ZIM validation (MapLibre 6.23.1 + Day mode + 0 JS/CSP errors)
+                standalone_ui_ids = [
+                    uid
+                    for uid in ("openmapzim_viewer", "nosignal_ui_drive", "nosignal_ui_ham", "nosignal_ui_topo")
+                    if (zim_dir / f"{uid}.zim").is_file()
+                ]
+                if standalone_ui_ids:
+                    ui_asserts, _ = assert_standalone_ui_zims_v623(
+                        context=context,
+                        node_base_url=node.base_url,
+                        ui_pack_ids=standalone_ui_ids,
+                        out_dir=out_dir,
+                    )
+                    global_assertions.extend(ui_asserts)
+
+                # Cross-Device Mobile Parity Scenario (390x844 phone & 1024x768 tablet) when mobile dist exists
+                mobile_dist_env = os.environ.get("CUJ_MOBILE_DIST_DIR", "").strip()
+                mobile_dist = Path(mobile_dist_env) if mobile_dist_env else (REPO_ROOT / "apps" / "mobile-companion" / "dist")
+                if (mobile_dist / "index.html").is_file():
+                    class _MobileStaticHandler(http.server.SimpleHTTPRequestHandler):
+                        def __init__(self, *args: Any, **kwargs: Any) -> None:
+                            super().__init__(*args, directory=str(mobile_dist), **kwargs)
+
+                        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+                            return
+
+                    mob_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MobileStaticHandler)
+                    mob_port = mob_srv.server_address[1]
+                    threading.Thread(target=mob_srv.serve_forever, daemon=True).start()
+                    try:
+                        mob_scenarios, mob_globals = assert_mobile_ui_parity(
+                            context=context,
+                            mobile_base_url=f"http://127.0.0.1:{mob_port}",
+                            out_dir=out_dir,
+                        )
+                        global_assertions.extend(mob_globals)
+                        for vp_label, vp_size, shot_p, png_b, checks in mob_scenarios:
+                            scenario_results.append(
+                                ScenarioResult(
+                                    scenario_id=f"mobile_{vp_label}",
+                                    title=f"Mobile Parity ({vp_label.replace('_', ' ')})",
+                                    caption=f"Unified 5-mode Day mobile UI at {vp_size[0]}×{vp_size[1]}",
+                                    mode="mobile-parity",
+                                    viewport=vp_size,
+                                    screenshot_path=shot_p,
+                                    screenshot_bytes=png_b,
+                                    assertions=checks,
+                                )
+                            )
+                    finally:
+                        mob_srv.shutdown()
+                        mob_srv.server_close()
+                elif os.environ.get("NOSIGNAL_REQUIRE_MOBILE_PARITY") == "1":
+                    global_assertions.append(
+                        AssertionResult(
+                            name="mobile_parity_dist_present",
+                            passed=False,
+                            detail=f"Required mobile dist missing at {mobile_dist / 'index.html'}",
+                        )
+                    )
+
                 strict_console = [
                     e
                     for e in console_errors
@@ -869,6 +1036,21 @@ def run_visual_qa_suite(
                         passed=(len(page_errors) == 0 and len(strict_console) == 0),
                         detail=f"page_errors={len(page_errors)}, strict_console_errors={len(strict_console)}",
                         metrics={"page_errors": page_errors[:5], "console_errors": strict_console[:5]},
+                    )
+                )
+
+                bad_gpu_warnings = [
+                    w
+                    for w in console_warnings
+                    if ("same source for a color-relief layer" in w.lower())
+                    or ("gpu stall due to readpixels" in w.lower())
+                ]
+                global_assertions.append(
+                    AssertionResult(
+                        name="zero_gpu_relief_warnings",
+                        passed=(len(bad_gpu_warnings) == 0),
+                        detail=f"bad_gpu_warnings={len(bad_gpu_warnings)} (total_warnings={len(console_warnings)})",
+                        metrics={"bad_gpu_warnings": bad_gpu_warnings[:5]},
                     )
                 )
 

@@ -292,8 +292,8 @@ function makeStarterProfile(spec: {
     ...(spec.marinePreset ? { marinePreset: normalizeMarinePresetId(spec.marinePreset) } : {}),
     tags: spec.tags,
     display: {
-      defaultTheme: 'dim-night',
-      oledMode: true,
+      defaultTheme: 'day',
+      oledMode: false,
       batterySaver: false,
       disableBackdropBlur: false,
     },
@@ -688,8 +688,8 @@ export function decodeCustomUiUri(uri: string): DecodedCustomUiUri {
         ...(layers ? { layers } : {}),
         ...(raw.m ? { marinePreset: normalizeMarinePresetId(raw.m) } : {}),
         display: {
-          defaultTheme: 'dim-night' as const,
-          oledMode: true,
+          defaultTheme: 'day' as const,
+          oledMode: false,
           batterySaver: false,
           disableBackdropBlur: false,
         },
@@ -795,8 +795,8 @@ export function buildStarterTemplateJson(baseProfile: UiProfileBaseProfile = 'hi
     layers: d.layers,
     tags: [baseProfile, 'custom'],
     display: {
-      defaultTheme: 'dim-night',
-      oledMode: true,
+      defaultTheme: 'day',
+      oledMode: false,
       batterySaver: false,
       disableBackdropBlur: false,
     },

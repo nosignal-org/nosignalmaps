@@ -1,5 +1,5 @@
 import { Share } from '@capacitor/share';
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { renderInclinometerSvg } from '../../../viewer/src/tools/ui_profile';
 import {
@@ -114,6 +114,7 @@ import {
   RegionPickerController,
   setOnlineOptInEnabled,
   type LandSurfaceMode,
+  type MobileViewMode,
   type PacePresetId,
 } from './picker_map';
 import { encodeCompactBeaconFrame, PrivateSyncClient } from './private_sync_client';
@@ -511,7 +512,7 @@ async function initCompanionApp(): Promise<void> {
   const appUpdateSubEl = document.getElementById('app-update-sub');
   const appUpdateLinkEl = document.getElementById('app-update-link') as HTMLAnchorElement | null;
   const btnAppUpdateDismiss = document.getElementById('btn-app-update-dismiss') as HTMLButtonElement | null;
-  const CURRENT_APP_VERSION = '0.1.3';
+  const CURRENT_APP_VERSION = '0.1.4';
   let appUpdateDismissed = false;
   let allowR2OnMeteredPolicy = false;
   let r2PausedForMetered = false;
@@ -639,6 +640,71 @@ async function initCompanionApp(): Promise<void> {
   const btnLoadOrigin = document.getElementById('btn-load-origin') as HTMLButtonElement | null;
   const btnArchiveFlagship = document.getElementById('btn-archive-flagship') as HTMLButtonElement | null;
   const originPackListEl = document.getElementById('origin-pack-list');
+
+  const btnTopOffline = document.getElementById('btn-top-offline') as HTMLButtonElement | null;
+  const btnResetNorth = document.getElementById('btn-reset-north') as HTMLButtonElement | null;
+  const mobileLiveDlPill = document.getElementById('mobile-live-dl-pill') as HTMLButtonElement | null;
+  const mobileLiveDlSpeedEl = document.getElementById('mobile-live-dl-speed');
+  const mobileLiveDlBarFillEl = document.getElementById('mobile-live-dl-bar-fill') as HTMLElement | null;
+  const mobileLiveDlPctEl = document.getElementById('mobile-live-dl-pct');
+  const mobileLiveDlSourceEl = document.getElementById('mobile-live-dl-source');
+  const viewModeDockEl = document.getElementById('view-mode-dock') as HTMLElement | null;
+  const viewModeButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('#view-mode-dock [data-view-mode]'),
+  );
+
+  const formatTransferSpeed = (bytesPerSec: number): string => {
+    if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return '0 KB/s';
+    if (bytesPerSec >= 1_048_576) return `${(bytesPerSec / 1_048_576).toFixed(1)} MB/s`;
+    return `${Math.max(1, Math.round(bytesPerSec / 1024))} KB/s`;
+  };
+
+  const resolveSourceKind = (label: string): { text: 'LAN' | 'P2P' | 'R2'; cls: 'src-lan' | 'src-p2p' | 'src-r2' } => {
+    const low = label.toLowerCase();
+    if (low.includes('lan') || low.includes('local') || low.includes('mdns')) {
+      return { text: 'LAN', cls: 'src-lan' };
+    }
+    if (low.includes('p2p') || low.includes('iroh') || low.includes('mesh') || low.includes('peer')) {
+      return { text: 'P2P', cls: 'src-p2p' };
+    }
+    return { text: 'R2', cls: 'src-r2' };
+  };
+
+  const updateMobileLiveDownloadPill = (
+    state: { active: boolean; pct?: number; bytesPerSec?: number; sourceLabel?: string; speedText?: string },
+  ) => {
+    document.body.classList.toggle('dl-active', Boolean(state.active));
+    if (!mobileLiveDlPill) return;
+    if (!state.active) {
+      mobileLiveDlPill.hidden = true;
+      return;
+    }
+    const pct = Math.max(0, Math.min(100, Math.round(state.pct ?? 0)));
+    const src = resolveSourceKind(state.sourceLabel ?? 'R2');
+    if (mobileLiveDlSpeedEl) {
+      mobileLiveDlSpeedEl.textContent = state.speedText ?? formatTransferSpeed(state.bytesPerSec ?? 0);
+    }
+    if (mobileLiveDlBarFillEl) {
+      mobileLiveDlBarFillEl.style.width = `${pct}%`;
+    }
+    if (mobileLiveDlPctEl) {
+      mobileLiveDlPctEl.textContent = `${pct}%`;
+    }
+    if (mobileLiveDlSourceEl) {
+      mobileLiveDlSourceEl.textContent = src.text;
+      mobileLiveDlSourceEl.className = `mobile-live-dl-source ${src.cls}`;
+    }
+    mobileLiveDlPill.hidden = false;
+  };
+
+  const syncViewModeDockUi = (mode: MobileViewMode) => {
+    document.body.dataset.viewMode = mode;
+    for (const btn of viewModeButtons) {
+      const match = btn.dataset.viewMode === mode;
+      btn.classList.toggle('active', match);
+      btn.setAttribute('aria-pressed', match ? 'true' : 'false');
+    }
+  };
 
   const LAYER_VIS_STORAGE_KEY = 'nosignal_layer_vis_v1';
   const LAYERS_UI_MODE_STORAGE_KEY = 'nosignal.layers_ui_mode.v1';
@@ -1071,6 +1137,8 @@ async function initCompanionApp(): Promise<void> {
   const applyDisplayModes = () => {
     document.body.classList.toggle('theme-oled', isOledMode);
     document.body.classList.toggle('mode-gloved', isGlovedMode);
+    document.body.dataset.theme = isOledMode ? 'red-light' : 'day';
+    document.body.dataset.oledMode = isOledMode ? 'true' : 'false';
     btnOledToggle?.classList.toggle('active', isOledMode);
     if (chkOledMode) chkOledMode.checked = isOledMode;
     if (chkGlovedMode) chkGlovedMode.checked = isGlovedMode;
@@ -1569,6 +1637,7 @@ async function initCompanionApp(): Promise<void> {
     if (!initialWorldZim && !initialUseOnline) {
       ensureOfflinePmtilesProtocol();
     }
+    maplibregl.setWorkerUrl(new URL('./assets/maplibre-gl-worker.mjs', window.location.href).href);
     map = new maplibregl.Map({
       container: mapEl,
       style: initialStyle,
@@ -1628,7 +1697,7 @@ async function initCompanionApp(): Promise<void> {
       driveGeocoder.addExternalSearcher((q, lim) => remoteAddrSearcher.search(q, lim));
     }
     map.on('pitchend', () => {
-      if (!map || map.isEasing()) return;
+      if (!map || map.isMoving()) return;
       const actual = Math.round(Math.max(0, Math.min(82, map.getPitch())));
       desiredPitchDeg = actual;
       if (actual > 0) lastNonZeroPitchDeg = actual;
@@ -3856,54 +3925,76 @@ async function initCompanionApp(): Promise<void> {
     jobId: string,
     effectiveFilename: string,
     title: string,
-    showProgress: (pct: number, label: string) => void,
+    showProgress: (pct: number, label: string, telemetry?: { bytesPerSec?: number; sourceLabel?: string }) => void,
     tierLabel: string,
     isSlice: boolean,
   ): Promise<{ ok: boolean; error?: string; mountedFilename: string }> => {
     let missingPolls = 0;
+    let lastBytes = 0;
+    let lastSampleMs = Date.now();
+    let ewmaBytesPerSec = 0;
     // P2-6: No arbitrary 5-minute poll cap — keep polling while status is active
     // (`queued`, `starting`, `running`, `downloading`, `downloading_index`) and always honor Cancel.
     while (true) {
       if (downloadQueueCancelled) {
         await nativeBridge.cancelDownload(jobId).catch(() => false);
+        updateMobileLiveDownloadPill({ active: false });
         return { ok: false, error: 'Download cancelled', mountedFilename: effectiveFilename };
       }
       await new Promise((r) => window.setTimeout(r, 500));
       if (downloadQueueCancelled) {
         await nativeBridge.cancelDownload(jobId).catch(() => false);
+        updateMobileLiveDownloadPill({ active: false });
         return { ok: false, error: 'Download cancelled', mountedFilename: effectiveFilename };
       }
       const st = await nativeBridge.getDownloadStatus(jobId);
       if (!st || !st.state) {
         missingPolls += 1;
         if (missingPolls >= 60) {
+          updateMobileLiveDownloadPill({ active: false });
           return { ok: false, error: 'Download status unavailable', mountedFilename: effectiveFilename };
         }
         continue;
       }
       missingPolls = 0;
+      const nowMs = Date.now();
+      const dtSec = Math.max(0.1, (nowMs - lastSampleMs) / 1000);
+      const curBytes = Math.max(0, st.bytesWritten || 0);
+      if (curBytes > lastBytes) {
+        const instRate = (curBytes - lastBytes) / dtSec;
+        ewmaBytesPerSec = ewmaBytesPerSec > 0 ? ewmaBytesPerSec * 0.65 + instRate * 0.35 : instRate;
+        lastBytes = curBytes;
+        lastSampleMs = nowMs;
+      }
       const badge = formatTransportBadge(st.transportPath, tierLabel);
+      const srcTag = resolveSourceKind(badge).text;
       if (st.state === 'queued' || st.state === 'starting') {
-        showProgress(3, `${badge}: connecting (${title})…`);
+        showProgress(3, `${srcTag} · connecting (${title})…`, { bytesPerSec: 0, sourceLabel: badge });
       } else if (st.state === 'downloading_index') {
         showProgress(
           5,
           isSlice
-            ? `${badge}: planning area slice (${title})…`
-            : `${badge}: tile index (${effectiveFilename})…`,
+            ? `${srcTag} · planning area slice (${title})…`
+            : `${srcTag} · tile index (${effectiveFilename})…`,
+          { bytesPerSec: ewmaBytesPerSec, sourceLabel: badge },
         );
       } else if (st.state === 'downloading' || st.state === 'running') {
-        const pct = st.totalBytes > 0 ? Math.round((st.bytesWritten / st.totalBytes) * 100) : 15;
+        const pct = st.totalBytes > 0 ? Math.round((curBytes / st.totalBytes) * 100) : 15;
+        const speedStr = formatTransferSpeed(ewmaBytesPerSec);
         const verb = isSlice ? 'slicing ' : '';
         showProgress(
           pct,
-          `${badge}: ${verb}${title} ${pct}% (${formatBytesCompact(st.bytesWritten)})`,
+          `${srcTag} · ${speedStr} · ${verb}${title} ${pct}% (${formatBytesCompact(curBytes)})`,
+          { bytesPerSec: ewmaBytesPerSec, sourceLabel: badge },
         );
       } else if (st.state === 'completed') {
+        updateMobileLiveDownloadPill({ active: false });
         return { ok: true, mountedFilename: effectiveFilename };
       } else if (st.state === 'cancelled') {
+        updateMobileLiveDownloadPill({ active: false });
         return { ok: false, error: 'Download cancelled', mountedFilename: effectiveFilename };
       } else if (st.state === 'failed') {
+        updateMobileLiveDownloadPill({ active: false });
         return { ok: false, error: st.error ?? 'Download failed', mountedFilename: effectiveFilename };
       }
     }
@@ -3990,7 +4081,11 @@ async function initCompanionApp(): Promise<void> {
     pack: RemoteCatalogPack,
     opts?: { isSetupBanner?: boolean; rangeSlice?: ActiveSliceSpecPayload; requiresUnmetered?: boolean },
   ): Promise<boolean> => {
-    const showProgress = (pct: number, label: string) => {
+    const showProgress = (
+      pct: number,
+      label: string,
+      telemetry?: { bytesPerSec?: number; sourceLabel?: string },
+    ) => {
       const clamped = Math.max(0, Math.min(100, pct));
       if (opts?.isSetupBanner) {
         if (setupProgressTrack) setupProgressTrack.hidden = false;
@@ -4003,6 +4098,14 @@ async function initCompanionApp(): Promise<void> {
       }
       if (mapsProgressTrack) mapsProgressTrack.hidden = false;
       if (mapsProgressFill) mapsProgressFill.style.width = `${clamped}%`;
+      if (telemetry || clamped > 0) {
+        updateMobileLiveDownloadPill({
+          active: clamped < 100,
+          pct: clamped,
+          bytesPerSec: telemetry?.bytesPerSec ?? 0,
+          sourceLabel: telemetry?.sourceLabel ?? label,
+        });
+      }
     };
 
     downloadQueueCancelled = false;
@@ -4226,6 +4329,7 @@ async function initCompanionApp(): Promise<void> {
       updateSetupBannerVisibility();
       if (opts?.isSetupBanner && setupProgressTrack) setupProgressTrack.hidden = true;
       if (mapsProgressTrack) mapsProgressTrack.hidden = true;
+      updateMobileLiveDownloadPill({ active: false });
       return true;
     } catch (err) {
       const msg = (err as Error).message;
@@ -4817,6 +4921,7 @@ async function initCompanionApp(): Promise<void> {
       btnMapsCancelDownload.textContent = 'Cancel Download';
     }
     if (mapsProgressTrack) mapsProgressTrack.hidden = true;
+    updateMobileLiveDownloadPill({ active: false });
     if (mapsDownloadStatusEl) {
       mapsDownloadStatusEl.hidden = false;
       mapsDownloadStatusEl.textContent = 'Download cancelled.';
@@ -6081,6 +6186,42 @@ async function initCompanionApp(): Promise<void> {
       initialProfileId = savedProfile;
     }
   } catch { /* ignore */ }
+  // Wire Unified Top + Offline CTA, Live Download Pill, Compass Reset North, & 5-Mode Floating View Dock
+  btnTopOffline?.addEventListener('click', () => {
+    openSheet('maps');
+  });
+  mobileLiveDlPill?.addEventListener('click', () => {
+    openSheet('maps');
+  });
+  btnResetNorth?.addEventListener('click', () => {
+    picker.resetNorth();
+    showToast('Compass reset to North');
+  });
+  picker.onViewModeChange((mode) => {
+    syncViewModeDockUi(mode);
+    syncLayersPanelMode();
+  });
+  for (const btn of viewModeButtons) {
+    btn.addEventListener('click', () => {
+      const m = btn.dataset.viewMode as MobileViewMode | undefined;
+      if (!m) return;
+      picker.applyViewMode(m);
+      syncViewModeDockUi(m);
+      syncLayersPanelMode();
+      const labels: Record<MobileViewMode, string> = {
+        streets: 'Streets (2D)',
+        topo: 'Topo & Contours (2D)',
+        '3d-hybrid': '3D Hybrid Satellite',
+        '3d-lidar': '3D LiDAR Relief',
+        marine: 'Marine S-102 & NOAA ENC (Day)',
+      };
+      showToast(labels[m]);
+    });
+  }
+  if (viewModeDockEl) {
+    syncViewModeDockUi(picker.getViewMode());
+  }
+
   applyProfile(initialProfileId, false);
   renderCustomUiLists();
   await gazetteer.load().catch(() => []);
@@ -6157,6 +6298,19 @@ async function initCompanionApp(): Promise<void> {
     openProfileDropdown: (open = true) => setProfileDropdownOpen(open),
     getActiveCustomUi: () => activeCustomUi,
     setOffroadAttitude,
+    applyViewMode: (mode: MobileViewMode) => {
+      const res = picker.applyViewMode(mode);
+      syncViewModeDockUi(res);
+      syncLayersPanelMode();
+      return res;
+    },
+    getViewMode: () => picker.getViewMode(),
+    getLayerOrder: () => picker.getLayerOrder(),
+    getMountedMarineEncIds: () => picker.getMountedMarineEncIds(),
+    getGpuReliefActive: () => picker.getGpuReliefActive(),
+    setDownloadTelemetryPreview: (state: { active: boolean; pct?: number; bytesPerSec?: number; sourceLabel?: string; speedText?: string }) => {
+      updateMobileLiveDownloadPill(state);
+    },
     getTrailStatus: () => picker.getMountedTrailStats(),
     setDaylightMode: () => {
       isOledMode = false;
@@ -6459,6 +6613,7 @@ async function initCompanionApp(): Promise<void> {
 
   picker.setOverlayToggleHandlers({
     onTacticalToggle: (open) => {
+      document.body.classList.toggle('tactical-open', open);
       if (open) {
         if (activeTab) openSheet(null);
         setLayersPanelOpen(false);
@@ -6466,6 +6621,7 @@ async function initCompanionApp(): Promise<void> {
       }
     },
     onDriveToggle: (open) => {
+      document.body.classList.toggle('drive-open', open);
       if (open) {
         if (activeTab) openSheet(null);
         setLayersPanelOpen(false);
@@ -6499,6 +6655,7 @@ async function initCompanionApp(): Promise<void> {
     },
     showToast: (msg, ms) => showToast(msg, ms),
     onToggle: (open) => {
+      document.body.classList.toggle('fieldnotes-open', open);
       if (open) {
         if (activeTab) openSheet(null);
         setLayersPanelOpen(false);

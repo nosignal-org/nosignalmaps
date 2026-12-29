@@ -4,7 +4,7 @@
  *
  * Zero external fetches and zero pre-baked contour tiles required.
  */
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import mlcontour from 'maplibre-contour';
 import {
   encodeElevationTileToTerrainRgbPng,

@@ -350,6 +350,12 @@ function compactViewerDist(): Plugin {
     closeBundle() {
       minifyJsonFilesInDir(outDir);
       shortenCssClassesInDist(outDir);
+      const workerSrc = path.resolve(rootDir, 'node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs');
+      if (fs.existsSync(workerSrc)) {
+        const assetsDir = path.join(outDir, 'assets');
+        fs.mkdirSync(assetsDir, { recursive: true });
+        fs.copyFileSync(workerSrc, path.join(assetsDir, 'maplibre-gl-worker.mjs'));
+      }
     },
   };
 }

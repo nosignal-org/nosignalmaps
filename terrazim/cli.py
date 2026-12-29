@@ -42,7 +42,7 @@ from terrazim.tiles.chunked_builder import build_region_chunked
 from terrazim.tiles.pmtiles_export import export_pilot_pmtiles
 from terrazim.tiles.terrain_rgb import render_tiered_terrain_tiles
 from terrazim.zim.basemap_pack import build_basemap_zim
-from terrazim.zim.imagery_pack import build_imagery_zim
+from terrazim.zim.imagery_pack import build_imagery_uhd_pilot, build_imagery_uhd_region, build_imagery_zim
 from terrazim.zim.pack import ZimMetadata, pack_zim_archive
 from terrazim.zim.streetzim_merge import build_map_config, merge_streetzim_layer
 from terrazim.zim.tracks_pack import build_tracks_zim
@@ -796,6 +796,165 @@ def cmd_build_imagery_zim(
         include_uhd=uhd,
         data_only=data_only,
     )
+    click.echo(json.dumps(result, indent=2))
+
+
+@main.command("build-imagery-uhd-pilot")
+@click.option("--region", type=str, default="fl-keys-miami-pilot", show_default=True, help="Pilot preset region ID.")
+@click.option(
+    "--format",
+    "tile_format",
+    type=click.Choice(["webp", "avif"], case_sensitive=False),
+    default="webp",
+    show_default=True,
+)
+@click.option("--taper-quality/--no-taper-quality", default=True, show_default=True)
+@click.option("--webp-quality", type=int, default=72, show_default=True)
+@click.option("--work-dir", type=click.Path(path_type=Path), default=None, help="Resumable work/checkpoint directory.")
+@click.option("--dist-dir", type=click.Path(path_type=Path), default=None, help="Output directory for .zim, .zim.idx, and pilot_qa_report.json.")
+@click.option("--max-workers", type=int, default=8, show_default=True)
+@click.option("--max-open-cogs", type=int, default=4, show_default=True)
+@click.option("--version-tag", type=str, default=None, help="YYYY-MM version tag embedded in output filenames.")
+@click.option("--skip-existing/--no-skip-existing", default=True, show_default=True)
+@click.option("--coastal-mask", type=click.Path(path_type=Path), default=None, help="Optional GeoJSON/Shapefile coastal mask override.")
+@click.option("--land-mask", type=click.Path(path_type=Path), default=None, help="Optional GeoJSON/Shapefile land mask override.")
+def cmd_build_imagery_uhd_pilot(
+    region: str,
+    tile_format: str,
+    taper_quality: bool,
+    webp_quality: int,
+    work_dir: Path | None,
+    dist_dir: Path | None,
+    max_workers: int,
+    max_open_cogs: int,
+    version_tag: str | None,
+    skip_existing: bool,
+    coastal_mask: Path | None,
+    land_mask: Path | None,
+) -> None:
+    """Build disjoint Coastal-UHD and Miami-Dade Land-UHD ImageryZIM pilot packs + QA report."""
+    try:
+        result = build_imagery_uhd_pilot(
+            region=region,
+            tile_format=tile_format,
+            taper_quality=taper_quality,
+            webp_quality=webp_quality,
+            work_dir=work_dir,
+            dist_dir=dist_dir,
+            max_workers=max_workers,
+            max_open_cogs=max_open_cogs,
+            version_tag=version_tag,
+            skip_existing=skip_existing,
+            coastal_mask_path=coastal_mask,
+            land_mask_path=land_mask,
+        )
+    except Exception as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(result, indent=2))
+
+
+@main.command("build-imagery-uhd-region")
+@click.option("--kind", type=click.Choice(["coastal", "land"], case_sensitive=False), default=None, help="Region tier: coastal or land.")
+@click.option("--region", type=str, default=None, help="Regional slug (see --list-regions).")
+@click.option("--list-regions", "do_list_regions", is_flag=True, help="Print full Coastal-UHD and Land/Shore-UHD region registry JSON and exit.")
+@click.option(
+    "--format",
+    "tile_format",
+    type=click.Choice(["webp", "avif"], case_sensitive=False),
+    default="webp",
+    show_default=True,
+)
+@click.option("--taper-quality/--no-taper-quality", default=True, show_default=True)
+@click.option("--webp-quality", type=int, default=72, show_default=True)
+@click.option("--work-dir", type=click.Path(path_type=Path), default=None, help="Resumable work/checkpoint directory.")
+@click.option("--dist-dir", type=click.Path(path_type=Path), default=None, help="Output directory for .zim shards, .zim.idx, and manifest.json.")
+@click.option("--max-workers", type=int, default=8, show_default=True)
+@click.option("--max-open-cogs", type=int, default=4, show_default=True)
+@click.option("--prefetch-workers", type=int, default=None, help="Override background COG prefetch worker count (default: min(16, max(8, max_workers*2))).")
+@click.option("--version-tag", type=str, default=None, help="YYYY-MM version tag embedded in output filenames.")
+@click.option("--skip-existing/--no-skip-existing", default=True, show_default=True)
+@click.option("--mask-cache-dir", type=click.Path(path_type=Path), default=None, help="Cache directory for Census TIGER / NOAA S-102 masks.")
+@click.option("--uac-zip", type=click.Path(path_type=Path), default=None, help="Optional local tl_2020_us_uac20.zip override.")
+@click.option("--gazetteer-path", type=click.Path(path_type=Path), default=None, help="Optional local 2020_Gaz_ua_national.txt override.")
+@click.option("--pop-xlsx", type=click.Path(path_type=Path), default=None, help="Optional local 2020_Census_ua_list_all.xlsx override.")
+@click.option("--coastline-zip", type=click.Path(path_type=Path), default=None, help="Optional local tl_2020_us_coastline.zip override.")
+@click.option("--s102-catalog", type=click.Path(path_type=Path), default=None, help="Optional local NOAA S-102 catalog .gpkg override.")
+@click.option("--disable-s102", is_flag=True, help="Skip NOAA S-102 catalog and use pure coastline buffer fallback.")
+@click.option("--coastal-mask", type=click.Path(path_type=Path), default=None, help="Optional GeoJSON/Shapefile coastal mask override.")
+@click.option("--land-mask", type=click.Path(path_type=Path), default=None, help="Optional GeoJSON/Shapefile land mask override.")
+def cmd_build_imagery_uhd_region(
+    kind: str | None,
+    region: str | None,
+    do_list_regions: bool,
+    tile_format: str,
+    taper_quality: bool,
+    webp_quality: int,
+    work_dir: Path | None,
+    dist_dir: Path | None,
+    max_workers: int,
+    max_open_cogs: int,
+    prefetch_workers: int | None,
+    version_tag: str | None,
+    skip_existing: bool,
+    mask_cache_dir: Path | None,
+    uac_zip: Path | None,
+    gazetteer_path: Path | None,
+    pop_xlsx: Path | None,
+    coastline_zip: Path | None,
+    s102_catalog: Path | None,
+    disable_s102: bool,
+    coastal_mask: Path | None,
+    land_mask: Path | None,
+) -> None:
+    """Build one Full-US Preset B Coastal-UHD or Land/Shore-UHD ImageryZIM region."""
+    if do_list_regions:
+        from terrazim.fetch.us_imagery_masks import (
+            COASTAL_UHD_REGIONS,
+            LAND_UHD_REGIONS,
+            assign_uhd_packs_to_land_regions,
+        )
+
+        pack_map = assign_uhd_packs_to_land_regions()
+        payload = {
+            "schema": "terrazim.imagery-uhd-regions.v1",
+            "coastal": [r.to_dict() for r in COASTAL_UHD_REGIONS],
+            "land": [
+                {**r.to_dict(), "uhd_lidar_packs": [p.id for p in pack_map.get(r.slug, [])]}
+                for r in LAND_UHD_REGIONS
+            ],
+        }
+        click.echo(json.dumps(payload, indent=2))
+        return
+
+    if not kind or not region:
+        raise click.UsageError("Both --kind (coastal|land) and --region <slug> are required (or pass --list-regions).")
+
+    try:
+        result = build_imagery_uhd_region(
+            kind=kind,
+            region=region,
+            tile_format=tile_format,
+            taper_quality=taper_quality,
+            webp_quality=webp_quality,
+            work_dir=work_dir,
+            dist_dir=dist_dir,
+            max_workers=max_workers,
+            max_open_cogs=max_open_cogs,
+            prefetch_workers=prefetch_workers,
+            version_tag=version_tag,
+            skip_existing=skip_existing,
+            mask_cache_dir=mask_cache_dir,
+            uac_zip_path=uac_zip,
+            gazetteer_txt_path=gazetteer_path,
+            pop_xlsx_path=pop_xlsx,
+            coastline_zip_path=coastline_zip,
+            s102_catalog_path=s102_catalog,
+            use_s102=not disable_s102,
+            coastal_mask_path=coastal_mask,
+            land_mask_path=land_mask,
+        )
+    except Exception as exc:
+        raise click.ClickException(str(exc)) from exc
     click.echo(json.dumps(result, indent=2))
 
 

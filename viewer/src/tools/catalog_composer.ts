@@ -55,6 +55,18 @@ export interface CatalogLayerEntry {
   hasRouting?: boolean;
   routingModes?: string[];
   generator?: string;
+  schemaVersion?: number;
+  terrainEncoding?: string;
+  terrainBaseShift?: number;
+  terrainStepM?: number;
+  tileSize?: number;
+  tileHaloPx?: number;
+  hasUncertaintyBand?: boolean;
+  uncertaintyStepM?: number;
+  verticalDatum?: string;
+  elevationConvention?: string;
+  vectorEncoding?: 'mlt' | 'mvt';
+  s98CoverageMask?: boolean;
 }
 
 export interface PrimaryTerrainSelection {
@@ -104,6 +116,18 @@ interface RawPackCandidate {
   hasRouting?: boolean;
   routingModes?: string[];
   generator?: string;
+  schemaVersion?: number;
+  terrainEncoding?: string;
+  terrainBaseShift?: number;
+  terrainStepM?: number;
+  tileSize?: number;
+  tileHaloPx?: number;
+  hasUncertaintyBand?: boolean;
+  uncertaintyStepM?: number;
+  verticalDatum?: string;
+  elevationConvention?: string;
+  vectorEncoding?: 'mlt' | 'mvt';
+  s98CoverageMask?: boolean;
 }
 
 const VALID_KINDS = new Set<CatalogLayerKind>([
@@ -813,6 +837,26 @@ export class CatalogComposer {
       ...(hasRouting ? { hasRouting: true } : {}),
       ...(routingModes && routingModes.length > 0 ? { routingModes } : {}),
       ...(generator ? { generator } : {}),
+      ...(numOpt(cfg.schemaVersion) !== undefined ? { schemaVersion: numOpt(cfg.schemaVersion) } : {}),
+      ...(typeof cfg.terrainEncoding === 'string' && cfg.terrainEncoding.trim()
+        ? { terrainEncoding: cfg.terrainEncoding.trim() }
+        : {}),
+      ...(numOpt(cfg.terrainBaseShift) !== undefined ? { terrainBaseShift: numOpt(cfg.terrainBaseShift) } : {}),
+      ...(numOpt(cfg.terrainStepM) !== undefined ? { terrainStepM: numOpt(cfg.terrainStepM) } : {}),
+      ...(numOpt(cfg.tileSize) !== undefined ? { tileSize: numOpt(cfg.tileSize) } : {}),
+      ...(numOpt(cfg.tileHaloPx) !== undefined ? { tileHaloPx: numOpt(cfg.tileHaloPx) } : {}),
+      ...(typeof cfg.hasUncertaintyBand === 'boolean' ? { hasUncertaintyBand: cfg.hasUncertaintyBand } : {}),
+      ...(numOpt(cfg.uncertaintyStepM) !== undefined ? { uncertaintyStepM: numOpt(cfg.uncertaintyStepM) } : {}),
+      ...(typeof cfg.verticalDatum === 'string' && cfg.verticalDatum.trim()
+        ? { verticalDatum: cfg.verticalDatum.trim() }
+        : {}),
+      ...(typeof cfg.elevationConvention === 'string' && cfg.elevationConvention.trim()
+        ? { elevationConvention: cfg.elevationConvention.trim() }
+        : {}),
+      ...(cfg.vectorEncoding === 'mlt' || cfg.vectorEncoding === 'mvt'
+        ? { vectorEncoding: cfg.vectorEncoding }
+        : {}),
+      ...(typeof cfg.s98CoverageMask === 'boolean' ? { s98CoverageMask: cfg.s98CoverageMask } : {}),
     };
   }
 

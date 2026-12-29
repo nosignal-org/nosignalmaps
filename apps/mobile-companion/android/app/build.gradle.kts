@@ -60,8 +60,8 @@ android {
         applicationId = "org.nosignalmaps.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "0.1.3"
+        versionCode = 11
+        versionName = "0.1.4"
 
         ndk {
             abiFilters += "arm64-v8a"

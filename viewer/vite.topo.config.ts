@@ -27,6 +27,12 @@ function copyTopoOfflineFonts(): Plugin {
         fs.mkdirSync(dstDir, { recursive: true });
         fs.cpSync(srcDir, dstDir, { recursive: true });
       }
+      const workerSrc = path.resolve(__dirname, 'node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs');
+      if (fs.existsSync(workerSrc)) {
+        const assetsDir = path.resolve(__dirname, 'dist-topo/assets');
+        fs.mkdirSync(assetsDir, { recursive: true });
+        fs.copyFileSync(workerSrc, path.join(assetsDir, 'maplibre-gl-worker.mjs'));
+      }
     },
   };
 }

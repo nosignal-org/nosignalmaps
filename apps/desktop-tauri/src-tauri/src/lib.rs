@@ -52,6 +52,7 @@ pub struct ZimArchiveSummary {
 /// Snapshot returned by the `get_node_status` and `restart_node` Tauri commands.
 #[derive(Debug, Clone, Serialize)]
 pub struct NodeStatusSnapshot {
+    pub app_version: String,
     pub state: String,
     pub running: bool,
     pub healthy: bool,
@@ -1331,6 +1332,7 @@ fn snapshot_locked(rt: &mut NodeRuntime, archives: Vec<ZimArchiveSummary>) -> No
     let (map_viewer_url, drive_nav_url, ham_rf_url) = resolve_primary_app_urls(rt.port, &archives);
 
     NodeStatusSnapshot {
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
         state: state.to_string(),
         running,
         healthy,

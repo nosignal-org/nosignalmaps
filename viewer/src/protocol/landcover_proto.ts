@@ -7,7 +7,7 @@
  *   0: open, 1: water, 2: shrub, 3: forest, 4: suburban,
  *   5: urban, 6: wetland, 7: bare_rock_sand, 8: snow_ice
  */
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import type { ReliefThemeMode } from './terrain_relief_proto';
 
 export interface LandcoverArchiveOpts {
@@ -196,7 +196,7 @@ export function registerLandcoverArchives(list: LandcoverArchiveOpts[]): void {
   if (protocolRegistered) return;
   protocolRegistered = true;
 
-  maplibregl.addProtocol('terrazim-clutter', async (req, abortController) => {
+  maplibregl.addProtocol('terrazim-clutter', async (req: maplibregl.RequestParameters, abortController: AbortController) => {
     if (archives.length === 0) return { data: await emptyPng() };
     const u = new URL(req.url.replace(/^terrazim-clutter:\/\//, 'http://terrazim-clutter/'));
     const parts = u.pathname.split('/').filter(Boolean);

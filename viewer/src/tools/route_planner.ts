@@ -73,6 +73,13 @@ export interface RoutePlanResult {
 
 const EARTH_R = 6_371_008.8;
 
+/** Hard safety caps for `buildTrailGraphFromGeoJson` to prevent multi-GB OOMs on huge or corrupted GeoJSON. */
+export const MAX_ROUTE_GRAPH_FEATURES = 25_000;
+export const MAX_SEG_GRID_CELLS_PER_SEGMENT = 200;
+export const MAX_SEG_GRID_TOTAL_ENTRIES = 250_000;
+export const MAX_ROUTE_GRAPH_SEGMENTS = 250_000;
+const MAX_PRECOMPUTED_GRAPH_BYTES = 20 * 1024 * 1024;
+
 export function haversineMeters(a: [number, number], b: [number, number]): number {
   const lat1 = (a[1] * Math.PI) / 180;
   const lat2 = (b[1] * Math.PI) / 180;
@@ -136,8 +143,14 @@ export function buildTrailGraphFromGeoJson(
   const chains: Array<{ pts: Array<[number, number]>; kind: TrailEdgeKind; name: string }> = [];
   let latSum = 0;
   let ptCount = 0;
+  let processedFeatures = 0;
+  let totalVerts = 0;
 
   for (const feat of fc.features ?? []) {
+    if (processedFeatures >= MAX_ROUTE_GRAPH_FEATURES || totalVerts >= MAX_ROUTE_GRAPH_SEGMENTS) {
+      break;
+    }
+    processedFeatures += 1;
     if (!feat?.geometry) continue;
     const props = (feat.properties ?? {}) as Record<string, unknown>;
     const kind = normalizeKind(props.kind);
@@ -149,12 +162,23 @@ export function buildTrailGraphFromGeoJson(
           ? feat.geometry.coordinates
           : [];
     for (const line of groups) {
+      if (totalVerts >= MAX_ROUTE_GRAPH_SEGMENTS) break;
       const pts: Array<[number, number]> = [];
       for (const c of line) {
-        if (c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1])) {
+        if (totalVerts >= MAX_ROUTE_GRAPH_SEGMENTS) break;
+        if (
+          c.length >= 2 &&
+          Number.isFinite(c[0]) &&
+          Number.isFinite(c[1]) &&
+          c[0] >= -180 &&
+          c[0] <= 180 &&
+          c[1] >= -90 &&
+          c[1] <= 90
+        ) {
           pts.push([c[0], c[1]]);
           latSum += c[1];
           ptCount += 1;
+          totalVerts += 1;
         }
       }
       if (pts.length >= 2) chains.push({ pts, kind, name });
@@ -235,27 +259,50 @@ export function buildTrailGraphFromGeoJson(
     }
   });
 
-  // T-junction / segment interior splitting within tolM
-  const segGrid = new Map<string, number[]>();
-  rawSegs.forEach((seg, segIdx) => {
-    const [lon1, lat1] = nodes[seg.u];
-    const [lon2, lat2] = nodes[seg.v];
-    const gx0 = Math.floor(Math.min(lon1, lon2) / cellLon) - 1;
-    const gx1 = Math.floor(Math.max(lon1, lon2) / cellLon) + 1;
-    const gy0 = Math.floor(Math.min(lat1, lat2) / cellLat) - 1;
-    const gy1 = Math.floor(Math.max(lat1, lat2) / cellLat) + 1;
-    for (let gx = gx0; gx <= gx1; gx++) {
-      for (let gy = gy0; gy <= gy1; gy++) {
-        const k = `${gx},${gy}`;
-        const bucket = segGrid.get(k);
-        if (bucket) bucket.push(segIdx);
-        else segGrid.set(k, [segIdx]);
-      }
-    }
-  });
-
+  // T-junction / segment interior splitting within tolM (strictly bounded against OOM)
   const segSplits = new Map<number, Array<{ t: number; nid: number }>>();
   if (tolM > 0) {
+    const segGrid = new Map<string, number[]>();
+    let segGridEntries = 0;
+    for (let segIdx = 0; segIdx < rawSegs.length; segIdx++) {
+      if (segGridEntries >= MAX_SEG_GRID_TOTAL_ENTRIES) break;
+      const seg = rawSegs[segIdx];
+      const [lon1, lat1] = nodes[seg.u];
+      const [lon2, lat2] = nodes[seg.v];
+      const gx0 = Math.floor(Math.min(lon1, lon2) / cellLon) - 1;
+      const gx1 = Math.floor(Math.max(lon1, lon2) / cellLon) + 1;
+      const gy0 = Math.floor(Math.min(lat1, lat2) / cellLat) - 1;
+      const gy1 = Math.floor(Math.max(lat1, lat2) / cellLat) + 1;
+      const spanX = gx1 - gx0 + 1;
+      const spanY = gy1 - gy0 + 1;
+      if (
+        !Number.isFinite(spanX) ||
+        !Number.isFinite(spanY) ||
+        spanX <= 0 ||
+        spanY <= 0 ||
+        spanX > MAX_SEG_GRID_CELLS_PER_SEGMENT ||
+        spanY > MAX_SEG_GRID_CELLS_PER_SEGMENT ||
+        spanX * spanY > MAX_SEG_GRID_CELLS_PER_SEGMENT
+      ) {
+        // Skip T-junction grid rasterization for overly long/corrupted segments;
+        // segment itself is still emitted as a graph edge with snapped endpoints.
+        continue;
+      }
+      const needed = spanX * spanY;
+      if (segGridEntries + needed > MAX_SEG_GRID_TOTAL_ENTRIES) {
+        break;
+      }
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gy = gy0; gy <= gy1; gy++) {
+          const k = `${gx},${gy}`;
+          const bucket = segGrid.get(k);
+          if (bucket) bucket.push(segIdx);
+          else segGrid.set(k, [segIdx]);
+          segGridEntries += 1;
+        }
+      }
+    }
+
     for (const [epNid, origChains] of epChains.entries()) {
       const [elon, elat] = nodes[epNid];
       const list = segGrid.get(cellKey(elon, elat));
@@ -430,8 +477,18 @@ export class RoutePlanner {
       if (typeof window !== 'undefined' && u.origin !== window.location.origin) {
         return null;
       }
-      const resp = await fetch(u.href);
+      const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const resp = await fetch(u.href, ac ? { signal: ac.signal } : undefined);
       if (!resp.ok) return null;
+      const rawCl = resp.headers?.get('content-length');
+      if (rawCl !== null && rawCl !== undefined && rawCl.trim() !== '') {
+        const cl = Number(rawCl);
+        if (Number.isFinite(cl) && cl > MAX_PRECOMPUTED_GRAPH_BYTES) {
+          ac?.abort();
+          await resp.body?.cancel().catch(() => {});
+          return null;
+        }
+      }
       const json = (await resp.json()) as TrailsGraphV1Json;
       if (json?.schema !== 'terrazim.trails-graph.v1' || !Array.isArray(json.nodes)) {
         return null;

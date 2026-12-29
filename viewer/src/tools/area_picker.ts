@@ -1,4 +1,4 @@
-import type maplibregl from 'maplibre-gl';
+import type * as maplibregl from 'maplibre-gl';
 import { circleRing } from './bullseye_ui';
 
 export type AreaPickerIntent = 'default' | '3d';

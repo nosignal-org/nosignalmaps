@@ -1,4 +1,4 @@
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 
 export const OSM_STARTER_SOURCE_ID = 'osm-online-starter';
 export const OSM_STARTER_LAYER_ID = 'osm-online-starter-layer';
@@ -69,7 +69,7 @@ export function shouldEnableOnlineOsmStarter(i: OnlineOsmStarterGateInput): bool
 function registerProto(): void {
   if (protoReady) return;
   protoReady = true;
-  maplibregl.addProtocol(OSM_STARTER_PROTOCOL, async (params, ac) => {
+  maplibregl.addProtocol(OSM_STARTER_PROTOCOL, async (params: maplibregl.RequestParameters, ac: AbortController) => {
     const url = `${OSM_STARTER_TILE_ORIGIN}/${params.url.slice(OSM_STARTER_PROTOCOL.length + 3)}`;
     const img = await new Promise<HTMLImageElement>((res, rej) => {
       const el = new Image();

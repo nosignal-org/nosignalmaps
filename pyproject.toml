@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "terrazim"
-version = "0.1.3"
+version = "0.1.4"
 description = "NoSignalMaps Forge (legacy alias: terrazim): open-source offline 1m LiDAR & multi-tier terrain ZIM/PMTiles compiler, WebGL relief & 3D field viewer, StreetZIM composer, and ATAK MBTiles exporter for NoSignalMaps & NoSignalMesh"
 readme = "README.md"
 requires-python = ">=3.11"

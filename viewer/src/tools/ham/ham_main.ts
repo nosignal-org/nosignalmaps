@@ -1,4 +1,4 @@
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './ham_styles.css';
 
@@ -16,6 +16,7 @@ import {
   setReliefThemeMode,
 } from '../../protocol/terrain_relief_proto';
 import { applyUiProfileTokens, getBuiltinUiProfile } from '../ui_profile';
+import { resolveBoundedTrailsOverlay } from '../trails_bridge';
 import { computeViewshedBitmap, type ViewshedMode } from '../viewshed_core';
 
 import {
@@ -409,6 +410,7 @@ async function bootstrapHamUi(): Promise<void> {
     }
   }
 
+  maplibregl.setWorkerUrl(new URL('./assets/maplibre-gl-worker.mjs', window.location.href).href);
   const map = new maplibregl.Map({
     container: 'ham-map',
     style: {
@@ -425,6 +427,8 @@ async function bootstrapHamUi(): Promise<void> {
     center: initialCenter,
     zoom: primaryTerrain ? Math.max(13.8, terrainMinZoom) : 12.5,
     pitch: primaryTerrain ? 52 : 0,
+    maxPitch: 58,
+    pixelRatio: Math.min(window.devicePixelRatio || 1, 2.0),
     attributionControl: false,
   });
 
@@ -653,6 +657,8 @@ async function bootstrapHamUi(): Promise<void> {
     }
 
     // 3. Mount matching regional Trails archive (if present) beneath RF overlays
+    //    Prefer lightweight MVT vector tiles (via map-config.json) or strictly cap GeoJSON <= 15 MiB
+    //    so statewide trails archives (e.g. 460 MB Florida GeoJSON) never OOM WebKit.
     const trailsEntries = composer.getEntriesByKind('trails');
     const matchingTrails = trailsEntries.find((entry) => {
       if (!primaryTerrain?.bounds || !entry.bounds) return true;
@@ -664,38 +670,64 @@ async function bootstrapHamUi(): Promise<void> {
         entry.bounds[1] > b[3]
       );
     });
-    map.addSource('ham-trails', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    map.addLayer({
-      id: 'ham-trails-casing',
-      type: 'line',
-      source: 'ham-trails',
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': isDay ? 'rgba(15,20,18,0.8)' : 'rgba(0,0,0,0.85)', 'line-width': 3.4 },
-    });
-    map.addLayer({
-      id: 'ham-trails-line',
-      type: 'line',
-      source: 'ham-trails',
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': isDay ? '#f97316' : '#f87171',
-        'line-width': 1.9,
-        'line-dasharray': [3, 1.8],
-      },
-    });
+    const trailsOverlay = matchingTrails
+      ? await resolveBoundedTrailsOverlay(matchingTrails.contentBase)
+      : { mode: 'none' as const };
 
-    if (matchingTrails) {
-      try {
-        const trailsUrl = new URL('data/trails_roads.geojson', matchingTrails.contentBase).href;
-        const resp = await fetch(trailsUrl);
-        if (resp.ok) {
-          const geojson = (await resp.json()) as GeoJSON.FeatureCollection;
-          const src = map.getSource('ham-trails') as maplibregl.GeoJSONSource | undefined;
-          src?.setData(geojson);
-        }
-      } catch {
-        // Trails optional when missing
-      }
+    if (trailsOverlay.mode === 'mvt') {
+      map.addSource('ham-trails', {
+        type: 'vector',
+        tiles: [trailsOverlay.tileUrl],
+        minzoom: trailsOverlay.minZoom,
+        maxzoom: trailsOverlay.maxZoom,
+        ...(trailsOverlay.bounds ? { bounds: trailsOverlay.bounds } : {}),
+      });
+      map.addLayer({
+        id: 'ham-trails-casing',
+        type: 'line',
+        source: 'ham-trails',
+        'source-layer': trailsOverlay.sourceLayer,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': isDay ? 'rgba(15,20,18,0.8)' : 'rgba(0,0,0,0.85)', 'line-width': 3.4 },
+      });
+      map.addLayer({
+        id: 'ham-trails-line',
+        type: 'line',
+        source: 'ham-trails',
+        'source-layer': trailsOverlay.sourceLayer,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': isDay ? '#f97316' : '#f87171',
+          'line-width': 1.9,
+          'line-dasharray': [3, 1.8],
+        },
+      });
+    } else {
+      map.addSource('ham-trails', {
+        type: 'geojson',
+        data:
+          trailsOverlay.mode === 'geojson'
+            ? trailsOverlay.geojson
+            : { type: 'FeatureCollection', features: [] },
+      });
+      map.addLayer({
+        id: 'ham-trails-casing',
+        type: 'line',
+        source: 'ham-trails',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': isDay ? 'rgba(15,20,18,0.8)' : 'rgba(0,0,0,0.85)', 'line-width': 3.4 },
+      });
+      map.addLayer({
+        id: 'ham-trails-line',
+        type: 'line',
+        source: 'ham-trails',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': isDay ? '#f97316' : '#f87171',
+          'line-width': 1.9,
+          'line-dasharray': [3, 1.8],
+        },
+      });
     }
 
     map.addSource('ham-maidenhead', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });

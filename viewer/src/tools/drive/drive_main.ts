@@ -12,7 +12,7 @@
  *   - Optional `/api/catalog/gazetteer.json` (auto-skips on 404 in standalone Kiwix mode)
  */
 
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './poi_tour_styles.css';
 import type { FeatureCollection } from 'geojson';
@@ -317,6 +317,7 @@ function applyMapThemePaint(
 
 async function bootDriveApp(): Promise<void> {
   const baseHref = new URL('.', window.location.href).href;
+  maplibregl.setWorkerUrl(new URL('./assets/maplibre-gl-worker.mjs', window.location.href).href);
   const map = new maplibregl.Map({
     container: 'drive-map',
     style: {
@@ -332,6 +333,8 @@ async function bootDriveApp(): Promise<void> {
     },
     center: [-111.891, 40.7608],
     zoom: 11,
+    maxPitch: 58,
+    pixelRatio: Math.min(window.devicePixelRatio || 1, 2.0),
     attributionControl: false,
   });
 

@@ -8,7 +8,7 @@
  * local loopback server.
  */
 
-import type maplibregl from 'maplibre-gl';
+import type * as maplibregl from 'maplibre-gl';
 import '../../../../viewer/src/tools/drive/poi_tour_styles.css';
 import { DriveNavController, type DriveTheme } from '../../../../viewer/src/tools/drive/drive_ui';
 import type {
